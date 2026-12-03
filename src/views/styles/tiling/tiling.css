@@ -1,0 +1,2586 @@
+/* Tiling shell — scoped under .cs-tiling so nothing leaks into (or out of) the rest of the app.
+   Palette variables are injected inline on the root by TilingShell (see palettes.ts). */
+.cs-tiling {
+  --gap: 4px;
+  --radius: 3px;
+  --bw: 1px;
+  --glass: 80;
+  --panel-radius: 10px;
+  --bar-h: 24px;
+  --status-h: 20px;
+  --tb-h: 18px;
+  --fs: 11px;
+  --fs-sm: 9px;
+  --fs-xs: 8.5px;
+  --font-mono:
+    "JetBrainsMono Nerd Font", "JetBrains Mono", "Cascadia Mono", "Cascadia Code", "SF Mono",
+    Consolas, ui-monospace, monospace;
+  --font-cond:
+    "Bahnschrift SemiCondensed", "Bahnschrift", "Arial Narrow", "Segoe UI Variable Display",
+    "Segoe UI", sans-serif;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --t-fast: 150ms;
+  --t: 260ms;
+  --t-slow: 380ms;
+  --crust: #0b110d;
+  --mantle: #0f1711;
+  --base: #111913;
+  --s0: #1a261d;
+  --s1: #243628;
+  --line: #2f4634;
+  --text: #f5efe6;
+  --sub: #b8c7b3;
+  --dim: #6f836c;
+  --red: #d9604f;
+  --peach: #e07a5f;
+  --yellow: #e9c46a;
+  --green: #74a86c;
+  --teal: #5fb3a1;
+  --blue: #6fb3c9;
+  --mauve: #b39ddb;
+  --pink: #e5a0b8;
+  --accent: #74a86c;
+  --on-accent: #0d1410;
+
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  display: grid;
+  grid-template-rows: var(--bar-h) 1fr var(--status-h);
+  overflow: hidden;
+  color: var(--text);
+  font: var(--fs) / 1.35 var(--font-mono);
+  -webkit-font-smoothing: antialiased;
+  background: color-mix(in srgb, var(--mantle) calc(var(--glass) * 1%), transparent);
+  backdrop-filter: blur(22px) saturate(1.3);
+  -webkit-backdrop-filter: blur(22px) saturate(1.3);
+  border-radius: 0;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+  user-select: none;
+  -webkit-user-select: none;
+  animation: tl-drop 0.7s var(--ease) backwards;
+}
+.cs-tiling *,
+.cs-tiling *::before,
+.cs-tiling *::after {
+  box-sizing: border-box;
+}
+.cs-tiling *:not([data-tl-native] *) {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+.cs-tiling ::selection {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.cs-tiling :where(button) {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.cs-tiling :where(input) {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  outline: 0;
+}
+.cs-tiling :where(pre, h3, h4, p) {
+  margin: 0;
+}
+.cs-tiling.nosmooth *,
+.cs-tiling.nosmooth *::before,
+.cs-tiling.nosmooth *::after {
+  transition: none !important;
+  animation: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cs-tiling,
+  .cs-tiling *,
+  .cs-tiling *::before,
+  .cs-tiling *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+@keyframes tl-drop {
+  from {
+    transform: translateY(-100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+.cs-tiling.scan::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 50;
+  background: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.14) 0 1px, transparent 1px 3px);
+  mix-blend-mode: multiply;
+}
+.cs-tiling.notb {
+  --tb-h: 0px;
+}
+.cs-tiling.notb .pane > .tb {
+  display: none;
+}
+
+/* ── top bar ── */
+.cs-tiling .tl-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--crust) 55%, transparent);
+  min-width: 0;
+}
+.cs-tiling .brand {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font: 600 11px var(--font-cond);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text);
+}
+.cs-tiling .brand svg {
+  width: 16px;
+  height: 14px;
+}
+.cs-tiling .wsnav {
+  display: flex;
+  gap: 2px;
+}
+.cs-tiling .wsb {
+  position: relative;
+  width: 21px;
+  height: 18px;
+  border-radius: var(--radius);
+  font: 600 10.5px var(--font-mono);
+  color: var(--dim);
+  transition: all var(--t-fast) var(--ease);
+}
+.cs-tiling .wsb:hover {
+  color: var(--text);
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+}
+.cs-tiling .wsb.on {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.cs-tiling .wsb::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+  transform: translateX(-50%);
+  transition: width var(--t) var(--ease);
+}
+.cs-tiling .wsb.occ::after {
+  width: 9px;
+}
+.cs-tiling .wsb.urg::after {
+  width: 9px;
+  background: var(--red);
+  animation: tl-blink 1s steps(2) infinite;
+}
+.cs-tiling .wsb.on.occ::after {
+  background: var(--on-accent);
+}
+@keyframes tl-blink {
+  50% {
+    opacity: 0.25;
+  }
+}
+.cs-tiling .wsname {
+  font: 600 10px var(--font-mono);
+  color: var(--accent);
+  white-space: nowrap;
+}
+.cs-tiling .wsname i {
+  font-style: normal;
+  color: var(--dim);
+  font-weight: 400;
+}
+.cs-tiling .sp {
+  flex: 1;
+}
+.cs-tiling .tray {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 10px;
+  color: var(--dim);
+}
+.cs-tiling .tray .ic {
+  opacity: 0.35;
+  transition: all var(--t-fast);
+  font-size: 10px;
+}
+.cs-tiling .tray .ic:hover {
+  opacity: 0.8;
+}
+.cs-tiling .tray .ic.on {
+  opacity: 1;
+  color: var(--accent);
+}
+.cs-tiling .tray .wx {
+  color: var(--sub);
+}
+.cs-tiling .cmdbtn {
+  height: 17px;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--sub);
+  font-size: 9.5px;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  transition: all var(--t-fast);
+}
+.cs-tiling .cmdbtn:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+.cs-tiling .k {
+  display: inline-block;
+  border: 1px solid var(--line);
+  border-bottom-width: 2px;
+  padding: 0 4px;
+  border-radius: 2px;
+  font-size: 8.5px;
+  color: var(--sub);
+  line-height: 1.3;
+}
+
+/* ── content / tiles ── */
+.cs-tiling .tl-content {
+  position: relative;
+  min-height: 0;
+}
+.cs-tiling .ws {
+  position: absolute;
+  inset: var(--gap);
+  display: none;
+  grid-gap: var(--gap);
+}
+.cs-tiling .ws.on {
+  display: grid;
+}
+.cs-tiling .ws.enter-r {
+  animation: tl-inR 0.32s var(--ease);
+}
+.cs-tiling .ws.enter-l {
+  animation: tl-inL 0.32s var(--ease);
+}
+@keyframes tl-inR {
+  from {
+    opacity: 0;
+    transform: translateX(18px);
+  }
+}
+@keyframes tl-inL {
+  from {
+    opacity: 0;
+    transform: translateX(-18px);
+  }
+}
+.cs-tiling .pane {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border: var(--bw) solid var(--line);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--base) 62%, transparent);
+  overflow: hidden;
+  transition:
+    border-color var(--t-fast),
+    background var(--t-fast);
+}
+.cs-tiling .pane > .tb {
+  height: var(--tb-h);
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 6px;
+  font: 600 9.5px var(--font-mono);
+  letter-spacing: 0.03em;
+  color: var(--dim);
+  border-bottom: var(--bw) solid var(--line);
+  white-space: nowrap;
+  transition:
+    background var(--t-fast),
+    color var(--t-fast);
+  user-select: none;
+}
+.cs-tiling .pane > .tb .tn {
+  color: var(--sub);
+}
+.cs-tiling .pane > .tb .tm {
+  color: var(--dim);
+  font-weight: 400;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cs-tiling .pane > .tb .zb {
+  margin-left: auto;
+  opacity: 0;
+  transition: opacity var(--t-fast);
+  font-size: 10px;
+  padding: 0 3px;
+  border-radius: 2px;
+}
+.cs-tiling .pane:hover > .tb .zb,
+.cs-tiling .pane.focus > .tb .zb {
+  opacity: 0.8;
+}
+.cs-tiling .pane > .tb .zb:hover {
+  opacity: 1;
+  background: color-mix(in srgb, currentColor 18%, transparent);
+}
+.cs-tiling .pane.focus > .tb {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: var(--accent);
+}
+.cs-tiling .pane.focus > .tb .tn,
+.cs-tiling .pane.focus > .tb .tm {
+  color: var(--on-accent);
+}
+.cs-tiling .pane > .body {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  position: relative;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.cs-tiling .pane.scroll > .body {
+  overflow: auto;
+}
+.cs-tiling .pane > .body.native {
+  padding: 0;
+}
+.cs-tiling .ws.zoomed .pane:not(.zoomed) {
+  display: none;
+}
+.cs-tiling .ws.zoomed .pane.zoomed {
+  grid-area: 1 / 1 / -1 / -1 !important;
+}
+.cs-tiling .zoom-only {
+  display: none !important;
+}
+.cs-tiling .pane.zoomed .zoom-only {
+  display: flex !important;
+}
+.cs-tiling .pane.zoomed .hide-zoom {
+  display: none !important;
+}
+.cs-tiling .tl-ring {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  border: 1px solid var(--accent);
+  border-radius: calc(var(--radius) + 1px);
+  z-index: 5;
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent),
+    0 0 16px color-mix(in srgb, var(--accent) 38%, transparent);
+  transition:
+    transform 0.22s var(--ease),
+    width 0.22s var(--ease),
+    height 0.22s var(--ease);
+  will-change: transform;
+}
+.cs-tiling .tl-ring.bump {
+  animation: tl-bump 0.22s;
+}
+@keyframes tl-bump {
+  30% {
+    margin-left: -3px;
+  }
+  60% {
+    margin-left: 3px;
+  }
+}
+.cs-tiling .flash {
+  animation: tl-flash 0.6s var(--ease);
+}
+@keyframes tl-flash {
+  0% {
+    box-shadow:
+      inset 0 0 0 2px var(--accent),
+      inset 0 0 30px color-mix(in srgb, var(--accent) 40%, transparent);
+  }
+  100% {
+    box-shadow: none;
+  }
+}
+
+/* ── status line ── */
+.cs-tiling .tl-status {
+  display: flex;
+  align-items: stretch;
+  border-top: 1px solid var(--line);
+  background: color-mix(in srgb, var(--crust) 70%, transparent);
+  font: 600 9.5px var(--font-mono);
+  min-width: 0;
+}
+.cs-tiling .tl-status .seg {
+  display: flex;
+  align-items: center;
+  padding: 0 10px 0 9px;
+  white-space: nowrap;
+  position: relative;
+}
+.cs-tiling .tl-status .l .seg {
+  margin-right: -5px;
+  padding-right: 15px;
+  clip-path: polygon(0 0, calc(100% - 7px) 0, 100% 50%, calc(100% - 7px) 100%, 0 100%);
+}
+.cs-tiling .tl-status .r .seg {
+  margin-left: -5px;
+  padding-left: 15px;
+  clip-path: polygon(7px 0, 100% 0, 100% 100%, 7px 100%, 0 50%);
+}
+.cs-tiling .tl-status .l,
+.cs-tiling .tl-status .r {
+  display: flex;
+}
+.cs-tiling .tl-status .l .seg:nth-child(1) {
+  z-index: 3;
+}
+.cs-tiling .tl-status .l .seg:nth-child(2) {
+  z-index: 2;
+}
+.cs-tiling .tl-status .l .seg:nth-child(3) {
+  z-index: 1;
+}
+.cs-tiling .st-mode {
+  background: var(--accent);
+  color: var(--on-accent);
+  letter-spacing: 0.08em;
+  min-width: 66px;
+  justify-content: center;
+  transition: background var(--t-fast);
+}
+.cs-tiling .st-ws {
+  background: var(--s1);
+  color: var(--text);
+}
+.cs-tiling .st-pane {
+  background: var(--s0);
+  color: var(--sub);
+}
+.cs-tiling .st-msg {
+  flex: 1;
+  padding: 0 12px;
+  color: var(--sub);
+  font-weight: 400;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.cs-tiling .st-msg b {
+  color: var(--accent);
+  font-weight: 600;
+  margin-right: 6px;
+}
+.cs-tiling .st-msg.pop {
+  animation: tl-pop 0.5s var(--ease);
+}
+@keyframes tl-pop {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+}
+.cs-tiling .tl-status .r .seg.net {
+  background: var(--s0);
+  color: var(--sub);
+}
+.cs-tiling .tl-status .r .seg.cpu {
+  background: var(--s1);
+  color: var(--text);
+}
+.cs-tiling .tl-status .r .seg.vol {
+  background: var(--s0);
+  color: var(--sub);
+  cursor: pointer;
+}
+.cs-tiling .tl-status .r .seg.bat {
+  background: var(--s1);
+  color: var(--green);
+}
+.cs-tiling .tl-status .r .seg.clk {
+  background: var(--accent);
+  color: var(--on-accent);
+  letter-spacing: 0.04em;
+}
+
+/* ── toast ── */
+.cs-tiling .tl-toasts {
+  position: absolute;
+  right: 10px;
+  bottom: 28px;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: flex-end;
+  pointer-events: none;
+}
+.cs-tiling .toast {
+  padding: 5px 10px;
+  border: 1px solid var(--accent);
+  background: color-mix(in srgb, var(--crust) 92%, transparent);
+  border-radius: var(--radius);
+  font-size: 10px;
+  color: var(--text);
+  animation:
+    tl-tin 0.35s var(--ease),
+    tl-tout 0.3s 2.2s forwards;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+}
+.cs-tiling .toast b {
+  color: var(--accent);
+  margin-right: 6px;
+}
+@keyframes tl-tin {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}
+@keyframes tl-tout {
+  to {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+/* ── overlays: palette, help, modal ── */
+.cs-tiling .ov {
+  position: absolute;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 42px;
+  background: color-mix(in srgb, var(--crust) 55%, transparent);
+  backdrop-filter: blur(3px);
+  animation: tl-ovin 0.22s var(--ease);
+}
+@keyframes tl-ovin {
+  from {
+    opacity: 0;
+  }
+}
+.cs-tiling .box {
+  width: 540px;
+  max-width: 92%;
+  background: color-mix(in srgb, var(--mantle) 96%, transparent);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  box-shadow:
+    0 24px 60px rgba(0, 0, 0, 0.6),
+    0 0 24px color-mix(in srgb, var(--accent) 22%, transparent);
+  overflow: hidden;
+  animation: tl-boxin 0.28s var(--ease);
+}
+@keyframes tl-boxin {
+  from {
+    transform: translateY(-10px) scale(0.985);
+    opacity: 0;
+  }
+}
+.cs-tiling .pin {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  height: 30px;
+  border-bottom: 1px solid var(--line);
+}
+.cs-tiling .pin .pr {
+  color: var(--accent);
+  font-weight: 700;
+  font-size: 13px;
+}
+.cs-tiling .pin input {
+  flex: 1;
+  font-size: 12.5px;
+}
+.cs-tiling .pin input::placeholder {
+  color: var(--dim);
+}
+.cs-tiling .pin .cnt {
+  color: var(--dim);
+  font-size: 9.5px;
+}
+.cs-tiling .pres {
+  max-height: 250px;
+  overflow: auto;
+  padding: 3px 0;
+}
+.cs-tiling .pr-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 3px 10px;
+  height: 23px;
+  cursor: pointer;
+  border-left: 2px solid transparent;
+  width: 100%;
+  text-align: left;
+}
+.cs-tiling .pr-row.sel {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  border-left-color: var(--accent);
+}
+.cs-tiling .pr-row .kd {
+  width: 50px;
+  font-size: 8.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--dim);
+}
+.cs-tiling .pr-row[data-kind="app"] .kd {
+  color: var(--blue);
+}
+.cs-tiling .pr-row[data-kind="wall"] .kd {
+  color: var(--pink);
+}
+.cs-tiling .pr-row[data-kind="set"] .kd {
+  color: var(--yellow);
+}
+.cs-tiling .pr-row[data-kind="act"] .kd {
+  color: var(--green);
+}
+.cs-tiling .pr-row[data-kind="theme"] .kd {
+  color: var(--mauve);
+}
+.cs-tiling .pr-row[data-kind="ws"] .kd {
+  color: var(--teal);
+}
+.cs-tiling .pr-row[data-kind="pwr"] .kd {
+  color: var(--red);
+}
+.cs-tiling .pr-row .lb {
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cs-tiling .pr-row .lb em {
+  font-style: normal;
+  color: var(--accent);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.cs-tiling .pr-row .ht {
+  color: var(--dim);
+  font-size: 9px;
+}
+.cs-tiling .pr-row .sw {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+.cs-tiling .pfoot {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 4px 10px;
+  border-top: 1px solid var(--line);
+  font-size: 9px;
+  color: var(--dim);
+}
+.cs-tiling .pfoot .cq {
+  margin-left: auto;
+  color: var(--sub);
+  font-style: italic;
+}
+.cs-tiling .empty {
+  padding: 14px;
+  color: var(--dim);
+  text-align: center;
+}
+.cs-tiling .help .box {
+  width: 640px;
+}
+.cs-tiling .hgrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 12px;
+  padding: 12px 14px;
+}
+.cs-tiling .hgrid h4 {
+  font: 600 9px var(--font-mono);
+  color: var(--accent);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  margin-bottom: 5px;
+}
+.cs-tiling .hgrid .hr2 {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 1.5px 0;
+  color: var(--sub);
+  font-size: 10px;
+}
+.cs-tiling .ov.modal {
+  padding-top: 0;
+  align-items: center;
+}
+.cs-tiling .modal .box {
+  width: 320px;
+  border-color: var(--red);
+  padding: 14px;
+  text-align: center;
+}
+.cs-tiling .modal h3 {
+  font: 600 20px var(--font-cond);
+  letter-spacing: 0.04em;
+  margin-bottom: 4px;
+}
+.cs-tiling .modal p {
+  color: var(--sub);
+  font-size: 10px;
+  margin-bottom: 10px;
+}
+.cs-tiling .modal .meter {
+  --c: var(--red);
+  margin: 0 0 10px;
+}
+.cs-tiling .modal .btns {
+  display: flex;
+  gap: 6px;
+  justify-content: center;
+}
+
+/* ═══════ shared components ═══════ */
+.cs-tiling .lbl {
+  font-size: var(--fs-sm);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+.cs-tiling .dim {
+  color: var(--dim);
+}
+.cs-tiling .sub {
+  color: var(--sub);
+}
+.cs-tiling .acc {
+  color: var(--accent);
+}
+.cs-tiling .ok {
+  color: var(--green);
+}
+.cs-tiling .warn {
+  color: var(--peach);
+}
+.cs-tiling .bad {
+  color: var(--red);
+}
+.cs-tiling .big {
+  font: 600 40px / 1 var(--font-cond);
+  letter-spacing: 0.01em;
+  font-variant-numeric: tabular-nums;
+}
+.cs-tiling .row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.cs-tiling .col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.cs-tiling .f1 {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.cs-tiling .gap4 {
+  gap: 4px;
+}
+.cs-tiling .gap6 {
+  gap: 6px;
+}
+.cs-tiling .chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 15px;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font-size: 9px;
+  color: var(--sub);
+  white-space: nowrap;
+}
+.cs-tiling .chip.ok {
+  color: var(--green);
+  border-color: color-mix(in srgb, var(--green) 40%, var(--line));
+}
+.cs-tiling .chip.acc {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 50%, var(--line));
+}
+.cs-tiling button.chip {
+  transition: all var(--t-fast);
+}
+.cs-tiling button.chip:hover {
+  color: var(--text);
+  border-color: var(--sub);
+}
+.cs-tiling button.chip.on,
+.cs-tiling .seg-btn.on {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: var(--accent);
+}
+.cs-tiling .kb {
+  height: 24px;
+  min-width: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--sub);
+  transition: all var(--t-fast) var(--ease);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+.cs-tiling .kb:hover {
+  border-color: var(--accent);
+  color: var(--text);
+  transform: translateY(-1px);
+}
+.cs-tiling .kb:active {
+  transform: translateY(1px) scale(0.96);
+  background: color-mix(in srgb, var(--accent) 25%, transparent);
+}
+.cs-tiling .kb.primary {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: var(--accent);
+  font-weight: 700;
+}
+.cs-tiling .kb.on {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.cs-tiling .it {
+  position: relative;
+  transition:
+    background var(--t-fast),
+    outline-color var(--t-fast);
+}
+.cs-tiling .it:hover {
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+.cs-tiling .it[data-cur] {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.cs-tiling .tgl {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  padding: 2px 3px;
+  border-radius: 2px;
+  user-select: none;
+  width: 100%;
+  text-align: left;
+}
+.cs-tiling .tgl .bx {
+  color: var(--dim);
+  font-weight: 700;
+  transition: color var(--t-fast);
+}
+.cs-tiling .tgl .bx::before {
+  content: "[ ]";
+}
+.cs-tiling .tgl.on .bx {
+  color: var(--accent);
+}
+.cs-tiling .tgl.on .bx::before {
+  content: "[x]";
+}
+.cs-tiling .tgl .d {
+  margin-left: auto;
+  color: var(--dim);
+  font-size: 9px;
+}
+.cs-tiling .tgl.radio .bx {
+  font-weight: 400;
+}
+.cs-tiling .tgl.radio .bx::before {
+  content: "( )";
+}
+.cs-tiling .tgl.radio.on .bx::before {
+  content: "(•)";
+}
+.cs-tiling .tgl.radio.on .bx {
+  font-weight: 700;
+}
+.cs-tiling .segs {
+  display: inline-flex;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.cs-tiling .seg-btn {
+  height: 16px;
+  padding: 0 7px;
+  font-size: 9px;
+  color: var(--sub);
+  border-right: 1px solid var(--line);
+  transition: all var(--t-fast);
+}
+.cs-tiling .seg-btn:last-child {
+  border-right: 0;
+}
+.cs-tiling .seg-btn:hover {
+  color: var(--text);
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+}
+.cs-tiling .seg-btn.on:hover {
+  background: var(--accent);
+}
+.cs-tiling .meter {
+  height: 7px;
+  position: relative;
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+  overflow: hidden;
+  -webkit-mask: repeating-linear-gradient(90deg, #000 0 4px, transparent 4px 6px);
+  mask: repeating-linear-gradient(90deg, #000 0 4px, transparent 4px 6px);
+}
+.cs-tiling .meter::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--p, 0%);
+  background: var(--c, var(--accent));
+  transition:
+    width 0.45s var(--ease),
+    background 0.3s;
+}
+.cs-tiling .meter[data-lv="1"]::before {
+  background: var(--peach);
+}
+.cs-tiling .meter[data-lv="2"]::before {
+  background: var(--red);
+}
+.cs-tiling .meter.thin {
+  height: 5px;
+}
+.cs-tiling .sl {
+  position: relative;
+  height: 14px;
+  cursor: pointer;
+  touch-action: none;
+  flex: 1;
+  min-width: 30px;
+}
+.cs-tiling .sl::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 4px;
+  height: 6px;
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  -webkit-mask: repeating-linear-gradient(90deg, #000 0 4px, transparent 4px 6px);
+  mask: repeating-linear-gradient(90deg, #000 0 4px, transparent 4px 6px);
+}
+.cs-tiling .sl::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 4px;
+  height: 6px;
+  width: var(--p, 0%);
+  background: var(--accent);
+  -webkit-mask: repeating-linear-gradient(90deg, #000 0 4px, transparent 4px 6px);
+  mask: repeating-linear-gradient(90deg, #000 0 4px, transparent 4px 6px);
+  transition: width 0.12s;
+}
+.cs-tiling .sl i {
+  position: absolute;
+  left: var(--p, 0%);
+  top: 1px;
+  width: 3px;
+  height: 12px;
+  background: var(--text);
+  transform: translateX(-50%);
+  border-radius: 1px;
+  transition:
+    left 0.12s,
+    transform 0.15s;
+  z-index: 1;
+}
+.cs-tiling .sl:hover i {
+  transform: translateX(-50%) scaleY(1.2);
+}
+.cs-tiling .sl.dis::after {
+  background: var(--dim);
+}
+.cs-tiling .sl input[type="range"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  cursor: pointer;
+  z-index: 2;
+}
+.cs-tiling .cvw {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+.cs-tiling .cvw canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.cs-tiling .pre {
+  font: 9px / 1.05 var(--font-mono);
+  color: var(--accent);
+  white-space: pre;
+}
+.cs-tiling .kv {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 1.5px 0;
+}
+.cs-tiling .kv span:first-child {
+  color: var(--dim);
+}
+.cs-tiling .hr {
+  height: 1px;
+  background: var(--line);
+  margin: 5px 0;
+  flex: none;
+}
+.cs-tiling .seek {
+  position: relative;
+  height: 12px;
+  flex: 1;
+  cursor: pointer;
+  touch-action: none;
+}
+.cs-tiling .seek::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 5px;
+  height: 2px;
+  background: var(--line);
+}
+.cs-tiling .seek i {
+  position: absolute;
+  left: 0;
+  top: 5px;
+  height: 2px;
+  width: var(--p, 0%);
+  background: var(--accent);
+}
+.cs-tiling .seek i::after {
+  content: "";
+  position: absolute;
+  right: -3px;
+  top: -3px;
+  width: 7px;
+  height: 8px;
+  background: var(--text);
+  border-radius: 1px;
+  transition: transform 0.15s;
+}
+.cs-tiling .seek:hover i::after {
+  transform: scaleY(1.3);
+}
+.cs-tiling .seek input[type="range"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.cs-tiling .cover {
+  aspect-ratio: 1;
+  border: 1px solid var(--line);
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: #222 center / cover no-repeat;
+}
+.cs-tiling .cover::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.18) 0 1px, transparent 1px 3px);
+}
+.cs-tiling .cover:not(.has-art)::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 24%;
+  height: 24%;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  border: 2px solid rgba(255, 255, 255, 0.55);
+  background: rgba(0, 0, 0, 0.45);
+  box-shadow: 0 0 0 6px rgba(255, 255, 255, 0.08);
+}
+.cs-tiling .ttl {
+  font: 600 17px / 1.1 var(--font-cond);
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cs-tiling .tag {
+  font-size: 8.5px;
+  letter-spacing: 0.1em;
+  padding: 0 5px;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  color: var(--dim);
+  text-transform: uppercase;
+}
+
+/* ═══════ per-workspace ═══════ */
+.cs-tiling .clk {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  height: 100%;
+  justify-content: center;
+}
+.cs-tiling .clk .big {
+  font-size: 46px;
+  display: flex;
+  align-items: baseline;
+}
+.cs-tiling .clk .colon {
+  color: var(--accent);
+  animation: tl-blink 1s steps(2) infinite;
+  margin: 0 1px;
+  position: relative;
+  top: -3px;
+}
+.cs-tiling .clk .sec {
+  font-size: 16px;
+  color: var(--dim);
+  margin-left: 4px;
+}
+.cs-tiling .wxm {
+  display: flex;
+  height: 100%;
+  align-items: center;
+  gap: 8px;
+}
+.cs-tiling .wxm .big {
+  font-size: 36px;
+}
+.cs-tiling .cal {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.cs-tiling .cal-h {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+.cs-tiling .cal-h .t {
+  flex: 1;
+  text-align: center;
+  font: 600 15px var(--font-cond);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.cs-tiling .cal-g {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  grid-auto-rows: 1fr;
+  gap: 2px;
+}
+.cs-tiling .cal-g .wd {
+  font-size: 9px;
+  color: var(--dim);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  letter-spacing: 0.1em;
+}
+.cs-tiling .cal-g .wd.we {
+  color: var(--peach);
+}
+.cs-tiling .day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  font: 600 12px var(--font-mono);
+  position: relative;
+  transition: all var(--t-fast);
+}
+.cs-tiling .day:hover {
+  border-color: var(--line);
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+.cs-tiling .day.o {
+  color: var(--dim);
+  opacity: 0.5;
+  font-weight: 400;
+}
+.cs-tiling .day.we {
+  color: var(--peach);
+}
+.cs-tiling .day.ev::after {
+  content: "";
+  position: absolute;
+  bottom: 3px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--blue);
+}
+.cs-tiling .day.sel {
+  border-color: var(--accent);
+}
+.cs-tiling .day.today {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.cs-tiling .day.today.ev::after {
+  background: var(--on-accent);
+}
+.cs-tiling .agenda {
+  margin-top: 4px;
+  font-size: 10px;
+  color: var(--sub);
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  border-top: 1px solid var(--line);
+  padding-top: 5px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.cs-tiling .mini {
+  height: 100%;
+}
+.cs-tiling .mini .ma {
+  color: var(--sub);
+  font-size: 10px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cs-tiling .seekrow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 9.5px;
+  color: var(--sub);
+  margin: 5px 0 3px;
+}
+.cs-tiling .ctl {
+  display: flex;
+  gap: 5px;
+  justify-content: center;
+  align-items: center;
+}
+.cs-tiling .lyr1 {
+  margin-top: 5px;
+  color: var(--accent);
+  font-size: 10px;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-height: 14px;
+}
+.cs-tiling .dock {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 5px;
+  height: 100%;
+}
+.cs-tiling .tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 2px 0;
+  min-width: 0;
+  transition: all var(--t-fast) var(--ease);
+}
+.cs-tiling .tile:hover {
+  border-color: var(--accent);
+  transform: translateY(-2px);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+.cs-tiling .tile:active {
+  transform: scale(0.95);
+}
+.cs-tiling .tile .g {
+  font: 600 15px var(--font-mono);
+  color: var(--accent);
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  height: 16px;
+}
+.cs-tiling .tile .g img {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+}
+.cs-tiling .tile .n {
+  font-size: 9px;
+  color: var(--sub);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0 2px;
+}
+.cs-tiling .tile .kk {
+  font-size: 8px;
+  color: var(--dim);
+}
+.cs-tiling .tile.add {
+  border-style: dashed;
+  color: var(--dim);
+}
+.cs-tiling .tile.run .g::after {
+  content: "";
+  display: inline-block;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--green);
+  margin-left: 3px;
+  vertical-align: super;
+}
+.cs-tiling .volrow {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 20px;
+}
+.cs-tiling .volrow .nm {
+  width: 26px;
+  color: var(--dim);
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+.cs-tiling .volrow .vl {
+  width: 30px;
+  text-align: right;
+  color: var(--text);
+}
+.cs-tiling .capi {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 100%;
+}
+.cs-tiling .capi svg {
+  width: 56px;
+  height: 49px;
+  flex: none;
+  filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.35));
+  animation: tl-bob 2.4s ease-in-out infinite;
+}
+@keyframes tl-bob {
+  50% {
+    transform: translateY(-2px);
+  }
+}
+
+/* media */
+.cs-tiling .np {
+  height: 100%;
+  gap: 7px;
+}
+.cs-tiling .np .cover {
+  width: 132px;
+  margin: 0 auto;
+}
+.cs-tiling .vol-chip {
+  margin-left: auto;
+}
+.cs-tiling .lyr {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  -webkit-mask: linear-gradient(transparent, #000 22%, #000 78%, transparent);
+  mask: linear-gradient(transparent, #000 22%, #000 78%, transparent);
+}
+.cs-tiling .lyr-l {
+  position: absolute;
+  left: 0;
+  right: 0;
+  transition: transform 0.5s var(--ease);
+}
+.cs-tiling .ll {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 3px 6px;
+  color: var(--dim);
+  transition: all 0.3s var(--ease);
+  font-size: 11px;
+  cursor: pointer;
+  line-height: 1.3;
+}
+.cs-tiling .ll.past {
+  color: color-mix(in srgb, var(--dim) 75%, transparent);
+}
+.cs-tiling .ll.cur {
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 700;
+}
+.cs-tiling .ll.cur::before {
+  content: "▸ ";
+}
+.cs-tiling .ll.sec {
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.cs-tiling .mix {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.cs-tiling .mixr {
+  display: grid;
+  grid-template-columns: 58px 1fr 30px 18px;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 4px;
+  border-radius: 2px;
+}
+.cs-tiling .mixr .mn {
+  color: var(--sub);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cs-tiling .mixr .mv {
+  text-align: right;
+}
+.cs-tiling .mixr.m .mn,
+.cs-tiling .mixr.m .mv {
+  color: var(--dim);
+  text-decoration: line-through;
+}
+.cs-tiling .mixr .mm {
+  color: var(--dim);
+  cursor: pointer;
+  text-align: center;
+}
+.cs-tiling .mixr.m .mm {
+  color: var(--red);
+}
+
+/* perf */
+.cs-tiling .stat {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.cs-tiling .stat .big {
+  font-size: 34px;
+}
+.cs-tiling .stat .u {
+  font: 600 14px var(--font-cond);
+  color: var(--dim);
+}
+.cs-tiling .stat .r {
+  margin-left: auto;
+  text-align: right;
+  font-size: 9.5px;
+  color: var(--sub);
+  line-height: 1.4;
+}
+.cs-tiling .cores {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px 10px;
+  margin-top: 5px;
+}
+.cs-tiling .core {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 9px;
+  color: var(--dim);
+}
+.cs-tiling .core .meter {
+  flex: 1;
+  height: 6px;
+}
+.cs-tiling .core b {
+  width: 20px;
+  text-align: right;
+  color: var(--sub);
+  font-weight: 400;
+}
+.cs-tiling .ptab {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 10px;
+}
+.cs-tiling .ptab th {
+  font-size: 8.5px;
+  letter-spacing: 0.1em;
+  color: var(--dim);
+  font-weight: 400;
+  text-align: right;
+  padding: 0 4px 4px;
+  text-transform: uppercase;
+}
+.cs-tiling .ptab th:nth-child(2) {
+  text-align: left;
+}
+.cs-tiling .ptab td {
+  padding: 1.4px 4px;
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.cs-tiling .ptab td:nth-child(2) {
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 110px;
+}
+.cs-tiling .ptab td:nth-child(1) {
+  color: var(--dim);
+}
+.cs-tiling .ptab td:last-child {
+  color: var(--sub);
+}
+.cs-tiling .ptab tr.hot td.c-cpu {
+  color: var(--peach);
+}
+.cs-tiling .zc {
+  display: none;
+}
+.cs-tiling .pane.zoomed .zc {
+  display: table-cell;
+}
+.cs-tiling .ptab td.zc {
+  text-align: left;
+  color: var(--dim);
+}
+.cs-tiling .ptab th.zc {
+  text-align: left;
+}
+.cs-tiling .netrow {
+  display: flex;
+  gap: 14px;
+  align-items: baseline;
+}
+.cs-tiling .netrow .big {
+  font-size: 20px;
+}
+.cs-tiling .netrow .d {
+  color: var(--blue);
+}
+.cs-tiling .netrow .u {
+  color: var(--peach);
+}
+.cs-tiling .disk {
+  margin-bottom: 6px;
+}
+.cs-tiling .disk .row {
+  font-size: 9.5px;
+  margin-bottom: 2px;
+}
+
+/* apps */
+.cs-tiling .srch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 0 8px;
+  transition:
+    border-color var(--t-fast),
+    box-shadow var(--t-fast);
+}
+.cs-tiling .srch:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 25%, transparent);
+}
+.cs-tiling .srch .pr {
+  color: var(--accent);
+  font-weight: 700;
+}
+.cs-tiling .srch input {
+  flex: 1;
+  font-size: 11px;
+  min-width: 0;
+}
+.cs-tiling .srch input::placeholder {
+  color: var(--dim);
+}
+.cs-tiling .apps {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  align-content: start;
+}
+.cs-tiling .app {
+  display: grid;
+  grid-template-columns: 30px 1fr auto;
+  grid-template-rows: auto auto;
+  column-gap: 8px;
+  align-items: center;
+  padding: 6px 7px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  cursor: pointer;
+  min-width: 0;
+  height: 46px;
+  text-align: left;
+}
+.cs-tiling .app .gl {
+  grid-row: 1 / 3;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font: 700 11px var(--font-mono);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  overflow: hidden;
+}
+.cs-tiling .app .gl img {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+}
+.cs-tiling .app .an {
+  font: 600 12px var(--font-cond);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cs-tiling .app .ad {
+  font-size: 9px;
+  color: var(--dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  grid-column: 2;
+}
+.cs-tiling .app .tg2 {
+  grid-row: 1;
+  grid-column: 3;
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+.cs-tiling .app .tag {
+  display: none;
+}
+.cs-tiling .pane.zoomed .app .tag {
+  display: inline;
+}
+.cs-tiling .app .heart {
+  color: var(--dim);
+  transition: all var(--t-fast);
+}
+.cs-tiling .app .heart.on {
+  color: var(--red);
+}
+.cs-tiling .app .heart:hover {
+  transform: scale(1.25);
+}
+.cs-tiling .app.run .gl {
+  border-color: var(--green);
+}
+.cs-tiling .app.run .an::after {
+  content: " ●";
+  color: var(--green);
+  font-size: 8px;
+}
+.cs-tiling .app:hover {
+  border-color: var(--accent);
+}
+.cs-tiling .side-list .li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 4px;
+  border-radius: 2px;
+  cursor: pointer;
+  width: 100%;
+  text-align: left;
+}
+.cs-tiling .side-list .li .g {
+  width: 16px;
+  text-align: center;
+  color: var(--accent);
+  font-weight: 700;
+  flex: none;
+}
+.cs-tiling .side-list .li .g img {
+  width: 14px;
+  height: 14px;
+  object-fit: contain;
+}
+.cs-tiling .side-list .li .t {
+  color: var(--dim);
+  margin-left: auto;
+  font-size: 9px;
+}
+
+/* wallpaper */
+.cs-tiling .walls {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-auto-rows: minmax(70px, 1fr);
+  gap: 5px;
+  min-height: 100%;
+}
+.cs-tiling .wp {
+  position: relative;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+  cursor: pointer;
+  transition: all var(--t) var(--ease);
+  background: #222 center / cover no-repeat;
+  display: block;
+  min-height: 0;
+}
+.cs-tiling .wp:hover {
+  transform: scale(1.015);
+  border-color: var(--accent);
+}
+.cs-tiling .wp .wl {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 3px 6px;
+  background: linear-gradient(transparent, rgba(0, 0, 0, 0.75));
+  font-size: 9.5px;
+  color: #fff;
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+}
+.cs-tiling .wp .wl span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+.cs-tiling .wp.sel {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.cs-tiling .wp.sel .wl::after {
+  content: "● active";
+  color: var(--accent);
+  white-space: nowrap;
+}
+.cs-tiling .wprev {
+  flex: 1;
+  min-height: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  position: relative;
+  overflow: hidden;
+  transition: background 0.5s;
+  background: #222 center / cover no-repeat;
+}
+.cs-tiling .wprev .mockbar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 7px;
+  background: rgba(0, 0, 0, 0.4);
+}
+.cs-tiling .wprev .mockwin {
+  position: absolute;
+  left: 12%;
+  top: 26%;
+  width: 50%;
+  height: 44%;
+  border: 1px solid var(--accent);
+  border-radius: 2px;
+  background: rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(4px);
+}
+.cs-tiling .wprev .mockwin2 {
+  position: absolute;
+  right: 8%;
+  top: 40%;
+  width: 30%;
+  height: 40%;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 2px;
+  background: rgba(0, 0, 0, 0.25);
+}
+.cs-tiling .swatches {
+  display: flex;
+  gap: 4px;
+}
+.cs-tiling .swa {
+  flex: 1;
+  height: 22px;
+  border-radius: 2px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  cursor: pointer;
+  transition: transform var(--t-fast);
+  position: relative;
+}
+.cs-tiling .swa:hover {
+  transform: translateY(-2px);
+}
+.cs-tiling .swa.sel::after {
+  content: "✓";
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  text-shadow: 0 0 3px #000;
+  font-size: 10px;
+}
+
+/* weather */
+.cs-tiling .wxnow {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 100%;
+}
+.cs-tiling .wxnow .pre {
+  font-size: 12px;
+  line-height: 1.05;
+  filter: drop-shadow(0 0 8px color-mix(in srgb, var(--accent) 50%, transparent));
+}
+.cs-tiling .wxnow .big {
+  font-size: 56px;
+}
+.cs-tiling .fc {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 4px;
+  height: 100%;
+}
+.cs-tiling .fcd {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 4px 2px;
+  transition: all var(--t-fast);
+}
+.cs-tiling .fcd:hover {
+  border-color: var(--accent);
+}
+.cs-tiling .fcd .pre {
+  font-size: 5.5px;
+  line-height: 1.05;
+  color: var(--sub);
+}
+.cs-tiling .fcd.t {
+  border-color: var(--accent);
+}
+.cs-tiling .fcd .hl {
+  font-size: 10px;
+}
+
+/* connect */
+.cs-tiling .net-li {
+  display: grid;
+  grid-template-columns: 26px 1fr auto auto;
+  gap: 8px;
+  align-items: center;
+  padding: 4px 6px;
+  border-radius: 2px;
+  cursor: pointer;
+  width: 100%;
+  text-align: left;
+}
+.cs-tiling .net-li .sig {
+  font-size: 11px;
+  letter-spacing: -1px;
+  color: var(--accent);
+}
+.cs-tiling .net-li.on .nm {
+  color: var(--accent);
+  font-weight: 700;
+}
+.cs-tiling .net-li .nm {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* settings */
+.cs-tiling .sec-h {
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  color: var(--accent);
+  text-transform: uppercase;
+  margin: 6px 0 3px;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.cs-tiling .sec-h::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+.cs-tiling .sec-h:first-child {
+  margin-top: 0;
+}
+.cs-tiling .pals {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+.cs-tiling .pal {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 4px 5px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  cursor: pointer;
+  text-align: left;
+  transition: all var(--t-fast) var(--ease);
+}
+.cs-tiling .pal:hover {
+  border-color: var(--sub);
+  transform: translateY(-1px);
+}
+.cs-tiling .pal.on {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+.cs-tiling .pal .nm {
+  font-size: 10px;
+  display: flex;
+  justify-content: space-between;
+}
+.cs-tiling .pal .nm::after {
+  content: "○";
+  color: var(--dim);
+}
+.cs-tiling .pal.on .nm::after {
+  content: "●";
+  color: var(--accent);
+}
+.cs-tiling .pal .sws {
+  display: flex;
+  height: 8px;
+}
+.cs-tiling .pal .sws i {
+  flex: 1;
+}
+.cs-tiling .acs {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.cs-tiling .ac {
+  width: 20px;
+  height: 16px;
+  border-radius: 2px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  cursor: pointer;
+  position: relative;
+  transition: transform var(--t-fast);
+}
+.cs-tiling .ac:hover {
+  transform: translateY(-2px);
+}
+.cs-tiling .ac.on::after {
+  content: "✓";
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  color: #fff;
+  text-shadow: 0 0 2px rgba(0, 0, 0, 0.5);
+}
+.cs-tiling .slrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 3px;
+}
+.cs-tiling .slrow .nm {
+  width: 70px;
+  color: var(--sub);
+}
+.cs-tiling .slrow .vl {
+  width: 34px;
+  text-align: right;
+}
+.cs-tiling .keys .kv {
+  padding: 1px 0;
+  font-size: 9.5px;
+}
+.cs-tiling .keys .kv span:first-child {
+  color: var(--text);
+}
+.cs-tiling .about {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  height: 100%;
+}
+.cs-tiling .about svg {
+  width: 64px;
+  height: 56px;
+  flex: none;
+  cursor: pointer;
+  image-rendering: pixelated;
+}
+.cs-tiling .about button:hover svg {
+  animation: tl-wob 0.5s;
+}
+@keyframes tl-wob {
+  25% {
+    transform: rotate(-8deg);
+  }
+  75% {
+    transform: rotate(8deg);
+  }
+}
+.cs-tiling .bubble {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 5px 7px;
+  font-size: 10px;
+  color: var(--sub);
+  position: relative;
+  min-height: 36px;
+}
+
+/* classic Settings page hosted inside a tile: remap its theme tokens onto the tiling palette */
+.cs-tiling .tl-native {
+  position: absolute;
+  inset: 0;
+  padding: 6px;
+  overflow: hidden;
+  --theme-bg: transparent;
+  --theme-card: color-mix(in srgb, var(--s0) 80%, transparent);
+  --theme-border: var(--line);
+  --theme-accent: var(--accent);
+  --theme-on-accent: var(--on-accent);
+  --theme-accent-soft: color-mix(in srgb, var(--accent) 18%, transparent);
+  --theme-accent-warm: var(--peach);
+  --theme-text: var(--text);
+  --theme-text-primary: var(--text);
+  --theme-text-muted: var(--sub);
+  --theme-text-secondary: var(--sub);
+  --theme-track: color-mix(in srgb, var(--text) 10%, transparent);
+  --theme-surface-hover: color-mix(in srgb, var(--text) 8%, transparent);
+  color: var(--text);
+}
+.cs-tiling .tl-native {
+  container-type: inline-size;
+  padding: 8px;
+}
+@container (max-width: 760px) {
+  .cs-tiling .tl-native .grid-cols-2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* the page ships white-on-dark utilities; point them at the tiling palette so light themes work */
+.cs-tiling .tl-native .text-white {
+  color: var(--text);
+}
+.cs-tiling .tl-native .text-white\/30,
+.cs-tiling .tl-native .text-white\/40,
+.cs-tiling .tl-native .text-white\/50,
+.cs-tiling .tl-native .text-white\/70 {
+  color: var(--sub);
+}
+.cs-tiling .tl-native .hover\:text-white:hover {
+  color: var(--text);
+}
+.cs-tiling .tl-native .bg-white\/5,
+.cs-tiling .tl-native .bg-black\/20,
+.cs-tiling .tl-native .bg-black\/30 {
+  background-color: color-mix(in srgb, var(--text) 7%, transparent);
+}
+.cs-tiling .tl-native .hover\:bg-white\/10:hover {
+  background-color: color-mix(in srgb, var(--text) 12%, transparent);
+}
+.cs-tiling .tl-native .border-white\/10,
+.cs-tiling .tl-native .border-white\/20 {
+  border-color: var(--line);
+}
+.cs-tiling .tl-native .hover\:border-white\/20:hover {
+  border-color: var(--sub);
+}
+/* square-ish, dense, terminal feel */
+.cs-tiling .tl-native .rounded-2xl,
+.cs-tiling .tl-native .rounded-xl,
+.cs-tiling .tl-native .rounded-lg,
+.cs-tiling .tl-native .bento-card {
+  border-radius: var(--radius);
+}
+.cs-tiling .tl-native .bento-card {
+  background: var(--theme-card);
+  border-color: var(--line);
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.cs-tiling .tl-native .bento-card.p-4 {
+  padding: 10px 12px;
+  gap: 8px;
+}
+.cs-tiling .tl-native .gap-3\.5 {
+  gap: 8px;
+}
+.cs-tiling .tl-native > div {
+  gap: 6px;
+}
+.cs-tiling .tl-native .canopy-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+  padding-right: 4px;
+}
+/* header strip: the tile titlebar already says "preferences · version", keep only search + reset */
+.cs-tiling .tl-native > div > .bento-card:first-child {
+  padding: 0;
+  background: none;
+  border: 0;
+}
+.cs-tiling .tl-native > div > .bento-card:first-child > div:first-child {
+  display: none;
+}
+.cs-tiling .tl-native > div > .bento-card:first-child > div:last-child {
+  flex: 1;
+  min-width: 0;
+}
+.cs-tiling .tl-native > div > .bento-card:first-child .relative {
+  flex: 1;
+}
+.cs-tiling .tl-native > div > .bento-card:first-child input {
+  width: 100%;
+  height: 24px;
+  font-size: 11px;
+}
+.cs-tiling .tl-native > div > .bento-card:first-child button {
+  height: 24px;
+  border-radius: var(--radius);
+}
+/* category tabs: one flat row that always fits */
+.cs-tiling .tl-native > div > .bento-card.p-1 {
+  padding: 0 0 5px;
+  gap: 2px;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  overflow: hidden;
+}
+.cs-tiling .tl-native > div > .bento-card.p-1 > button {
+  min-width: 0;
+  padding: 3px 2px;
+  font: 600 10.5px var(--font-cond);
+  letter-spacing: 0;
+  box-shadow: none !important;
+}
+.cs-tiling .tl-native > div > .bento-card.p-1 > button svg {
+  display: none;
+}
+
+/* settings → slim rice column (theme / keys / about) */
+.cs-tiling .side-tabs {
+  position: sticky;
+  top: -8px;
+  z-index: 2;
+  flex: none;
+  margin: -8px -8px 8px;
+  padding: 6px 8px;
+  background: color-mix(in srgb, var(--mantle) 94%, transparent);
+  border-bottom: 1px solid var(--line);
+}
+.cs-tiling .side-tabs .segs {
+  display: flex;
+}
+.cs-tiling .side-tabs .seg-btn {
+  flex: 1;
+  height: 18px;
+}
+.cs-tiling .side-body {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  animation: tl-side-in 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes tl-side-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+.cs-tiling .side-body .about {
+  flex-direction: column;
+  text-align: center;
+}
+.cs-tiling .side-body .about .col {
+  align-items: stretch;
+  width: 100%;
+}
+.cs-tiling .side-body .about .col button {
+  text-align: center !important;
+}
+
+/* button flavours of elements that were plain spans/divs in the concept */
+.cs-tiling .app {
+  position: relative;
+}
+.cs-tiling .app .app-hit {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+}
+.cs-tiling .app .tg2 {
+  position: relative;
+  z-index: 1;
+}
+.cs-tiling .app .gl,
+.cs-tiling .app .an,
+.cs-tiling .app .ad {
+  pointer-events: none;
+}
+.cs-tiling .tray button.ic {
+  padding: 0;
+}
+.cs-tiling button.tag {
+  cursor: pointer;
+}
+.cs-tiling button.tag:hover {
+  color: var(--text);
+  border-color: var(--sub);
+}
+.cs-tiling .tl-status button.seg {
+  border: 0;
+  font: inherit;
+}
+.cs-tiling .brand .logo {
+  display: inline-flex;
+}
+.cs-tiling .mixr .mm {
+  background: none;
+  padding: 0;
+  font: inherit;
+}
+.cs-tiling .fcd.it {
+  cursor: default;
+}
+.cs-tiling .tgl {
+  white-space: nowrap;
+}
+.cs-tiling .tgl .bx {
+  flex: none;
+}
+
+/* ── reminders: calendar next-up bar + add overlay ── */
+.cs-tiling .rm-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  padding-top: 5px;
+  border-top: 1px solid var(--line);
+}
+.cs-tiling .rm-bar .kb {
+  flex: none;
+}
+.cs-tiling .rm-next {
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font-size: 10px;
+  color: var(--sub);
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  transition: border-color var(--t-fast);
+}
+.cs-tiling .rm-next:hover {
+  border-color: var(--accent);
+}
+.cs-tiling .rm-next .rl {
+  flex: none;
+  color: var(--accent);
+  font-size: 8.5px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.cs-tiling .rm-next b {
+  flex: none;
+  color: var(--text);
+}
+.cs-tiling .rm-next .rt {
+  flex: none;
+  color: var(--peach);
+}
+.cs-tiling .rm-next .rx {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text);
+}
+.cs-tiling .remind .box {
+  width: 600px;
+}
+.cs-tiling .remind .pin .kb {
+  height: 20px;
+  font-size: 9px;
+}
+.cs-tiling .rm-form {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 10px;
+}
+.cs-tiling .rm-form .rm-text {
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+}
+.cs-tiling .rm-form .kb {
+  height: 26px;
+}
+.cs-tiling .rm-f {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 8.5px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+.cs-tiling .rm-f input {
+  height: 26px;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font-size: 11px;
+  color: var(--text);
+  color-scheme: dark;
+}
+.cs-tiling.is-light .rm-f input {
+  color-scheme: light;
+}
+.cs-tiling .rm-f input:focus {
+  border-color: var(--accent);
+}
+.cs-tiling .rm-list {
+  max-height: 170px;
+  overflow-y: auto;
+  padding: 4px 6px 6px;
+  border-top: 1px solid var(--line);
+}
+.cs-tiling .rm-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 4px;
+  border-radius: var(--radius);
+}
+.cs-tiling .rm-row:hover {
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+.cs-tiling .rm-row .rd {
+  width: 74px;
+  flex: none;
+  color: var(--accent);
+}
+.cs-tiling .rm-row .rt {
+  width: 38px;
+  flex: none;
+  color: var(--peach);
+}
+.cs-tiling .rm-row .rx {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cs-tiling .rm-row .kb {
+  height: 18px;
+  min-width: 22px;
+  padding: 0 6px;
+}
+.cs-tiling .rm-row.past {
+  opacity: 0.5;
+}
+.cs-tiling .rm-sep {
+  margin: 6px 4px 2px;
+  font-size: 8.5px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+/* ── bare strip tiles (apps toolbar) ── */
+.cs-tiling .pane.bare > .tb {
+  display: none;
+}
+.cs-tiling .pane.bare > .body {
+  padding: 4px;
+}
+.cs-tiling .pane.bare.focus {
+  border-color: var(--accent);
+}
+.cs-tiling .apps-bar {
+  gap: 6px;
+  height: 100%;
+}
+.cs-tiling .apps-bar .srch {
+  height: 24px;
+}
+.cs-tiling .apps-bar .chip {
+  flex: none;
+  height: 24px;
+  padding: 0 9px;
+  gap: 5px;
+  font-size: 10px;
+  text-transform: lowercase;
+}
+.cs-tiling .apps-bar .chip:hover {
+  border-color: var(--accent);
+}
+.cs-tiling .apps-bar .cnt {
+  flex: none;
+  min-width: 56px;
+  padding-right: 4px;
+  text-align: right;
+  font-size: 10px;
+  color: var(--dim);
+}
+
+/* ── wallpaper: adaptive theme controls ── */
+.cs-tiling .wpal {
+  justify-content: space-between;
+  height: 100%;
+}
+.cs-tiling .wpal .swatches {
+  min-height: 22px;
+}
+
+/* settings side column: accent-source row (label above a full-width segmented control) */
+.cs-tiling .derive {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+.cs-tiling .derive .sub {
+  flex: 1 0 100%;
+  white-space: nowrap;
+}
+.cs-tiling .derive .segs,
+.cs-tiling .derive .seg-btn {
+  flex: 1;
+}
+.cs-tiling .apps-bar .cat-cycle {
+  min-width: 104px;
+  justify-content: center;
+}

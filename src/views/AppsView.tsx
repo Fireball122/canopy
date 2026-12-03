@@ -288,8 +288,8 @@ export const AppsView: React.FC<AppsViewProps> = ({
       <div
         className="bento-card p-2.5 flex flex-col gap-2 shrink-0"
         style={{
-          background: 'var(--theme-card, rgba(255, 255, 255, 0.04))',
-          borderColor: 'var(--theme-border, rgba(255, 255, 255, 0.08))',
+          background: 'var(--theme-card)',
+          borderColor: 'var(--theme-border)',
         }}
       >
         <div className="flex items-center gap-2">
@@ -397,9 +397,7 @@ export const AppsView: React.FC<AppsViewProps> = ({
                 style={{
                   background: isSelected ? 'var(--theme-accent)' : 'var(--theme-track)',
                   borderColor: isSelected ? 'var(--theme-accent)' : 'var(--theme-border)',
-                  color: isSelected
-                    ? 'var(--theme-on-accent, #111)'
-                    : 'var(--theme-text-secondary)',
+                  color: isSelected ? 'var(--theme-on-accent)' : 'var(--theme-text-secondary)',
                 }}
               >
                 {category}
@@ -427,7 +425,7 @@ export const AppsView: React.FC<AppsViewProps> = ({
           <button
             type="button"
             onClick={onCancelPicker}
-            className="px-2.5 py-1 rounded-lg text-xs font-semibold border hover:bg-white/10 active:scale-95 pointer-events-auto cursor-pointer"
+            className="px-2.5 py-1 rounded-lg text-xs font-semibold border hover:bg-[var(--theme-surface-hover)] active:scale-95 pointer-events-auto cursor-pointer"
             style={{
               borderColor: 'var(--theme-border)',
               color: 'var(--theme-text-secondary)',
@@ -450,18 +448,15 @@ export const AppsView: React.FC<AppsViewProps> = ({
           <div
             className="h-full bento-card p-6 flex flex-col items-center justify-center text-center gap-2"
             style={{
-              background: 'var(--theme-card, rgba(255, 255, 255, 0.04))',
-              borderColor: 'var(--theme-border, rgba(255, 255, 255, 0.08))',
+              background: 'var(--theme-card)',
+              borderColor: 'var(--theme-border)',
             }}
           >
             <AppWindow className="w-7 h-7 opacity-60" style={{ color: 'var(--theme-accent)' }} />
             <div className="text-xs font-semibold" style={{ color: 'var(--theme-text-primary)' }}>
               No matching Windows applications found
             </div>
-            <div
-              className="text-[11px]"
-              style={{ color: 'var(--theme-text-secondary, rgba(205, 214, 244, 0.68))' }}
-            >
+            <div className="text-[11px]" style={{ color: 'var(--theme-text-secondary)' }}>
               Try clearing the search filter or switching to another category pill.
             </div>
             {(searchQuery || activeCategory !== 'All') && (
@@ -503,9 +498,7 @@ export const AppsView: React.FC<AppsViewProps> = ({
                     isPickerMode ? 'ring-1 ring-[var(--theme-accent)] shadow-md' : ''
                   } ${isFavorite ? 'border-[var(--theme-accent)]/35' : ''}`}
                   style={{
-                    background: isPickerMode
-                      ? 'var(--theme-track, rgba(255, 255, 255, 0.07))'
-                      : 'var(--theme-card, rgba(255, 255, 255, 0.04))',
+                    background: isPickerMode ? 'var(--theme-track)' : 'var(--theme-card)',
                     borderColor: isLaunched
                       ? 'var(--theme-accent)'
                       : isPickerMode
@@ -564,7 +557,7 @@ export const AppsView: React.FC<AppsViewProps> = ({
                           className="px-1.5 py-0.5 rounded-md text-[9px] font-mono font-bold tracking-wider"
                           style={{
                             background: 'var(--theme-accent)',
-                            color: 'var(--theme-on-accent, #111)',
+                            color: 'var(--theme-on-accent)',
                           }}
                         >
                           + PIN
@@ -597,7 +590,7 @@ export const AppsView: React.FC<AppsViewProps> = ({
                             className={`p-1 rounded-md border transition-all active:scale-90 pointer-events-auto cursor-pointer ${
                               isFavorite
                                 ? 'bg-rose-500/15 border-rose-500/40 text-rose-400'
-                                : 'opacity-40 hover:opacity-100 hover:bg-white/10 text-[var(--theme-text-secondary)] border-[var(--theme-border)]'
+                                : 'opacity-40 hover:opacity-100 hover:bg-[var(--theme-surface-hover)] text-[var(--theme-text-secondary)] border-[var(--theme-border)]'
                             }`}
                             title={
                               isFavorite
@@ -621,7 +614,7 @@ export const AppsView: React.FC<AppsViewProps> = ({
                     </div>
                     <div
                       className="text-[10px] truncate mt-0.5"
-                      style={{ color: 'var(--theme-text-secondary, rgba(205, 214, 244, 0.68))' }}
+                      style={{ color: 'var(--theme-text-secondary)' }}
                     >
                       {app.description || app.category || app.path}
                     </div>

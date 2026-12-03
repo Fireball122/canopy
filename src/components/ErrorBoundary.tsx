@@ -32,8 +32,8 @@ export class ErrorBoundary extends Component<Props, State> {
         <div
           className="w-full h-full flex flex-col items-center justify-center p-6 text-center select-none"
           style={{
-            background: 'var(--theme-bg, #0d1117)',
-            color: 'var(--theme-text-primary, #cdd6f4)',
+            background: 'var(--theme-bg)',
+            color: 'var(--theme-text-primary)',
           }}
         >
           <div
@@ -50,7 +50,7 @@ export class ErrorBoundary extends Component<Props, State> {
           </h2>
           <p
             className="text-xs max-w-sm mb-4 line-clamp-2"
-            style={{ color: 'var(--theme-text-secondary, #a6adc8)' }}
+            style={{ color: 'var(--theme-text-secondary)' }}
           >
             {this.state.error?.message || 'An unexpected rendering error occurred in this view.'}
           </p>
@@ -61,8 +61,8 @@ export class ErrorBoundary extends Component<Props, State> {
             }}
             className="px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors"
             style={{
-              background: 'var(--theme-accent, #89b4fa)',
-              color: 'var(--theme-bg, #11111b)',
+              background: 'var(--theme-accent)',
+              color: 'var(--theme-on-accent)',
             }}
           >
             <RefreshCw className="w-3.5 h-3.5" />

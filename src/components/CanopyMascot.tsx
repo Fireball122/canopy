@@ -170,7 +170,7 @@ export const CanopyMascot: React.FC<CanopyMascotProps> = ({
           className="absolute w-14 h-14 rounded-full pointer-events-none transition-opacity duration-500"
           style={{
             background:
-              'radial-gradient(circle at center, var(--theme-accent, #A29BFE) 0%, rgba(162, 155, 254, 0.2) 40%, transparent 70%)',
+              'radial-gradient(circle at center, var(--theme-accent) 0%, color-mix(in srgb, var(--theme-accent) 20%, transparent) 40%, transparent 70%)',
             opacity: isPlaying ? 0.45 : 0.15,
           }}
         />

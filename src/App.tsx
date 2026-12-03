@@ -21,11 +21,12 @@ import {
   Terminal as TerminalIcon,
   Wifi,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CommandPalette, type CommandPaletteItem } from './components/CommandPalette';
 import { DropletNotification } from './components/DropletNotification';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { SettingsProvider, type TabId, useSettings } from './context/SettingsContext';
+import { isUiStyleId, type UiStyleId } from './components/settings/styleChoices';
+import { isTabId, SettingsProvider, type TabId, useSettings } from './context/SettingsContext';
 import { useAlbumArt } from './hooks/useAlbumArt';
 import { usePanelOpen } from './hooks/usePanelOpen';
 import { usePlaybackClock } from './hooks/usePlaybackClock';
@@ -83,9 +84,23 @@ import { NetworkView } from './views/NetworkView';
 import { PerformanceView } from './views/PerformanceView';
 import { PowerView } from './views/PowerView';
 import { SettingsView } from './views/SettingsView';
+import type { StyleShellProps } from './views/styles/types';
 import { TerminalView } from './views/TerminalView';
 import { WallpaperView } from './views/WallpaperView';
 import { WeatherView } from './views/WeatherView';
+
+const STYLE_SHELLS = {
+  island: lazy(() =>
+    import('./views/styles/IslandShell').then((m) => ({ default: m.IslandShell })),
+  ),
+  tiling: lazy(() =>
+    import('./views/styles/TilingShell').then((m) => ({ default: m.TilingShell })),
+  ),
+  aurora: lazy(() =>
+    import('./views/styles/AuroraShell').then((m) => ({ default: m.AuroraShell })),
+  ),
+  bento: lazy(() => import('./views/styles/BentoShell').then((m) => ({ default: m.BentoShell }))),
+};
 
 /**
  * Structural equality for polled bridge payloads. State setters use it to return the previous
@@ -154,6 +169,20 @@ function placeInQuickLaunch(
   slots[QUICK_LAUNCH_SLOTS - 1] = appId;
   return { slots, replacedId };
 }
+
+const TopHoverTrigger: React.FC<{ visible: boolean }> = ({ visible }) => {
+  if (!visible) return null;
+  return (
+    // Top-screen 2px transparent trigger strip: hover the top edge to summon Canopy.
+    <div
+      className="fixed top-0 left-0 right-0 h-[2px] z-50 bg-transparent pointer-events-auto cursor-pointer"
+      onMouseEnter={() => {
+        void setDropdownOpen(true);
+      }}
+      title="Hover top edge to summon Canopy"
+    />
+  );
+};
 
 const CanopyShellContent: React.FC = () => {
   const { settings, updateSettings } = useSettings();
@@ -324,39 +353,16 @@ const CanopyShellContent: React.FC = () => {
   useEffect(() => {
     const handleNavigateTab = (e: Event) => {
       const detail = (e as CustomEvent<unknown>).detail;
-      if (
-        detail &&
-        typeof detail === 'object' &&
-        'tab' in detail &&
-        typeof detail.tab === 'string'
-      ) {
-        setActiveTab(detail.tab as TabId);
+      if (detail && typeof detail === 'object' && 'tab' in detail && isTabId(detail.tab)) {
+        setActiveTab(detail.tab);
       }
     };
     window.addEventListener('canopy:navigate_tab', handleNavigateTab);
 
-    const handleThemeChanged = (e: Event) => {
-      const detail = (e as CustomEvent<unknown>).detail;
-      if (
-        detail &&
-        typeof detail === 'object' &&
-        'theme' in detail &&
-        typeof detail.theme === 'string'
-      ) {
-        const raw = detail.theme.toLowerCase();
-        const valid = ['canopy', 'adaptive', 'dark', 'light', 'auto'].includes(raw)
-          ? (raw as 'canopy' | 'adaptive' | 'dark' | 'light' | 'auto')
-          : 'canopy';
-        updateSettings({ themeMode: valid });
-      }
-    };
-    window.addEventListener('canopy:theme-changed', handleThemeChanged);
-
     return () => {
       window.removeEventListener('canopy:navigate_tab', handleNavigateTab);
-      window.removeEventListener('canopy:theme-changed', handleThemeChanged);
     };
-  }, [updateSettings]);
+  }, []);
 
   const visibleTabs = useMemo<{ id: TabId; label: string; icon: React.ReactNode }[]>(
     () => [
@@ -1236,25 +1242,93 @@ const CanopyShellContent: React.FC = () => {
   const effectivePosition = Math.min(effectiveDuration, Math.max(0, scrubPosition));
   const tempUnit = settings.temperatureUnit === 'fahrenheit' ? '°F' : '°C';
 
+  const devStyleOverride = import.meta.env.DEV
+    ? new URLSearchParams(window.location.search).get('uiStyle')
+    : null;
+  const activeUiStyle: UiStyleId = isUiStyleId(devStyleOverride)
+    ? devStyleOverride
+    : (settings.uiStyle ?? 'classic');
+
+  const topHoverTrigger = (
+    <TopHoverTrigger
+      visible={!panelOpen && Boolean(settings.topHoverTrigger) && !isWebViewHost()}
+    />
+  );
+  const dropletNotification = (
+    <DropletNotification message={toastMessage} onDismiss={() => setToastMessage(null)} />
+  );
+  const commandPalette = (
+    <CommandPalette
+      open={paletteOpen}
+      onClose={() => setPaletteOpen(false)}
+      commands={paletteCommands}
+      onVolumeChange={handleVolumeChange}
+      onBrightnessChange={handleBrightnessChange}
+      initialQuery={paletteQuery}
+    />
+  );
+
+  if (activeUiStyle !== 'classic') {
+    const ShellComponent = STYLE_SHELLS[activeUiStyle];
+    const shellProps: StyleShellProps = {
+      stats,
+      media,
+      resolvedArtwork,
+      isMusicPlaying,
+      spectrumBands,
+      effectivePosition,
+      effectiveDuration,
+      volume,
+      onVolumeChange: handleVolumeChange,
+      micVolume,
+      onMicLevelChange: handleMicLevelChange,
+      micMuted,
+      onMicMuteToggle: handleMicMuteToggle,
+      brightness,
+      onBrightnessChange: handleBrightnessChange,
+      caffeineActive,
+      setCaffeineActive,
+      dndActive,
+      setDndActive,
+      battery,
+      weather,
+      currentTime: now,
+      installedApps,
+      onPlayPause: handlePlayPause,
+      onPrev: handlePrev,
+      onNext: handleNext,
+      onSeek: handleSeek,
+      onSelectSession: handleSelectSession,
+      onNavigateTab: (tab) => {
+        if (!isTabId(tab)) return;
+        setActiveTab(tab);
+        void notifyTabSwitched();
+      },
+      onToastNotification: handleToastNotification,
+    };
+
+    return (
+      <>
+        <div className={`style-frame${settings.animationsEnabled ? '' : ' no-motion'}`}>
+          <Suspense fallback={null}>
+            <ShellComponent {...shellProps} />
+          </Suspense>
+        </div>
+        {topHoverTrigger}
+        {dropletNotification}
+        {commandPalette}
+      </>
+    );
+  }
   return (
     <div
       className={`relative w-full h-full overflow-hidden bg-transparent select-none flex flex-col items-center${
         settings.animationsEnabled ? '' : ' no-motion'
       }`}
     >
-      {/* Top-Screen 2px Transparent Trigger Strip (only active when closed so it never intercepts or resets open tabs) */}
-      {!panelOpen && settings.topHoverTrigger && !isWebViewHost() && (
-        <div
-          className="fixed top-0 left-0 right-0 h-[2px] z-50 bg-transparent pointer-events-auto cursor-pointer"
-          onMouseEnter={() => {
-            void setDropdownOpen(true);
-          }}
-          title="Hover top edge to summon Canopy"
-        />
-      )}
-
-      {/* Dynamic Expanding Droplet Notification Banner */}
-      <DropletNotification message={toastMessage} onDismiss={() => setToastMessage(null)} />
+      {/* Shared app-level overlays: rendered for both shell and classic branches */}
+      {topHoverTrigger}
+      {dropletNotification}
 
       {/* Main 850x430 Canopy Glassmorphism Dropdown Container */}
       {/* Main 850x430 Canopy Glassmorphism Dropdown Container — Always 100% visible inside window */}
@@ -1447,7 +1521,8 @@ const CanopyShellContent: React.FC = () => {
               onSelectSession={handleSelectSession}
               onMediaControl={handleMediaControl}
               onNavigateTab={(tab) => {
-                setActiveTab(tab as TabId);
+                if (!isTabId(tab)) return;
+                setActiveTab(tab);
                 void notifyTabSwitched();
               }}
               onToastNotification={handleToastNotification}
@@ -1638,14 +1713,7 @@ const CanopyShellContent: React.FC = () => {
         </main>
       </div>
 
-      <CommandPalette
-        open={paletteOpen}
-        onClose={() => setPaletteOpen(false)}
-        commands={paletteCommands}
-        onVolumeChange={handleVolumeChange}
-        onBrightnessChange={handleBrightnessChange}
-        initialQuery={paletteQuery}
-      />
+      {commandPalette}
     </div>
   );
 };

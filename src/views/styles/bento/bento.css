@@ -1,0 +1,4089 @@
+/* Bento shell — scoped under .cs-bento so nothing leaks into (or out of) the rest of the app. */
+.cs-bento {
+  --ah: 112;
+  --as: 38%;
+  --al: 60%;
+  --accent: hsl(var(--ah) var(--as) var(--al));
+  --accent-2: hsl(calc(var(--ah) + 28) calc(var(--as) + 14%) 66%);
+  --on-accent: #0e1a11;
+  --warm: #e07a5f;
+  --hshift: 0;
+  --th: 138;
+
+  --ink: #f5efe6;
+  --ink-2: #cdd6c8;
+  --muted: #9eb09a;
+  --dim: #6b7d6d;
+
+  --panel: hsl(var(--th) 26% 7% / 0.8);
+  --card-bg: rgba(26, 38, 29, 0.56);
+  --card-a: rgba(255, 255, 255, 0.055);
+  --card-b: rgba(255, 255, 255, 0.012);
+  --f1: rgba(255, 255, 255, 0.04);
+  --f2: rgba(255, 255, 255, 0.075);
+  --f3: rgba(255, 255, 255, 0.13);
+  --line: rgba(255, 255, 255, 0.085);
+  --line-2: rgba(255, 255, 255, 0.16);
+  --wl: 68%;
+  --sh-card: 0 14px 28px -16px rgba(0, 0, 0, 0.75), 0 2px 0 rgba(255, 255, 255, 0.04) inset;
+
+  --r-card: 24px;
+  --r-panel: 30px;
+  --gap: 8px;
+  --pad: 13px;
+  --blur: 26px;
+
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-io: cubic-bezier(0.65, 0, 0.35, 1);
+
+  --font:
+    "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system,
+    "Helvetica Neue", Arial, sans-serif;
+  --disp: "Segoe UI Variable Display", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  --mono: "Cascadia Mono", "Cascadia Code", Consolas, ui-monospace, SFMono-Regular, monospace;
+}
+.cs-bento[data-theme="light"] {
+  --ink: #1b281f;
+  --ink-2: #35493a;
+  --muted: #5d705f;
+  --dim: #8a9a8b;
+  --panel: hsl(var(--th) 28% 93% / 0.74);
+  --card-bg: rgba(255, 255, 255, 0.52);
+  --card-a: rgba(255, 255, 255, 0.7);
+  --card-b: rgba(255, 255, 255, 0);
+  --f1: rgba(20, 45, 28, 0.045);
+  --f2: rgba(20, 45, 28, 0.08);
+  --f3: rgba(20, 45, 28, 0.14);
+  --line: rgba(20, 45, 28, 0.1);
+  --line-2: rgba(20, 45, 28, 0.2);
+  --wl: 34%;
+  --on-accent: #fbfff9;
+  --sh-card: 0 14px 28px -18px rgba(30, 60, 35, 0.45), 0 1px 0 rgba(255, 255, 255, 0.9) inset;
+}
+.cs-bento {
+  position: relative;
+  overflow: hidden;
+}
+/* Full-bleed: the host `.style-frame` clips the silhouette and draws the outer border. */
+.cs-bento .panel {
+  position: absolute;
+  inset: 0;
+  border-radius: 0;
+  background: var(--panel);
+  backdrop-filter: blur(var(--blur)) saturate(1.6);
+  -webkit-backdrop-filter: blur(var(--blur)) saturate(1.6);
+  overflow: clip;
+}
+.cs-bento .panel::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(60% 70% at 8% -10%, hsl(var(--ah) 60% 50% / 0.2), transparent 70%),
+    radial-gradient(50% 60% at 100% 110%, hsl(calc(var(--ah) + 140) 60% 50% / 0.1), transparent 70%);
+}
+.cs-bento .top {
+  position: relative;
+  z-index: 30;
+  height: 46px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px;
+  /* The pill + tools must never push past the card-grid edges below. */
+  min-width: 0;
+}
+.cs-bento .logo {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: url("/logo.jpg") 49.6% 50.4% / 130% auto;
+  box-shadow:
+    0 0 0 1.5px var(--line-2),
+    0 6px 14px -6px rgba(0, 0, 0, 0.6);
+  flex: none;
+  transition: transform 0.5s var(--ease-spring);
+}
+.cs-bento .logo:hover {
+  transform: rotate(-12deg) scale(1.1);
+}
+.cs-bento .seg {
+  position: relative;
+  display: flex;
+  gap: 1px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--f1);
+  border: 1px solid var(--line);
+}
+.cs-bento .seg .thumb {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 0;
+  width: 0;
+  border-radius: 999px;
+  background: linear-gradient(180deg, var(--accent-2), var(--accent));
+  box-shadow:
+    0 6px 16px -6px var(--accent),
+    0 1px 0 rgba(255, 255, 255, 0.35) inset;
+  transition:
+    left 0.45s var(--ease),
+    width 0.45s var(--ease);
+}
+.cs-bento .seg.nt .thumb {
+  transition: none;
+}
+.cs-bento .seg button {
+  position: relative;
+  z-index: 1;
+  height: 26px;
+  padding: 0 9px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 999px;
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 11px;
+  transition:
+    color 0.25s var(--ease),
+    transform 0.2s var(--ease-spring);
+  white-space: nowrap;
+}
+.cs-bento .seg button:hover {
+  color: var(--ink);
+}
+.cs-bento .seg button:active {
+  transform: scale(0.94);
+}
+.cs-bento .seg button.on {
+  color: var(--on-accent);
+}
+.cs-bento .seg .i {
+  font-size: 14px;
+}
+/* Nav pill: flexes to fill the header. Inactive tabs share the spare width evenly (icon-only);
+   the active tab's label eases open, and every label shows once the pill is wide enough. */
+.cs-bento .nav {
+  flex: 1 1 0;
+  min-width: 0;
+  container-type: inline-size;
+}
+.cs-bento .nav button {
+  flex: 1 1 auto;
+  min-width: 0;
+  justify-content: center;
+  padding: 0 7px;
+  gap: 4px;
+}
+.cs-bento .nav button .i {
+  flex: none;
+}
+.cs-bento .nav button span {
+  max-width: 0;
+  overflow: hidden;
+  opacity: 0;
+  margin-left: -4px;
+  transition:
+    max-width 0.45s var(--ease),
+    opacity 0.3s var(--ease),
+    margin 0.45s var(--ease);
+}
+.cs-bento .nav button.on span {
+  max-width: 84px;
+  opacity: 1;
+  margin-left: 0;
+}
+/* The thumb chases its target while the labels ease open/closed (ui.tsx re-seats it on every
+   button resize), which reads as one continuous slide. */
+.cs-bento .nav .thumb {
+  transition:
+    left 0.28s var(--ease),
+    width 0.28s var(--ease);
+}
+.cs-bento .nav.nt .thumb {
+  transition: none;
+}
+/* The right-hand cluster always reserves the same width (dashboard controls are only hidden, never
+   collapsed), so the nav pill is identical on every tab. */
+.cs-bento .tools {
+  margin-left: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  flex: none;
+  width: 262px;
+}
+.cs-bento .tools .dash-only {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.cs-bento .btn {
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 999px;
+  background: var(--f2);
+  border: 1px solid var(--line);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-2);
+  transition:
+    background 0.2s,
+    transform 0.2s var(--ease-spring),
+    color 0.2s,
+    border-color 0.2s;
+  white-space: nowrap;
+}
+.cs-bento .btn:hover {
+  background: var(--f3);
+  color: var(--ink);
+  transform: translateY(-1px);
+}
+.cs-bento .btn:active {
+  transform: scale(0.95);
+}
+.cs-bento .btn .i {
+  font-size: 13px;
+}
+.cs-bento .btn.pri {
+  background: linear-gradient(180deg, var(--accent-2), var(--accent));
+  color: var(--on-accent);
+  border-color: transparent;
+  box-shadow: 0 6px 16px -8px var(--accent);
+}
+.cs-bento .btn.pri:hover {
+  color: var(--on-accent);
+  filter: brightness(1.06);
+}
+.cs-bento .btn.sq {
+  width: 28px;
+  padding: 0;
+  justify-content: center;
+}
+.cs-bento .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 8px var(--accent);
+}
+.cs-bento .clockc {
+  font: 600 11px var(--mono);
+  color: var(--muted);
+  padding: 0 2px 0 6px;
+  letter-spacing: 0.02em;
+  min-width: 56px;
+  text-align: right;
+}
+.cs-bento .tools .dash-only {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.3s var(--ease);
+}
+.cs-bento .tab-dashboard .tools .dash-only {
+  opacity: 1;
+  pointer-events: auto;
+}
+.cs-bento .editing .add-b {
+  display: inline-flex;
+}
+.cs-bento .view {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 46px;
+  bottom: 0;
+  padding: 2px 12px 12px;
+  visibility: hidden;
+  opacity: 0;
+  transform: translateY(10px) scale(0.992);
+  transition:
+    opacity 0.3s var(--ease),
+    transform 0.45s var(--ease),
+    visibility 0s 0.3s;
+}
+.cs-bento .view.on {
+  visibility: visible;
+  opacity: 1;
+  transform: none;
+  transition-delay: 0s;
+}
+.cs-bento .scroll {
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: none;
+}
+.cs-bento .scroll::-webkit-scrollbar {
+  display: none;
+}
+.cs-bento .card {
+  --wa: hsl(calc(var(--h, 112) + var(--hshift)) 55% var(--wl));
+  --wa-glow: hsl(calc(var(--h, 112) + var(--hshift)) 62% 52% / 0.2);
+  position: relative;
+  border-radius: var(--r-card);
+  background: linear-gradient(155deg, var(--card-a), var(--card-b)), var(--card-bg);
+  border: 1px solid var(--line);
+  box-shadow: var(--sh-card);
+  overflow: hidden;
+  isolation: isolate;
+}
+.cs-bento .card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: radial-gradient(110% 90% at 100% 0%, var(--wa-glow), transparent 58%);
+  pointer-events: none;
+}
+@supports (corner-shape: squircle) {
+  .cs-bento .card,
+  .cs-bento .btn,
+  .cs-bento .rb,
+  .cs-bento .tile,
+  .cs-bento .lch {
+    corner-shape: squircle;
+  }
+  .cs-bento .card {
+    border-radius: calc(var(--r-card) * 1.5);
+  }
+}
+.cs-bento .pad {
+  padding: var(--pad);
+}
+.cs-bento .wt {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font: 600 9.5px / 1 var(--mono);
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: var(--wa);
+  margin-bottom: 8px;
+  flex: none;
+  min-height: 14px;
+}
+.cs-bento .wt .i {
+  font-size: 12px;
+}
+.cs-bento .wt .sp {
+  margin-left: auto;
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+.cs-bento .chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 17px;
+  padding: 0 7px;
+  border-radius: 999px;
+  font: 600 9px / 1 var(--mono);
+  letter-spacing: 0.03em;
+  background: var(--f2);
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.cs-bento .chip.ac {
+  background: color-mix(in oklab, var(--wa) 20%, transparent);
+  color: var(--wa);
+}
+.cs-bento .rb {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--f2);
+  color: var(--ink);
+  font-size: 13px;
+  transition:
+    transform 0.25s var(--ease-spring),
+    background 0.2s,
+    color 0.2s;
+}
+.cs-bento .rb:hover {
+  background: var(--f3);
+  transform: scale(1.1);
+}
+.cs-bento .rb:active {
+  transform: scale(0.9);
+}
+.cs-bento .rb.pl {
+  width: 40px;
+  height: 40px;
+  font-size: 17px;
+  background: linear-gradient(180deg, var(--accent-2), var(--accent));
+  color: var(--on-accent);
+  box-shadow: 0 8px 20px -8px var(--accent);
+}
+.cs-bento .rb.dim {
+  opacity: 0.45;
+}
+.cs-bento .rb.on {
+  color: var(--accent);
+  opacity: 1;
+}
+.cs-bento .big {
+  font: 600 28px / 1 var(--disp);
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.cs-bento .big small {
+  font: 600 12px var(--mono);
+  color: var(--muted);
+  margin-left: 2px;
+  letter-spacing: 0;
+}
+.cs-bento .sub {
+  color: var(--muted);
+  font-size: 10.5px;
+}
+.cs-bento .mono {
+  font-family: var(--mono);
+}
+.cs-bento .inp {
+  height: 28px;
+  border-radius: 999px;
+  background: var(--f1);
+  border: 1px solid var(--line);
+  padding: 0 12px;
+  font-size: 11px;
+  width: 100%;
+  transition:
+    border-color 0.2s,
+    background 0.2s;
+}
+.cs-bento .inp:focus {
+  border-color: var(--accent);
+  background: var(--f2);
+}
+.cs-bento .inp::placeholder {
+  color: var(--dim);
+}
+.cs-bento .sl {
+  position: relative;
+  border-radius: 999px;
+  background: var(--f2);
+  cursor: pointer;
+  touch-action: none;
+  --v: 0.5;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.25);
+}
+.cs-bento .sl::before {
+  content: "";
+  position: absolute;
+  border-radius: inherit;
+  background: linear-gradient(
+    var(--gd),
+    color-mix(in oklab, var(--wa) 45%, transparent),
+    var(--wa)
+  );
+  transition:
+    height 0.16s var(--ease),
+    width 0.16s var(--ease);
+}
+.cs-bento .sl.v {
+  width: 100%;
+  overflow: hidden;
+}
+.cs-bento .sl.v::before {
+  --gd: to top;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: calc(var(--v) * 100%);
+}
+.cs-bento .sl.v::after {
+  content: "";
+  position: absolute;
+  left: 25%;
+  right: 25%;
+  bottom: calc(var(--v) * 100% - 7px);
+  height: 3px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.7);
+  opacity: 0.9;
+  transition: bottom 0.16s var(--ease);
+}
+.cs-bento .sl.h {
+  height: 6px;
+}
+.cs-bento .sl.h::before {
+  --gd: to right;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: calc(var(--v) * 100%);
+}
+.cs-bento .sl.h::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: calc(var(--v) * (100% - 12px));
+  width: 12px;
+  height: 12px;
+  margin-top: -6px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+  transition:
+    left 0.16s var(--ease),
+    transform 0.2s var(--ease-spring);
+}
+.cs-bento .sl.h:hover::after,
+.cs-bento .sl.drag::after {
+  transform: scale(1.25);
+}
+.cs-bento .sl.drag::before,
+.cs-bento .sl.drag::after,
+.cs-bento .sl.nt::before,
+.cs-bento .sl.nt::after {
+  transition: none;
+}
+.cs-bento .sl.h.big-h {
+  height: 10px;
+}
+.cs-bento .sl.h.big-h::after {
+  width: 16px;
+  height: 16px;
+  margin-top: -8px;
+  left: calc(var(--v) * (100% - 16px));
+}
+.cs-bento .v-dashboard {
+  padding-top: 0;
+}
+.cs-bento .board {
+  position: absolute;
+  inset: 4px 12px 12px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: none;
+}
+.cs-bento .board::-webkit-scrollbar {
+  display: none;
+}
+.cs-bento .bi {
+  position: relative;
+}
+.cs-bento .slots {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 0.35s;
+  pointer-events: none;
+}
+.cs-bento .slots i {
+  position: absolute;
+  border-radius: calc(var(--r-card) * 0.55);
+  border: 1px dashed var(--line);
+  background: var(--f1);
+}
+.cs-bento .editing .slots {
+  opacity: 0.9;
+}
+.cs-bento .noguides .slots {
+  display: none;
+}
+.cs-bento .ghost {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border-radius: var(--r-card);
+  border: 2px dashed var(--accent);
+  background: color-mix(in oklab, var(--accent) 14%, transparent);
+  opacity: 0;
+  transition:
+    translate 0.38s var(--ease),
+    width 0.38s var(--ease),
+    height 0.38s var(--ease),
+    opacity 0.2s;
+  pointer-events: none;
+  z-index: 1;
+}
+.cs-bento .ghost.on {
+  opacity: 1;
+}
+.cs-bento .w {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transition:
+    translate 0.6s var(--ease),
+    width 0.55s var(--ease),
+    height 0.55s var(--ease),
+    opacity 0.35s,
+    scale 0.45s var(--ease-spring),
+    box-shadow 0.3s,
+    rotate 0.3s;
+  touch-action: none;
+  z-index: 2;
+}
+.cs-bento .w.enter {
+  opacity: 0;
+  scale: 0.82;
+  transition: none;
+}
+.cs-bento .w.leaving {
+  opacity: 0;
+  scale: 0.8;
+  pointer-events: none;
+  z-index: 1;
+}
+.cs-bento .w-in {
+  position: absolute;
+  inset: 0;
+  padding: 11px 13px 12px;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.cs-bento .w-edit {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  border-radius: inherit;
+  opacity: 0;
+  pointer-events: none;
+  cursor: grab;
+  transition: opacity 0.25s;
+  background: linear-gradient(180deg, rgba(6, 12, 8, 0.5), rgba(6, 12, 8, 0.3));
+  outline: 1.5px dashed color-mix(in oklab, var(--wa) 70%, transparent);
+  outline-offset: -5px;
+}
+.cs-bento .editing .w-edit {
+  opacity: 1;
+  pointer-events: auto;
+}
+.cs-bento .w-in {
+  transition:
+    opacity 0.3s,
+    filter 0.3s;
+}
+.cs-bento .editing .w-in {
+  opacity: 0.38;
+  filter: saturate(0.7) blur(0.4px);
+  pointer-events: none;
+}
+.cs-bento .w-x {
+  position: absolute;
+  left: 7px;
+  top: 7px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #d9573f;
+  color: #fff;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  box-shadow: 0 4px 10px -2px rgba(0, 0, 0, 0.5);
+  transition: transform 0.25s var(--ease-spring);
+}
+.cs-bento .w-x:hover {
+  transform: scale(1.18) rotate(90deg);
+}
+.cs-bento .w-name {
+  position: absolute;
+  left: 36px;
+  top: 7px;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: rgba(8, 14, 10, 0.6);
+  font: 700 9.5px var(--mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #fff;
+  max-width: calc(100% - 50px);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cs-bento .w-sz {
+  position: absolute;
+  left: 50%;
+  bottom: 7px;
+  translate: -50% 0;
+  display: flex;
+  padding: 2px;
+  gap: 2px;
+  border-radius: 999px;
+  background: rgba(10, 16, 12, 0.78);
+  backdrop-filter: blur(8px);
+  border: 1px solid var(--line-2);
+}
+.cs-bento .w-sz button {
+  width: 22px;
+  height: 18px;
+  border-radius: 999px;
+  font: 700 9px var(--mono);
+  color: #cfd9cb;
+  transition:
+    background 0.2s,
+    color 0.2s,
+    transform 0.2s var(--ease-spring);
+}
+.cs-bento .w-sz button:hover {
+  transform: scale(1.12);
+}
+.cs-bento .w-sz button.on {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.cs-bento .w-rs {
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  width: 22px;
+  height: 22px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-size: 12px;
+  cursor: nwse-resize;
+  background: rgba(10, 16, 12, 0.6);
+  transition: transform 0.2s var(--ease-spring);
+}
+.cs-bento .w-rs:hover {
+  transform: scale(1.2);
+}
+.cs-bento .editing .w:not(.dragging):not(.resizing) {
+  animation: bn-wig 0.3s ease-in-out infinite alternate;
+  animation-delay: var(--wd, 0s);
+}
+@keyframes bn-wig {
+  from {
+    rotate: -0.7deg;
+  }
+  to {
+    rotate: 0.7deg;
+  }
+}
+.cs-bento .w.dragging,
+.cs-bento .w.resizing {
+  transition:
+    scale 0.3s var(--ease-spring),
+    box-shadow 0.3s,
+    opacity 0.3s;
+  z-index: 20;
+  box-shadow:
+    0 30px 50px -14px rgba(0, 0, 0, 0.7),
+    0 0 0 1.5px var(--accent);
+  cursor: grabbing;
+}
+.cs-bento .w.dragging {
+  scale: 1.05;
+}
+.cs-bento .w.resizing {
+  transition:
+    translate 0.4s var(--ease),
+    width 0.4s var(--ease),
+    height 0.4s var(--ease),
+    scale 0.3s,
+    box-shadow 0.3s;
+}
+.cs-bento .w.settle {
+  z-index: 19;
+}
+.cs-bento .nowig .w {
+  animation: none !important;
+}
+.cs-bento .w[data-size="S"] :is(.v-M, .v-L, .v-ML) {
+  display: none !important;
+}
+.cs-bento .w[data-size="M"] :is(.v-S, .v-L) {
+  display: none !important;
+}
+.cs-bento .w[data-size="L"] :is(.v-S, .v-M, .v-SM) {
+  display: none !important;
+}
+.cs-bento .md {
+  display: grid;
+  position: absolute;
+  inset: 0;
+  padding: 11px 13px 12px;
+}
+.cs-bento .cover {
+  background:
+    var(--art) center / cover,
+    var(--accent);
+  border-radius: 16px;
+  box-shadow:
+    0 10px 24px -10px rgba(0, 0, 0, 0.7),
+    0 0 0 1px rgba(255, 255, 255, 0.1) inset;
+}
+.cs-bento .md-art {
+  position: relative;
+}
+.cs-bento .md-title {
+  font: 650 13.5px / 1.15 var(--disp);
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cs-bento .md-artist {
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 2px;
+}
+.cs-bento .md-lyr {
+  font: 600 11.5px / 1.3 var(--disp);
+  color: var(--wa);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: opacity 0.25s;
+}
+.cs-bento .md-lyr.sw {
+  opacity: 0;
+}
+.cs-bento .md-ctl {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cs-bento .md-seek {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 600 9.5px var(--mono);
+  color: var(--muted);
+}
+.cs-bento .md-seek .sl {
+  flex: 1;
+}
+.cs-bento .md-bars {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  height: 58px;
+  opacity: 0.55;
+  pointer-events: none;
+  -webkit-mask: linear-gradient(to top, #000 20%, transparent);
+  mask: linear-gradient(to top, #000 20%, transparent);
+}
+.cs-bento .md-prog {
+  position: absolute;
+  left: 13px;
+  right: 13px;
+  bottom: 9px;
+  height: 3px;
+  border-radius: 3px;
+  background: var(--f2);
+  overflow: hidden;
+}
+.cs-bento .md-prog i {
+  display: block;
+  height: 100%;
+  width: calc(var(--v, 0) * 100%);
+  background: var(--wa);
+  border-radius: 3px;
+}
+.cs-bento .w[data-size="S"] .md {
+  grid-template-columns: 62px 1fr;
+  gap: 12px;
+  align-items: center;
+  padding-bottom: 18px;
+}
+.cs-bento .w[data-size="S"] .md-art {
+  width: 62px;
+  height: 62px;
+}
+.cs-bento .w[data-size="S"] .cover {
+  width: 100%;
+  height: 100%;
+  border-radius: 14px;
+}
+.cs-bento .w[data-size="S"] .md-main {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+.cs-bento .w[data-size="S"] .md-ctl .rb {
+  width: 26px;
+  height: 26px;
+  font-size: 12px;
+}
+.cs-bento .w[data-size="S"] .md-ctl .rb.pl {
+  width: 30px;
+  height: 30px;
+}
+.cs-bento .w[data-size="M"] .md {
+  grid-template-columns: 104px 1fr;
+  gap: 14px;
+  align-items: center;
+}
+.cs-bento .w[data-size="M"] .md-art {
+  width: 104px;
+  height: 104px;
+}
+.cs-bento .w[data-size="M"] .cover {
+  width: 100%;
+  height: 100%;
+}
+.cs-bento .w[data-size="M"] .md-main {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  position: relative;
+  z-index: 1;
+}
+.cs-bento .w[data-size="L"] .md {
+  grid-template-rows: auto auto auto auto auto;
+  justify-items: center;
+  align-content: start;
+  gap: 7px;
+  text-align: center;
+}
+.cs-bento .w[data-size="L"] .md-art {
+  width: 104px;
+  height: 104px;
+  margin-top: 26px;
+  margin-bottom: 26px;
+}
+.cs-bento .disc {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--art) center / cover;
+  box-shadow:
+    0 12px 30px -8px rgba(0, 0, 0, 0.7),
+    0 0 0 3px rgba(255, 255, 255, 0.12),
+    0 0 0 8px rgba(0, 0, 0, 0.35);
+  animation: bn-spin 14s linear infinite;
+  animation-play-state: var(--spin, running);
+}
+.cs-bento .disc::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 26px;
+  height: 26px;
+  margin: -13px;
+  border-radius: 50%;
+  background: #0b110d;
+  box-shadow:
+    0 0 0 5px rgba(255, 255, 255, 0.18),
+    0 0 0 6px rgba(0, 0, 0, 0.3);
+}
+.cs-bento .disc::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 20deg,
+    rgba(255, 255, 255, 0.18),
+    transparent 25%,
+    rgba(255, 255, 255, 0.12) 50%,
+    transparent 75%,
+    rgba(255, 255, 255, 0.18)
+  );
+  z-index: 1;
+  mix-blend-mode: overlay;
+}
+@keyframes bn-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.cs-bento .viz-ring {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 190px;
+  height: 190px;
+  margin: -95px 0 0 -95px;
+  pointer-events: none;
+}
+.cs-bento .w[data-size="L"] .md-main {
+  display: contents;
+}
+.cs-bento .w[data-size="L"] .md-meta {
+  text-align: center;
+  max-width: 100%;
+}
+.cs-bento .w[data-size="L"] .md-title {
+  font-size: 15px;
+}
+.cs-bento .w[data-size="L"] .md-lines {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-height: 44px;
+  width: 100%;
+}
+.cs-bento .md-lines span {
+  font: 600 11px / 1.25 var(--disp);
+  color: var(--dim);
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: all 0.35s var(--ease);
+}
+.cs-bento .md-lines span.cur {
+  color: var(--wa);
+  font-size: 13px;
+}
+.cs-bento .w[data-size="L"] .md-seek {
+  width: 100%;
+}
+.cs-bento .w[data-size="L"] .md-bars {
+  height: 70px;
+}
+.cs-bento .mx {
+  display: flex;
+  gap: 8px;
+  flex: 1;
+  min-height: 0;
+}
+.cs-bento .mx-c {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.cs-bento .mx-c b {
+  font: 600 9px var(--mono);
+  color: var(--muted);
+}
+.cs-bento .mx-c .sl {
+  flex: 1;
+}
+.cs-bento .mx-c .i {
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.cs-bento .mx-l {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  flex: 1;
+  min-height: 0;
+  justify-content: space-between;
+}
+.cs-bento .mx-r {
+  display: grid;
+  grid-template-columns: 20px 1fr 28px;
+  grid-template-rows: auto auto;
+  column-gap: 8px;
+  row-gap: 5px;
+  align-items: center;
+}
+.cs-bento .mx-r .i {
+  font-size: 14px;
+  color: var(--wa);
+  grid-column: 1;
+  grid-row: 1 / 3;
+}
+.cs-bento .mx-r span {
+  font-size: 11px;
+  font-weight: 600;
+  grid-column: 2;
+  grid-row: 1;
+}
+.cs-bento .mx-r b {
+  font: 600 10px var(--mono);
+  color: var(--muted);
+  text-align: right;
+  grid-column: 3;
+  grid-row: 1 / 3;
+}
+.cs-bento .mx-r .sl {
+  grid-column: 2;
+  grid-row: 2;
+}
+.cs-bento .mxm {
+  background: none;
+}
+.cs-bento .st {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  position: relative;
+}
+.cs-bento .st-ring {
+  margin: auto;
+  position: relative;
+  width: 62px;
+  height: 62px;
+  display: grid;
+  place-items: center;
+}
+.cs-bento .rg {
+  position: absolute;
+  inset: 0;
+  transform: rotate(-90deg);
+  width: 100%;
+  height: 100%;
+}
+.cs-bento .rg circle {
+  fill: none;
+  stroke-width: 4.5;
+  stroke-linecap: round;
+}
+.cs-bento .rg .bg {
+  stroke: var(--f2);
+}
+.cs-bento .rg .fg {
+  stroke: var(--wa);
+  stroke-dasharray: calc(var(--p, 0) * 1) 100;
+  transition: stroke-dasharray 0.7s var(--ease-io);
+  filter: drop-shadow(0 0 4px var(--wa-glow));
+}
+.cs-bento .st-ring div {
+  text-align: center;
+  position: relative;
+  line-height: 1;
+}
+.cs-bento .st-ring b {
+  font: 650 15px var(--disp);
+  font-variant-numeric: tabular-nums;
+}
+.cs-bento .st-ring small {
+  display: block;
+  font: 600 8px var(--mono);
+  color: var(--muted);
+  margin-top: 2px;
+}
+.cs-bento .st-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-width: 0;
+}
+.cs-bento .spark {
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+  display: block;
+}
+.cs-bento .st-det {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-top: 8px;
+}
+.cs-bento .st-det div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  border-radius: 12px;
+  background: var(--f1);
+  border: 1px solid var(--line);
+}
+.cs-bento .st-det span {
+  font: 600 8.5px var(--mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.cs-bento .st-det b {
+  font: 650 12px var(--disp);
+  font-variant-numeric: tabular-nums;
+}
+.cs-bento .w:not([data-size="S"]) .st-main {
+  flex-direction: row;
+  align-items: flex-end;
+  gap: 10px;
+}
+.cs-bento .w:not([data-size="S"]) .st-main .spark {
+  height: 100%;
+  flex: 1;
+}
+.cs-bento .w[data-size="L"] .st {
+  flex-direction: column;
+}
+.cs-bento .w[data-size="L"] .st-main {
+  flex: none;
+  height: 42px;
+}
+.cs-bento .w[data-size="L"] .st-det {
+  margin-top: 8px;
+  gap: 5px;
+}
+.cs-bento .w[data-size="L"] .st-det div {
+  padding: 4px 8px;
+}
+.cs-bento .fp {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.cs-bento .fp-head {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+}
+.cs-bento .fp-big {
+  font-size: 34px;
+  color: var(--wa);
+  flex: none;
+}
+.cs-bento .w[data-size="M"] .fp-big {
+  font-size: 40px;
+}
+.cs-bento .w[data-size="L"] .fp-big {
+  font-size: 58px;
+}
+.cs-bento .fp-spark {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  min-height: 0;
+}
+.cs-bento .fp-line {
+  fill: none;
+  stroke: var(--wa);
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+}
+.cs-bento .fp-area {
+  fill: color-mix(in oklab, var(--wa) 20%, transparent);
+  stroke: none;
+}
+.cs-bento .fp-det {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 6px;
+}
+.cs-bento .fp-det div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 5px 8px;
+  border-radius: 12px;
+  background: var(--f1);
+  border: 1px solid var(--line);
+  min-width: 0;
+}
+.cs-bento .fp-det span {
+  font: 600 8.5px var(--mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.cs-bento .fp-det b {
+  font: 650 13px var(--disp);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.cs-bento .fp-name {
+  flex: 1;
+  min-width: 0;
+  align-self: center;
+  font: 600 10px var(--mono);
+  color: var(--wa);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cs-bento .fp-game {
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: block;
+}
+.cs-bento .fp-idle {
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  color: var(--muted);
+}
+.cs-bento .w .fp-idle .fp-big {
+  color: var(--muted);
+  font-size: 30px;
+}
+.cs-bento .fp-sub {
+  font: 600 11px var(--mono);
+  color: var(--muted);
+}
+.cs-bento .fp-note {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--muted);
+}
+.cs-bento .fp-note .btn {
+  height: 26px;
+}
+.cs-bento .fp-note .btn:disabled {
+  opacity: 0.5;
+  pointer-events: none;
+}
+.cs-bento .nt-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+}
+.cs-bento .nt-i {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font: 600 12px var(--disp);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.cs-bento .nt-i .i {
+  font-size: 13px;
+  color: var(--wa);
+}
+.cs-bento .nt-i small {
+  font: 600 9px var(--mono);
+  color: var(--muted);
+}
+.cs-bento .nt-i.u .i {
+  color: var(--warm);
+}
+.cs-bento .bar {
+  height: 5px;
+  border-radius: 5px;
+  background: var(--f2);
+  overflow: hidden;
+  flex: 1;
+  min-width: 20px;
+}
+.cs-bento .bar i {
+  display: block;
+  height: 100%;
+  width: calc(var(--v, 0) * 100%);
+  border-radius: 5px;
+  background: linear-gradient(90deg, var(--wa), var(--warm));
+  transition: width 0.6s var(--ease);
+}
+.cs-bento .w.r1 .w-in {
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+.cs-bento .w.r1 .wt {
+  margin: 0;
+}
+.cs-bento .cal-h {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 5px;
+}
+.cs-bento .cal-h b {
+  font: 650 12px var(--disp);
+  margin-right: auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cs-bento .cal-h .rb {
+  width: 20px;
+  height: 20px;
+  font-size: 10px;
+  background: none;
+}
+.cs-bento .cal-wrap {
+  display: flex;
+  gap: 14px;
+  flex: 1;
+  min-height: 0;
+}
+.cs-bento .cal {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  grid-template-rows: 14px repeat(6, minmax(0, 1fr));
+  text-align: center;
+  font: 600 10px var(--mono);
+  min-height: 0;
+  min-width: 0;
+}
+.cs-bento .cal em {
+  font-style: normal;
+  color: var(--dim);
+  font-size: 8.5px;
+  letter-spacing: 0.06em;
+  align-self: center;
+}
+.cs-bento .cal span {
+  display: grid;
+  place-items: center;
+  position: relative;
+  border-radius: 50%;
+  color: var(--ink-2);
+  margin: auto;
+  width: min(100%, 26px);
+  aspect-ratio: 1;
+  max-height: 100%;
+  transition: background 0.2s;
+}
+.cs-bento .cal span:hover {
+  background: var(--f2);
+}
+.cs-bento .cal span.o {
+  color: var(--dim);
+  opacity: 0.55;
+}
+.cs-bento .cal span.today {
+  background: var(--accent);
+  color: var(--on-accent);
+  box-shadow: 0 4px 12px -4px var(--accent);
+}
+.cs-bento .cal span.ev::after {
+  content: "";
+  position: absolute;
+  bottom: 1px;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--wa);
+}
+.cs-bento .cal span.today.ev::after {
+  background: var(--on-accent);
+}
+.cs-bento .w[data-size="S"] .cal {
+  font-size: 9px;
+}
+.cs-bento .w[data-size="S"] .cal span {
+  width: 100%;
+  aspect-ratio: auto;
+  border-radius: 6px;
+}
+.cs-bento .agenda {
+  width: 44%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.cs-bento .ag {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 8px;
+  border-radius: 12px;
+  background: var(--f1);
+  border: 1px solid var(--line);
+}
+.cs-bento .ag i {
+  width: 3px;
+  align-self: stretch;
+  border-radius: 3px;
+  background: var(--wa);
+}
+.cs-bento .ag b {
+  display: block;
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cs-bento .ag small {
+  color: var(--muted);
+  font: 500 9.5px var(--mono);
+}
+.cs-bento .wx {
+  display: flex;
+  flex: 1;
+  gap: 10px;
+  min-height: 0;
+  align-items: center;
+}
+.cs-bento .wx-ic {
+  font-size: 34px;
+  color: var(--wa);
+  filter: drop-shadow(0 0 10px var(--wa-glow));
+}
+.cs-bento .wx-t {
+  font: 300 38px / 1 var(--disp);
+  letter-spacing: -0.03em;
+}
+.cs-bento .wx-t sup {
+  font-size: 16px;
+  vertical-align: top;
+  position: relative;
+  top: 4px;
+  color: var(--muted);
+}
+.cs-bento .wx-d {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-left: auto;
+  text-align: right;
+  font-size: 10.5px;
+  color: var(--muted);
+}
+.cs-bento .wx-d b {
+  color: var(--ink);
+  font: 600 11px var(--disp);
+}
+.cs-bento .wx-hr {
+  display: flex;
+  gap: 4px;
+  flex: 1;
+  align-items: flex-end;
+  height: 44px;
+}
+.cs-bento .wx-hr div {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  font: 600 8.5px var(--mono);
+  color: var(--muted);
+}
+.cs-bento .wx-hr i {
+  width: 100%;
+  border-radius: 5px;
+  background: linear-gradient(to top, color-mix(in oklab, var(--wa) 30%, transparent), var(--wa));
+  min-height: 4px;
+}
+.cs-bento .wx-days {
+  display: flex;
+  gap: 6px;
+  flex: 1;
+  margin-top: 6px;
+}
+.cs-bento .wx-days div {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border-radius: 14px;
+  background: var(--f1);
+  border: 1px solid var(--line);
+  font: 600 9px var(--mono);
+  color: var(--muted);
+}
+.cs-bento .wx-days .i {
+  font-size: 16px;
+  color: var(--wa);
+}
+.cs-bento .wx-days b {
+  font: 650 11px var(--disp);
+  color: var(--ink);
+}
+.cs-bento .w[data-size="S"] .wx-t {
+  font-size: 30px;
+}
+.cs-bento .w[data-size="M"] .wx,
+.cs-bento .w[data-size="L"] .wx {
+  flex: none;
+  height: 56px;
+}
+.cs-bento .tg {
+  display: grid;
+  gap: 6px;
+  flex: 1;
+  min-height: 0;
+}
+.cs-bento .w[data-size="S"] .tg {
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+}
+.cs-bento .w[data-size="M"] .tg {
+  grid-template-columns: repeat(4, 1fr);
+}
+.cs-bento .w[data-size="L"] .tg {
+  grid-template-columns: repeat(2, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+}
+.cs-bento .tile {
+  border-radius: 16px;
+  background: var(--f1);
+  border: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 9px;
+  color: var(--ink-2);
+  font-size: 10.5px;
+  font-weight: 600;
+  transition: all 0.25s var(--ease);
+  position: relative;
+  overflow: hidden;
+  text-align: left;
+}
+.cs-bento .tile .i {
+  font-size: 15px;
+  flex: none;
+}
+.cs-bento .tile em {
+  display: none;
+  font-style: normal;
+  color: var(--dim);
+  font: 500 9px var(--mono);
+}
+.cs-bento .tile:hover {
+  background: var(--f2);
+  transform: translateY(-1px);
+}
+.cs-bento .tile:active {
+  transform: scale(0.95);
+}
+.cs-bento .tile.on {
+  background: color-mix(in oklab, var(--wa) 26%, transparent);
+  border-color: color-mix(in oklab, var(--wa) 50%, transparent);
+  color: var(--ink);
+}
+.cs-bento .tile.on .i {
+  color: var(--wa);
+}
+.cs-bento .tile.on em {
+  color: var(--wa);
+}
+.cs-bento .tile em::after {
+  content: "Off";
+}
+.cs-bento .tile.on em::after {
+  content: "On";
+}
+.cs-bento .tile span {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.cs-bento .w[data-size="M"] .tile {
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+  padding: 0 4px;
+  font-size: 9.5px;
+  text-align: center;
+}
+.cs-bento .w[data-size="M"] .tile .i {
+  font-size: 16px;
+}
+.cs-bento .w[data-size="M"] .tile span {
+  align-items: center;
+}
+.cs-bento .w[data-size="L"] .tile em {
+  display: block;
+}
+.cs-bento .lc {
+  display: flex;
+  gap: 6px;
+  flex: 1;
+  min-height: 0;
+  align-items: center;
+}
+.cs-bento .lc-l {
+  font: 600 9px var(--mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--wa);
+  margin-right: 4px;
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.cs-bento .lch {
+  width: 34px;
+  height: 34px;
+  border-radius: 12px;
+  background: var(--f2);
+  display: grid;
+  place-items: center;
+  font-size: 15px;
+  color: var(--ink-2);
+  transition: all 0.25s var(--ease-spring);
+  flex: none;
+  position: relative;
+}
+.cs-bento .lch:hover {
+  background: color-mix(in oklab, var(--wa) 28%, transparent);
+  color: var(--ink);
+  transform: translateY(-3px) scale(1.06);
+}
+.cs-bento .lch:active {
+  transform: scale(0.88);
+}
+.cs-bento .lch.add {
+  background: none;
+  border: 1px dashed var(--line-2);
+  color: var(--dim);
+}
+.cs-bento .w[data-size="S"] .lc {
+  padding: 0 0 0 0;
+  justify-content: space-between;
+  gap: 4px;
+}
+.cs-bento .w[data-size="M"] .lc-g,
+.cs-bento .w[data-size="L"] .lc-g {
+  display: grid;
+  gap: 6px;
+  flex: 1;
+  min-height: 0;
+}
+.cs-bento .w[data-size="M"] .lc-g {
+  grid-template-columns: repeat(4, 1fr);
+  grid-template-rows: 1fr 1fr;
+}
+.cs-bento .w[data-size="L"] .lc-g {
+  grid-template-columns: repeat(4, 1fr);
+  grid-template-rows: 1fr 1fr;
+}
+.cs-bento .w[data-size="M"] .lch,
+.cs-bento .w[data-size="L"] .lch {
+  width: auto;
+  height: auto;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 16px;
+  border-radius: 14px;
+}
+.cs-bento .lch span {
+  font: 600 9px var(--font);
+  color: var(--muted);
+}
+.cs-bento .ls {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  -webkit-mask: linear-gradient(#000 calc(100% - 16px), transparent);
+  mask: linear-gradient(#000 calc(100% - 16px), transparent);
+}
+.cs-bento .li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 25px;
+  padding: 0 8px;
+  border-radius: 12px;
+  background: var(--f1);
+  border: 1px solid transparent;
+  font-size: 11px;
+  text-align: left;
+  transition:
+    background 0.2s,
+    transform 0.2s var(--ease-spring);
+  flex: none;
+  min-width: 0;
+}
+.cs-bento .li:hover {
+  background: var(--f2);
+}
+.cs-bento .li:active {
+  transform: scale(0.97);
+}
+.cs-bento .li .ck {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1.5px solid var(--line-2);
+  display: grid;
+  place-items: center;
+  color: var(--on-accent);
+  font-size: 9px;
+  flex: none;
+  transition: all 0.25s var(--ease-spring);
+}
+.cs-bento .li.done .ck {
+  background: var(--wa);
+  border-color: var(--wa);
+}
+.cs-bento .li .ck .i {
+  opacity: 0;
+  transform: scale(0.4);
+  transition: all 0.25s var(--ease-spring);
+}
+.cs-bento .li.done .ck .i {
+  opacity: 1;
+  transform: none;
+}
+.cs-bento .li.done span {
+  text-decoration: line-through;
+  color: var(--dim);
+}
+.cs-bento .li span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 1;
+}
+.cs-bento .li > .i {
+  font-size: 12px;
+  color: var(--wa);
+}
+.cs-bento .li code {
+  font: 500 10px var(--mono);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 1;
+  color: var(--ink-2);
+}
+.cs-bento .li small {
+  font: 600 8.5px var(--mono);
+  color: var(--dim);
+}
+.cs-bento .li .sw {
+  width: 11px;
+  height: 11px;
+  border-radius: 4px;
+  flex: none;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.25) inset;
+}
+.cs-bento .w[data-size="L"].cl .ls {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-auto-rows: 25px;
+  gap: 5px;
+  align-content: start;
+}
+.cs-bento .add-row {
+  margin-top: 6px;
+  flex: none;
+}
+.cs-bento .tm {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 0;
+  justify-content: center;
+}
+.cs-bento .tm-ring {
+  position: relative;
+  width: 96px;
+  height: 96px;
+  flex: none;
+  display: grid;
+  place-items: center;
+}
+.cs-bento .tm-ring .rg circle {
+  stroke-width: 5;
+}
+.cs-bento .tm-ring div {
+  text-align: center;
+  position: relative;
+}
+.cs-bento .tm-ring b {
+  font: 300 24px / 1 var(--disp);
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.cs-bento .tm-ring small {
+  display: block;
+  font: 600 8.5px var(--mono);
+  letter-spacing: 0.14em;
+  color: var(--wa);
+  margin-top: 3px;
+  text-transform: uppercase;
+}
+.cs-bento .tm-side {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: center;
+}
+.cs-bento .tm-ctl {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.cs-bento .dots {
+  display: flex;
+  gap: 4px;
+}
+.cs-bento .dots i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--f3);
+}
+.cs-bento .dots i.on {
+  background: var(--wa);
+  box-shadow: 0 0 6px var(--wa);
+}
+.cs-bento .tm-s {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1;
+}
+.cs-bento .tm-s b {
+  font: 300 32px / 1 var(--disp);
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+.cs-bento .w[data-size="M"] .tm {
+  flex-direction: column;
+  gap: 8px;
+}
+.cs-bento .zs {
+  display: flex;
+  flex: 1;
+  gap: 8px;
+  min-height: 0;
+}
+.cs-bento .z {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  min-width: 0;
+  padding: 0 2px;
+}
+.cs-bento .z + .z {
+  border-left: 1px solid var(--line);
+  padding-left: 10px;
+}
+.cs-bento .z b {
+  font: 300 24px / 1 var(--disp);
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+.cs-bento .z small {
+  font: 600 9px var(--mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+  display: flex;
+  gap: 5px;
+  align-items: center;
+}
+.cs-bento .z small .i {
+  font-size: 10px;
+  color: var(--wa);
+}
+.cs-bento .z .dn {
+  height: 3px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #1c2a4a, #f0c36a 35%, #f0c36a 65%, #1c2a4a);
+  position: relative;
+  opacity: 0.8;
+  margin-top: 3px;
+}
+.cs-bento .z .dn::after {
+  content: "";
+  position: absolute;
+  left: var(--d, 50%);
+  top: -2px;
+  width: 7px;
+  height: 7px;
+  margin-left: -3px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.35);
+}
+.cs-bento .w[data-size="S"] .z b {
+  font-size: 30px;
+}
+.cs-bento .w[data-size="S"] .z .dn {
+  display: none;
+}
+.cs-bento .dc {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+  min-height: 0;
+}
+.cs-bento .dc-st {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.cs-bento .dc-orb {
+  width: 34px;
+  height: 34px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: var(--muted);
+  background: color-mix(in oklab, var(--ink) 7%, transparent);
+  transition:
+    color 0.25s,
+    background 0.25s,
+    box-shadow 0.25s;
+}
+.cs-bento .dc-st.live .dc-orb {
+  color: var(--wa);
+  background: color-mix(in srgb, var(--wa) 18%, transparent);
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--wa) 55%, transparent);
+  animation: bn-dc-pulse 2s ease-in-out infinite;
+}
+@keyframes bn-dc-pulse {
+  50% {
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--wa) 18%, transparent);
+  }
+}
+.cs-bento .dc-tx {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.cs-bento .dc-tx b {
+  font: 650 13px / 1.2 var(--disp);
+}
+.cs-bento .dc-tx small {
+  color: var(--muted);
+  font-size: 10.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cs-bento .dc-act {
+  display: flex;
+  gap: 6px;
+}
+.cs-bento .dc-b {
+  flex: 1;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 8px;
+  border-radius: 10px;
+  font: 600 11px var(--disp);
+  color: var(--ink);
+  background: color-mix(in oklab, var(--ink) 7%, transparent);
+  cursor: pointer;
+  transition:
+    background 0.2s,
+    color 0.2s,
+    transform 0.15s;
+}
+.cs-bento .dc-b:hover {
+  background: color-mix(in srgb, var(--wa) 16%, transparent);
+}
+.cs-bento .dc-b:active {
+  transform: scale(0.97);
+}
+.cs-bento .dc-b.on {
+  color: var(--wa);
+  background: color-mix(in srgb, var(--wa) 20%, transparent);
+}
+.cs-bento .dc-open {
+  flex: none;
+  margin-top: auto;
+}
+.cs-bento .dc-vol {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: auto;
+}
+.cs-bento .dc-vol .i {
+  font-size: 13px;
+  color: var(--wa);
+}
+.cs-bento .dc-vol .sl {
+  flex: 1;
+}
+.cs-bento .dc-vol b {
+  font: 600 9.5px var(--mono);
+  color: var(--muted);
+  width: 26px;
+  text-align: right;
+}
+.cs-bento .grid2 {
+  display: grid;
+  gap: var(--gap);
+  height: 100%;
+}
+.cs-bento .view .card .wt {
+  margin-bottom: 10px;
+}
+.cs-bento .mv {
+  display: grid;
+  grid-template-columns: 330px 1fr;
+  gap: var(--gap);
+  height: 100%;
+}
+.cs-bento .mv-l {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 14px 18px 16px;
+  text-align: center;
+}
+.cs-bento .mv-art {
+  position: relative;
+  width: 132px;
+  height: 132px;
+  margin: 34px 0 36px;
+}
+.cs-bento .mv-art .viz-ring {
+  width: 238px;
+  height: 238px;
+  margin: -119px 0 0 -119px;
+}
+.cs-bento .mv-art .disc {
+  inset: 0;
+}
+.cs-bento .mv-l .md-title {
+  font-size: 20px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cs-bento .mv-l .md-artist {
+  font-size: 12px;
+  margin-bottom: 12px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cs-bento .mv-r {
+  display: flex;
+  flex-direction: column;
+  padding: 14px 16px 0;
+}
+.cs-bento .lyr {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+  -webkit-mask: linear-gradient(transparent, #000 22%, #000 70%, transparent);
+  mask: linear-gradient(transparent, #000 22%, #000 70%, transparent);
+}
+.cs-bento .lyr-in {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  transition: transform 0.55s var(--ease);
+}
+.cs-bento .lyr-in p {
+  height: 34px;
+  display: flex;
+  align-items: center;
+  font: 600 17px var(--disp);
+  letter-spacing: -0.01em;
+  color: var(--dim);
+  opacity: 0.5;
+  transform-origin: left center;
+  transform: scale(0.86);
+  transition: all 0.45s var(--ease);
+  cursor: pointer;
+}
+.cs-bento .lyr-in p:hover {
+  color: var(--ink-2);
+}
+.cs-bento .lyr-in p.cur {
+  color: var(--ink);
+  opacity: 1;
+  transform: none;
+  text-shadow: 0 0 18px var(--wa-glow);
+}
+.cs-bento .lyr-in p.nx {
+  opacity: 0.7;
+  transform: scale(0.93);
+}
+.cs-bento .mv-bars {
+  height: 72px;
+  width: 100%;
+  display: block;
+  margin-top: 6px;
+}
+.cs-bento .q {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.cs-bento .q-i {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px 5px 5px;
+  border-radius: 14px;
+  background: var(--f1);
+  border: 1px solid var(--line);
+  font-size: 10.5px;
+  transition: all 0.2s;
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+}
+.cs-bento .q-i:hover {
+  background: var(--f2);
+  transform: translateY(-1px);
+}
+.cs-bento .q-i.on {
+  border-color: var(--accent);
+  background: color-mix(in oklab, var(--accent) 14%, transparent);
+}
+.cs-bento .q-i i {
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  flex: none;
+  background: var(--c) center / cover;
+}
+.cs-bento .q-i b {
+  display: block;
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cs-bento .q-i small {
+  color: var(--muted);
+  font-size: 9.5px;
+  white-space: nowrap;
+}
+.cs-bento .q-i div {
+  min-width: 0;
+}
+.cs-bento .pf {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: 176px 1fr;
+  gap: var(--gap);
+  height: 100%;
+}
+.cs-bento .pf .g {
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+}
+.cs-bento .pf .g .st-ring {
+  width: 92px;
+  height: 92px;
+  margin: 0;
+}
+.cs-bento .pf .g .st-ring b {
+  font-size: 22px;
+}
+.cs-bento .pf .g .row {
+  display: flex;
+  gap: 14px;
+  flex: 1;
+  align-items: center;
+  min-height: 0;
+}
+.cs-bento .pf .g .spark {
+  height: 100%;
+}
+.cs-bento .pf .g .kv {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  flex: 1;
+  font-size: 10.5px;
+}
+.cs-bento .kv div {
+  display: flex;
+  justify-content: space-between;
+  padding: 5px 9px;
+  border-radius: 10px;
+  background: var(--f1);
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+.cs-bento .kv b {
+  color: var(--ink);
+  font: 600 10.5px var(--mono);
+}
+.cs-bento .pf .net {
+  grid-column: 1 / 3;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+}
+.cs-bento .pf .pr {
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+}
+.cs-bento .net-b {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  flex: 1;
+  justify-content: center;
+}
+.cs-bento .net-b .r {
+  display: grid;
+  grid-template-columns: 54px 1fr 84px;
+  gap: 10px;
+  align-items: center;
+  font: 600 11px var(--disp);
+}
+.cs-bento .net-b .r .bar {
+  height: 9px;
+}
+.cs-bento .net-b .r b {
+  font: 600 11px var(--mono);
+  text-align: right;
+}
+.cs-bento .net-b .r span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--muted);
+}
+.cs-bento .net-b .r .i {
+  font-size: 12px;
+}
+.cs-bento .net-l {
+  flex: 1;
+  min-height: 0;
+  display: none;
+}
+.cs-bento .net-l canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.cs-bento .net.live .net-b {
+  display: none;
+}
+.cs-bento .net.live .net-l {
+  display: block;
+}
+.cs-bento .pr-r {
+  display: grid;
+  grid-template-columns: 1fr 38px;
+  gap: 2px 8px;
+  align-items: center;
+  margin-bottom: 6px;
+  font-size: 11px;
+  font-weight: 600;
+}
+.cs-bento .pr-r .bar {
+  grid-column: 1;
+  height: 4px;
+}
+.cs-bento .pr-r b {
+  font: 600 10px var(--mono);
+  color: var(--muted);
+  text-align: right;
+  grid-row: 1 / 3;
+  grid-column: 2;
+}
+.cs-bento .pr-r span {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.cs-bento .pr-r .i {
+  font-size: 12px;
+  color: var(--wa);
+}
+.cs-bento .apps-h {
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  flex: none;
+}
+.cs-bento .apps-top {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.cs-bento .search {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: var(--f1);
+  border: 1px solid var(--line);
+  color: var(--muted);
+  transition: border-color 0.2s;
+}
+.cs-bento .search:focus-within {
+  border-color: var(--accent);
+}
+.cs-bento .search input {
+  flex: 1;
+  background: none;
+  border: 0;
+  font-size: 12px;
+}
+.cs-bento .chips {
+  display: flex;
+  gap: 6px;
+}
+.cs-bento .cat {
+  height: 24px;
+  padding: 0 11px;
+  border-radius: 999px;
+  background: var(--f1);
+  border: 1px solid var(--line);
+  font: 600 9.5px var(--mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+  transition: all 0.2s;
+}
+.cs-bento .cat:hover {
+  color: var(--ink);
+  background: var(--f2);
+}
+.cs-bento .cat.on {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: transparent;
+}
+.cs-bento .apps-g {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--gap);
+  margin-top: var(--gap);
+  height: calc(100% - 94px - var(--gap));
+  align-content: start;
+  padding-bottom: 4px;
+  grid-auto-rows: 88px;
+}
+.cs-bento .app {
+  padding: 12px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: left;
+  transition:
+    transform 0.3s var(--ease-spring),
+    box-shadow 0.3s,
+    border-color 0.3s;
+  cursor: pointer;
+  animation: bn-rise 0.5s var(--ease) both;
+  animation-delay: var(--d, 0s);
+}
+.cs-bento .app:hover {
+  transform: translateY(-3px);
+  border-color: color-mix(in oklab, var(--wa) 50%, transparent);
+  box-shadow: 0 18px 30px -16px rgba(0, 0, 0, 0.8);
+}
+.cs-bento .app:active {
+  transform: scale(0.97);
+}
+.cs-bento .app .ic {
+  width: 34px;
+  height: 34px;
+  border-radius: 12px;
+  background: color-mix(in oklab, var(--wa) 22%, transparent);
+  color: var(--wa);
+  display: grid;
+  place-items: center;
+  font-size: 17px;
+  margin-bottom: 6px;
+}
+.cs-bento .app b {
+  font: 650 12.5px var(--disp);
+}
+.cs-bento .app small {
+  color: var(--muted);
+  font-size: 10px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cs-bento .app .tag {
+  position: absolute;
+  right: 10px;
+  top: 12px;
+  font: 600 8.5px var(--mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+.cs-bento .app .hb {
+  position: absolute;
+  right: 10px;
+  top: 28px;
+  font-size: 13px;
+  color: var(--dim);
+  transition: all 0.25s var(--ease-spring);
+}
+.cs-bento .app .hb.on {
+  color: var(--warm);
+  transform: scale(1.15);
+}
+.cs-bento .app .hb.on .i {
+  fill: var(--warm);
+}
+@keyframes bn-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.cs-bento .empty {
+  grid-column: 1 / -1;
+  text-align: center;
+  color: var(--muted);
+  padding: 40px 0;
+  font-size: 12px;
+}
+.cs-bento .set {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  height: 100%;
+}
+.cs-bento .set-h {
+  display: flex;
+  align-items: center;
+  padding: 4px;
+  flex: none;
+  border-radius: 999px;
+}
+.cs-bento .set-h .seg {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border-color: transparent;
+  padding: 0;
+}
+.cs-bento .set-h .seg button {
+  flex: 1 1 0;
+  min-width: 0;
+  justify-content: center;
+  height: 28px;
+}
+.cs-bento .stl {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--gap);
+  padding-bottom: 4px;
+}
+.cs-bento .stl-i {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 14px 13px 12px;
+  text-align: left;
+  color: var(--ink);
+  cursor: pointer;
+  animation: bn-rise 0.45s var(--ease) both;
+  animation-delay: var(--d, 0s);
+  transition:
+    transform 0.3s var(--ease),
+    border-color 0.25s var(--ease),
+    box-shadow 0.3s var(--ease),
+    background 0.25s var(--ease);
+}
+.cs-bento .stl-i:hover {
+  transform: translateY(-2px);
+  border-color: var(--line-2);
+}
+.cs-bento .stl-i:active {
+  transform: scale(0.98);
+}
+.cs-bento .stl-i.on {
+  border-color: var(--accent);
+  box-shadow:
+    var(--sh-card),
+    0 0 0 1px var(--accent) inset;
+  cursor: default;
+}
+.cs-bento .stl-pv {
+  flex: 1;
+  min-height: 56px;
+  width: 100%;
+  display: grid;
+  gap: 4px;
+  padding: 7px;
+  margin-bottom: 8px;
+  border-radius: 14px;
+  background: var(--f1);
+  border: 1px solid var(--line);
+  transition: border-color 0.25s var(--ease);
+}
+.cs-bento .stl-i:hover .stl-pv,
+.cs-bento .stl-i.on .stl-pv {
+  border-color: color-mix(in oklab, var(--wa) 45%, transparent);
+}
+.cs-bento .stl-pv i {
+  display: block;
+  border-radius: 6px;
+  background: color-mix(in oklab, var(--wa) 30%, transparent);
+  transition: background 0.25s var(--ease);
+}
+.cs-bento .stl-i.on .stl-pv i {
+  background: color-mix(in oklab, var(--wa) 46%, transparent);
+}
+.cs-bento .pv-classic {
+  grid-template-columns: repeat(3, 1fr);
+}
+.cs-bento .pv-island {
+  grid-template-rows: 12px 1fr 12px;
+  justify-items: center;
+}
+.cs-bento .pv-island i:nth-child(1) {
+  width: 46%;
+  border-radius: 999px;
+}
+.cs-bento .pv-island i:nth-child(2) {
+  width: 100%;
+  border-radius: 10px;
+}
+.cs-bento .pv-island i:nth-child(3) {
+  width: 64%;
+  border-radius: 999px;
+}
+.cs-bento .pv-tiling {
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  gap: 3px;
+}
+.cs-bento .pv-tiling i {
+  border-radius: 1px;
+  background: transparent;
+  border: 1px solid color-mix(in oklab, var(--wa) 60%, transparent);
+}
+.cs-bento .pv-tiling i:nth-child(1) {
+  grid-row: 1 / 3;
+}
+.cs-bento .pv-aurora {
+  grid-template-columns: 9px 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+}
+.cs-bento .pv-aurora i:nth-child(1) {
+  grid-row: 1 / 3;
+  border-radius: 999px;
+}
+.cs-bento .pv-aurora i:nth-child(2) {
+  grid-column: 2 / 4;
+  border-radius: 12px;
+}
+.cs-bento .pv-bento {
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: 1fr 1fr;
+}
+.cs-bento .pv-bento i:nth-child(1) {
+  grid-column: 1 / 3;
+}
+.cs-bento .pv-classic i:nth-child(n + 4),
+.cs-bento .pv-island i:nth-child(n + 4),
+.cs-bento .pv-tiling i:nth-child(n + 4),
+.cs-bento .pv-aurora i:nth-child(5) {
+  display: none;
+}
+.cs-bento .stl-nm {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--wa);
+}
+.cs-bento .stl-nm .i {
+  font-size: 14px;
+}
+.cs-bento .stl-i b {
+  font: 650 13px / 1.2 var(--disp);
+  color: var(--ink);
+}
+.cs-bento .stl-i small {
+  font-size: 10.5px;
+  line-height: 1.35;
+  color: var(--muted);
+}
+.cs-bento .stl-st {
+  margin-top: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font: 600 10px var(--mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  background: var(--f2);
+  color: var(--ink-2);
+  transition:
+    background 0.25s var(--ease),
+    color 0.25s var(--ease);
+}
+.cs-bento .stl-i:hover .stl-st {
+  background: var(--f3);
+  color: var(--ink);
+}
+.cs-bento .stl-i.on .stl-st {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.cs-bento .stl-st .i {
+  font-size: 11px;
+}
+.cs-bento .set-b {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--gap);
+  align-content: start;
+  overflow-y: auto;
+  scrollbar-width: none;
+  padding-bottom: 4px;
+}
+.cs-bento .set-b::-webkit-scrollbar {
+  display: none;
+}
+.cs-bento .set-p {
+  display: none;
+}
+.cs-bento .set-p.on {
+  display: contents;
+}
+.cs-bento .sc {
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  animation: bn-rise 0.45s var(--ease) both;
+  animation-delay: var(--d, 0s);
+}
+.cs-bento .sc.wide {
+  grid-column: 1 / 3;
+}
+.cs-bento .row2 {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 0;
+  border-top: 1px solid var(--line);
+}
+.cs-bento .sc .wt + .row2,
+.cs-bento .sc .row2:first-of-type {
+  border-top: 0;
+}
+.cs-bento .row2 div {
+  flex: 1;
+  min-width: 0;
+}
+.cs-bento .row2 b {
+  display: block;
+  font-size: 12px;
+}
+.cs-bento .row2 small {
+  color: var(--muted);
+  font-size: 10.5px;
+  display: block;
+}
+.cs-bento .row2 .sl.h {
+  width: 150px;
+  flex: none;
+}
+.cs-bento .row2 em {
+  font: 600 10px var(--mono);
+  font-style: normal;
+  color: var(--muted);
+  width: 30px;
+  text-align: right;
+}
+.cs-bento .sw {
+  position: relative;
+  width: 38px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--f3);
+  flex: none;
+  transition: background 0.3s;
+  cursor: pointer;
+}
+.cs-bento .sw::after {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.4);
+  transition:
+    left 0.35s var(--ease-spring),
+    width 0.2s;
+}
+.cs-bento .sw:active::after {
+  width: 20px;
+}
+.cs-bento .sw.on {
+  background: var(--accent);
+}
+.cs-bento .sw.on::after {
+  left: 19px;
+}
+.cs-bento .sw.on:active::after {
+  left: 15px;
+}
+.cs-bento .seg.sm button {
+  height: 22px;
+  padding: 0 10px;
+  font-size: 10px;
+}
+.cs-bento .seg.sm {
+  padding: 2px;
+}
+.cs-bento .seg.sm .thumb {
+  top: 2px;
+  bottom: 2px;
+}
+.cs-bento .sw-row {
+  display: flex;
+  gap: 8px;
+  padding: 6px 0;
+}
+.cs-bento .swatch {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--c);
+  box-shadow:
+    0 0 0 2px transparent,
+    0 4px 10px -3px rgba(0, 0, 0, 0.5);
+  transition:
+    transform 0.25s var(--ease-spring),
+    box-shadow 0.25s;
+}
+.cs-bento .swatch:hover {
+  transform: scale(1.15);
+}
+.cs-bento .swatch.on {
+  box-shadow:
+    0 0 0 2px var(--panel),
+    0 0 0 4px var(--c);
+}
+.cs-bento .pfl {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 0;
+  border-top: 1px solid var(--line);
+}
+.cs-bento .pfl .th {
+  width: 56px;
+  height: 30px;
+  flex: none;
+}
+.cs-bento .pfl div {
+  flex: 1;
+}
+.cs-bento .pfl b {
+  display: block;
+  font-size: 12px;
+}
+.cs-bento .pfl small {
+  color: var(--muted);
+  font-size: 10px;
+}
+.cs-bento .kvl {
+  border-radius: 14px;
+  background: var(--f1);
+  border: 1px solid var(--line);
+  padding: 6px 12px;
+  margin-top: 4px;
+  font: 500 10.5px var(--mono);
+}
+.cs-bento .kvl div {
+  display: flex;
+  justify-content: space-between;
+  padding: 3px 0;
+  color: var(--muted);
+}
+.cs-bento .kvl b {
+  color: var(--ink);
+  font: 600 10.5px var(--mono);
+}
+.cs-bento .walls {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: 1fr 1fr;
+  gap: var(--gap);
+  /* Breathing room so the active ring and hover lift are not clipped by the scroller. */
+  padding: 6px;
+  margin: -6px;
+  height: calc(100% + 12px);
+}
+.cs-bento .wall {
+  position: relative;
+  border-radius: var(--r-card);
+  background: var(--bg) center / cover;
+  border: 1px solid var(--line);
+  overflow: hidden;
+  text-align: left;
+  transition:
+    transform 0.4s var(--ease-spring),
+    box-shadow 0.3s;
+  display: flex;
+  align-items: flex-end;
+  padding: 12px 14px;
+  box-shadow: var(--sh-card);
+}
+.cs-bento .wall:hover {
+  transform: translateY(-3px) scale(1.01);
+}
+.cs-bento .wall::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(transparent 40%, rgba(0, 0, 0, 0.6));
+}
+.cs-bento .wall span {
+  position: relative;
+  z-index: 1;
+  font: 650 13px var(--disp);
+  color: #fff;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+}
+.cs-bento .wall span em {
+  margin-left: auto;
+  font: 600 9px var(--mono);
+  font-style: normal;
+  letter-spacing: 0.1em;
+  opacity: 0.8;
+}
+.cs-bento .wall.on {
+  box-shadow:
+    0 0 0 2px var(--panel),
+    0 0 0 4px var(--accent);
+}
+.cs-bento .wall .sel {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  z-index: 2;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  opacity: 0;
+  transform: scale(0.4);
+  transition: all 0.3s var(--ease-spring);
+}
+.cs-bento .wall.on .sel {
+  opacity: 1;
+  transform: none;
+}
+.cs-bento .wxv {
+  display: grid;
+  grid-template-columns: 260px 1fr;
+  grid-template-rows: 1fr 120px;
+  gap: var(--gap);
+  height: 100%;
+}
+.cs-bento .wxv .now {
+  grid-row: 1 / 3;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+}
+.cs-bento .wxv .now .wx-ic {
+  font-size: 70px;
+  margin: 12px 0 4px;
+}
+.cs-bento .wxv .now .wx-t {
+  font-size: 64px;
+}
+.cs-bento .wxv .crv {
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+}
+.cs-bento .wxv .crv svg.cv {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  overflow: visible;
+}
+.cs-bento .wxv .wx-days {
+  margin: 0;
+  flex: 1;
+}
+.cs-bento .wxv .wx-days div {
+  flex-direction: column;
+  gap: 2px;
+  font-size: 9px;
+}
+.cs-bento .wxv .wx-days .i {
+  font-size: 20px;
+}
+.cs-bento .cn {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--gap);
+  height: 100%;
+}
+.cs-bento .cn .card {
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.cs-bento .dev {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 0;
+  border-top: 1px solid var(--line);
+}
+.cs-bento .dev .ic {
+  width: 30px;
+  height: 30px;
+  border-radius: 11px;
+  background: color-mix(in oklab, var(--wa) 20%, transparent);
+  color: var(--wa);
+  display: grid;
+  place-items: center;
+  font-size: 15px;
+}
+.cs-bento .dev div {
+  flex: 1;
+}
+.cs-bento .dev b {
+  display: block;
+  font-size: 12px;
+}
+.cs-bento .dev small {
+  color: var(--muted);
+  font-size: 10px;
+}
+.cs-bento .bars-s {
+  display: inline-flex;
+  gap: 2px;
+  align-items: flex-end;
+  height: 12px;
+}
+.cs-bento .bars-s i {
+  width: 3px;
+  border-radius: 1px;
+  background: var(--wa);
+}
+.cs-bento .pw {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  grid-template-rows: 1fr 1fr;
+  gap: var(--gap);
+  height: 100%;
+}
+/* Power tiles carry no preset colours: neutral surfaces that take the theme accent (album-adaptive
+   or preset) on hover / while a hold is confirming. */
+.cs-bento .pw button.card {
+  --wa: var(--accent);
+  --wa-glow: transparent;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  transition:
+    transform 0.35s var(--ease-spring),
+    box-shadow 0.3s,
+    border-color 0.3s;
+}
+.cs-bento .pw button.card::before {
+  background: radial-gradient(
+    110% 90% at 50% 0%,
+    color-mix(in oklab, var(--accent) 24%, transparent),
+    transparent 62%
+  );
+  opacity: 0;
+  transition: opacity 0.3s var(--ease);
+}
+.cs-bento .pw button.card:hover,
+.cs-bento .pw button.card:focus-visible,
+.cs-bento .pw button.card.holding {
+  border-color: color-mix(in oklab, var(--accent) 45%, var(--line));
+}
+.cs-bento .pw button.card:hover::before,
+.cs-bento .pw button.card:focus-visible::before,
+.cs-bento .pw button.card.holding::before {
+  opacity: 1;
+}
+.cs-bento .pw button.card:hover {
+  transform: translateY(-4px);
+}
+.cs-bento .pw button.card:active {
+  transform: scale(0.96);
+}
+.cs-bento .pw .ic {
+  width: 52px;
+  height: 52px;
+  border-radius: 20px;
+  background: color-mix(in oklab, var(--accent) 12%, var(--f2));
+  color: color-mix(in oklab, var(--accent) 55%, var(--ink-2));
+  display: grid;
+  place-items: center;
+  font-size: 24px;
+  transition:
+    transform 0.4s var(--ease-spring),
+    background 0.3s var(--ease),
+    color 0.3s var(--ease);
+}
+.cs-bento .pw button:hover .ic,
+.cs-bento .pw button.holding .ic {
+  transform: scale(1.1) rotate(-6deg);
+  background: color-mix(in oklab, var(--accent) 24%, transparent);
+  color: var(--accent);
+}
+.cs-bento .pw b {
+  font: 650 13px var(--disp);
+}
+.cs-bento .pw small {
+  color: var(--muted);
+  font-size: 10px;
+  margin-top: -6px;
+}
+.cs-bento .pw .hold {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  background: var(--accent);
+  width: 0;
+}
+.cs-bento .drawer {
+  position: absolute;
+  right: 8px;
+  top: 54px;
+  bottom: 8px;
+  width: 266px;
+  z-index: 40;
+  border-radius: 26px;
+  background: hsl(var(--th) 26% 9% / 0.88);
+  backdrop-filter: blur(30px) saturate(1.5);
+  border: 1px solid var(--line-2);
+  box-shadow: 0 30px 60px -20px #000;
+  transform: translateX(112%);
+  transition: transform 0.5s var(--ease);
+  display: flex;
+  flex-direction: column;
+  padding: 12px;
+}
+.cs-bento[data-theme="light"] .drawer,
+.cs-bento[data-theme="light"] .pm {
+  background: hsl(var(--th) 25% 96% / 0.92);
+}
+.cs-bento .drawer.on {
+  transform: none;
+}
+.cs-bento .dr-h {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.cs-bento .dr-h b {
+  font: 650 13px var(--disp);
+}
+.cs-bento .dr-h small {
+  color: var(--muted);
+  font-size: 10px;
+  margin-left: auto;
+}
+.cs-bento .dr-g {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  overflow-y: auto;
+  scrollbar-width: none;
+  flex: 1;
+  align-content: start;
+  padding: 2px;
+}
+.cs-bento .dr-g::-webkit-scrollbar {
+  display: none;
+}
+.cs-bento .dt {
+  --wa: hsl(calc(var(--h) + var(--hshift)) 55% var(--wl));
+  position: relative;
+  padding: 10px;
+  border-radius: 18px;
+  background: var(--f1);
+  border: 1px solid var(--line);
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  transition: all 0.3s var(--ease-spring);
+  min-height: 78px;
+}
+.cs-bento .dt .ic {
+  width: 26px;
+  height: 26px;
+  border-radius: 9px;
+  background: color-mix(in oklab, var(--wa) 22%, transparent);
+  color: var(--wa);
+  display: grid;
+  place-items: center;
+  font-size: 14px;
+  margin-bottom: 3px;
+}
+.cs-bento .dt b {
+  font-size: 11.5px;
+}
+.cs-bento .dt small {
+  color: var(--muted);
+  font-size: 9.5px;
+  line-height: 1.25;
+}
+.cs-bento .dt:hover {
+  transform: translateY(-2px);
+  background: var(--f2);
+}
+.cs-bento .dt:active {
+  transform: scale(0.95);
+}
+.cs-bento .dt .st {
+  position: absolute;
+  right: 8px;
+  top: 8px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  background: var(--f2);
+  color: var(--muted);
+  flex: none;
+  min-height: 0;
+}
+.cs-bento .dt.on {
+  border-color: color-mix(in oklab, var(--wa) 55%, transparent);
+  background: color-mix(in oklab, var(--wa) 10%, transparent);
+}
+.cs-bento .dt.on .st {
+  background: var(--wa);
+  color: var(--on-accent);
+}
+.cs-bento .pm {
+  position: absolute;
+  right: 92px;
+  top: 46px;
+  width: 272px;
+  z-index: 45;
+  padding: 10px;
+  border-radius: 24px;
+  background: hsl(var(--th) 26% 9% / 0.92);
+  backdrop-filter: blur(30px) saturate(1.5);
+  border: 1px solid var(--line-2);
+  box-shadow: 0 30px 60px -20px #000;
+  opacity: 0;
+  transform: translateY(-8px) scale(0.96);
+  transform-origin: 90% 0;
+  pointer-events: none;
+  transition: all 0.35s var(--ease);
+}
+.cs-bento .pm.on {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+.cs-bento .pm-i {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 8px;
+  border-radius: 16px;
+  text-align: left;
+  transition:
+    background 0.2s,
+    transform 0.2s var(--ease-spring);
+  border: 1px solid transparent;
+}
+.cs-bento .pm-i:hover {
+  background: var(--f2);
+}
+.cs-bento .pm-i:active {
+  transform: scale(0.97);
+}
+.cs-bento .pm-i.on {
+  background: color-mix(in oklab, var(--accent) 14%, transparent);
+  border-color: color-mix(in oklab, var(--accent) 40%, transparent);
+}
+.cs-bento .pm-row {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+.cs-bento .pm-row .pm-i {
+  flex: 1;
+}
+.cs-bento .pm-i div {
+  flex: 1;
+  min-width: 0;
+}
+.cs-bento .pm-i b {
+  display: block;
+  font-size: 12px;
+}
+.cs-bento .pm-i small {
+  color: var(--muted);
+  font-size: 10px;
+}
+.cs-bento .th {
+  position: relative;
+  border-radius: 8px;
+  background: var(--f1);
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+.cs-bento .th i {
+  position: absolute;
+  border-radius: 2px;
+  background: hsl(var(--c) 55% 62%);
+  opacity: 0.9;
+}
+.cs-bento .pm hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 6px 2px;
+}
+.cs-bento .pm .acts {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.cs-bento .pm .acts .inp {
+  flex: 1;
+  min-width: 120px;
+}
+.cs-bento .toasts {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: center;
+  pointer-events: none;
+}
+.cs-bento .toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 8px 8px 14px;
+  border-radius: 999px;
+  background: hsl(var(--th) 26% 12% / 0.94);
+  color: #f1f4ee;
+  border: 1px solid var(--line-2);
+  box-shadow: 0 14px 30px -10px #000;
+  font-size: 11.5px;
+  font-weight: 600;
+  animation: bn-toast 0.5s var(--ease) both;
+  white-space: nowrap;
+}
+.cs-bento .toast .i {
+  font-size: 14px;
+  color: var(--accent);
+}
+.cs-bento .toast button {
+  height: 22px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 700;
+  font-size: 10.5px;
+}
+.cs-bento .toast.out {
+  animation: bn-toastout 0.3s var(--ease) both;
+}
+@keyframes bn-toast {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.92);
+  }
+}
+@keyframes bn-toastout {
+  to {
+    opacity: 0;
+    transform: translateY(8px) scale(0.95);
+  }
+}
+.cs-bento .pal {
+  position: absolute;
+  inset: 0;
+  z-index: 70;
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  padding-top: 70px;
+  background: rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(4px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s;
+}
+.cs-bento .pal.on {
+  opacity: 1;
+  pointer-events: auto;
+}
+.cs-bento .pal-b {
+  width: 420px;
+  border-radius: 24px;
+  background: hsl(var(--th) 26% 10% / 0.96);
+  border: 1px solid var(--line-2);
+  box-shadow: 0 30px 60px -20px #000;
+  padding: 10px;
+  transform: translateY(-10px) scale(0.97);
+  transition: transform 0.35s var(--ease);
+}
+.cs-bento .pal.on .pal-b {
+  transform: none;
+}
+.cs-bento .pal-b .search {
+  height: 36px;
+  margin-bottom: 6px;
+}
+.cs-bento .pal-l {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 230px;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.cs-bento .pal-i {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 14px;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.cs-bento .pal-i .i {
+  font-size: 14px;
+  color: var(--accent);
+}
+.cs-bento .pal-i small {
+  margin-left: auto;
+  font: 600 9px var(--mono);
+  color: var(--dim);
+}
+.cs-bento .pal-i.sel {
+  background: var(--f2);
+  color: var(--ink);
+}
+
+/* ---------- shell base (replaces the preview's html/body/reset rules) ---------- */
+.cs-bento {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  color: var(--ink);
+  font: 12px / 1.35 var(--font);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  -webkit-user-select: none;
+}
+:where(.cs-bento) *,
+:where(.cs-bento) *::before,
+:where(.cs-bento) *::after {
+  box-sizing: border-box;
+}
+:where(.cs-bento) button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  outline: 0;
+  -webkit-app-region: no-drag;
+}
+:where(.cs-bento) input {
+  font: inherit;
+  color: inherit;
+  outline: 0;
+}
+:where(.cs-bento) b {
+  font-weight: 650;
+}
+.cs-bento .i {
+  width: 1em;
+  height: 1em;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex: none;
+  display: block;
+}
+:where(.cs-bento) button:focus-visible,
+.cs-bento .sl:focus-visible,
+.cs-bento .sw:focus-visible,
+.cs-bento .inp:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.cs-bento .panel,
+.cs-bento .view {
+  -webkit-app-region: no-drag;
+}
+
+/* ---------- additions for live-data / React markup ---------- */
+.cs-bento .disc {
+  background:
+    var(--art) center / cover,
+    linear-gradient(135deg, var(--accent-2), var(--accent));
+}
+.cs-bento .cover.empty {
+  display: grid;
+  place-items: center;
+  font-size: 28px;
+  color: var(--on-accent);
+}
+.cs-bento .bar-short {
+  max-width: 60px;
+}
+.cs-bento .cal-ic {
+  color: var(--wa);
+  display: flex;
+  font-size: 12px;
+}
+.cs-bento .w:not([data-size="L"]) .cal-ic {
+  display: none;
+}
+.cs-bento .agenda-h {
+  margin: 0;
+}
+.cs-bento .dim-lo {
+  opacity: 0.6;
+}
+.cs-bento .dots-presets {
+  gap: 6px;
+}
+.cs-bento .dots-presets .chip {
+  cursor: pointer;
+}
+.cs-bento .rb.pl.tm-play {
+  width: 34px;
+  height: 34px;
+}
+.cs-bento .st-det b {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cs-bento .ls-empty {
+  color: var(--muted);
+  font-size: 10.5px;
+  padding: 6px 4px;
+}
+.cs-bento .li-wrap {
+  position: relative;
+  flex: none;
+}
+.cs-bento .li-wrap .li {
+  width: 100%;
+}
+.cs-bento .li-x {
+  position: absolute;
+  right: 5px;
+  top: 50%;
+  width: 16px;
+  height: 16px;
+  margin-top: -8px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 10px;
+  color: var(--muted);
+  opacity: 0;
+  transition:
+    opacity 0.2s,
+    background 0.2s;
+}
+.cs-bento .li-wrap:hover .li-x,
+.cs-bento .li-x:focus-visible {
+  opacity: 1;
+}
+.cs-bento .li-x:hover {
+  background: var(--f3);
+  color: var(--ink);
+}
+.cs-bento .lch-img {
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+}
+.cs-bento .pf .g .g-spark {
+  height: 32px;
+  flex: none;
+  margin-top: 8px;
+}
+.cs-bento .pr-r span {
+  min-width: 0;
+}
+.cs-bento .pr-n {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.cs-bento .app {
+  position: relative;
+}
+.cs-bento .app.no-rise {
+  animation: none;
+}
+.cs-bento .app-hit {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+}
+.cs-bento .app > :not(.app-hit) {
+  pointer-events: none;
+  position: relative;
+  z-index: 1;
+}
+.cs-bento .app > .tag,
+.cs-bento .app > .hb {
+  position: absolute;
+}
+.cs-bento .app > .hb {
+  pointer-events: auto;
+  z-index: 2;
+}
+.cs-bento .app-img {
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
+}
+.cs-bento .walls {
+  grid-template-rows: none;
+  grid-auto-rows: calc((100% - var(--gap)) / 2);
+  align-content: start;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: none;
+}
+.cs-bento .walls::-webkit-scrollbar {
+  display: none;
+}
+.cs-bento .wall-empty {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-align: center;
+  font-size: 24px;
+  color: var(--wa);
+}
+.cs-bento .wall-empty b {
+  font: 650 14px var(--disp);
+  color: var(--ink);
+}
+.cs-bento .wall-empty small {
+  font-size: 11px;
+  color: var(--muted);
+}
+.cs-bento .wall-empty .btn {
+  font-size: 11px;
+}
+.cs-bento .wxv .wx-range {
+  margin-top: 6px;
+  font-size: 12px;
+}
+.cs-bento .wxv .wx-kv {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.cs-bento .wxv .wx-kv div {
+  display: flex;
+  justify-content: space-between;
+  padding: 6px 10px;
+  border-radius: 12px;
+  background: var(--f1);
+  color: var(--muted);
+}
+.cs-bento .wxv .wx-kv b {
+  color: var(--ink);
+}
+.cs-bento .mv-seek {
+  width: 100%;
+}
+.cs-bento .mv-ctl {
+  margin-top: 12px;
+  gap: 12px;
+}
+.cs-bento .mv-r .q {
+  margin: 4px 0 12px;
+}
+.cs-bento .q-i .qi {
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  font-size: 14px;
+  background: color-mix(in oklab, var(--wa) 24%, transparent);
+  color: var(--wa);
+}
+.cs-bento .cn .card {
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.cs-bento .cn .card::-webkit-scrollbar {
+  display: none;
+}
+.cs-bento button.chip {
+  cursor: pointer;
+  border: 0;
+}
+.cs-bento button.chip:hover {
+  background: var(--f3);
+}
+.cs-bento button.chip.ac:hover {
+  filter: brightness(1.1);
+}
+.cs-bento .dev .chip {
+  margin-left: 6px;
+}
+.cs-bento .set-all {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.cs-bento .btn-mini {
+  height: 22px;
+  font-size: 10px;
+}
+.cs-bento .btn.sq.btn-mini {
+  width: 24px;
+  height: 24px;
+}
+.cs-bento .pm .acts-tight {
+  margin-top: 6px;
+}
+.cs-bento .pm-i .th {
+  width: 56px;
+  height: 30px;
+  flex: none;
+}
+.cs-bento .pfl .th {
+  width: 56px;
+  height: 30px;
+  flex: none;
+}
+.cs-bento .pw .hold {
+  transition: width 0.2s;
+}
+.cs-bento .pw .holding .hold {
+  width: 100%;
+  transition: width 0.9s linear;
+}
+.cs-bento .pw button.card {
+  position: relative;
+}
+
+/* ---------- hidden overlays leave the focus order ---------- */
+.cs-bento .drawer:not(.on) {
+  visibility: hidden;
+  transition:
+    transform 0.5s var(--ease),
+    visibility 0s 0.5s;
+}
+.cs-bento .pm:not(.on) {
+  visibility: hidden;
+  transition:
+    all 0.35s var(--ease),
+    visibility 0s 0.35s;
+}
+.cs-bento .pal:not(.on) {
+  visibility: hidden;
+  transition:
+    opacity 0.25s,
+    visibility 0s 0.25s;
+}
+.cs-bento .tools .dash-only {
+  visibility: hidden;
+  transition:
+    opacity 0.3s var(--ease),
+    visibility 0s 0.3s;
+}
+.cs-bento .tab-dashboard .tools .dash-only {
+  visibility: visible;
+  transition-delay: 0s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cs-bento *,
+  .cs-bento *::before,
+  .cs-bento *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+.cs-bento .pw {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+/* ---------------------------------------------------------------- reminders */
+.cs-bento .wt .rem-add {
+  width: 18px;
+  height: 18px;
+  font-size: 10px;
+  color: var(--wa);
+  background: color-mix(in oklab, var(--wa) 18%, transparent);
+}
+.cs-bento .wt .rem-add:hover,
+.cs-bento .rem-add[aria-expanded="true"] {
+  background: color-mix(in oklab, var(--wa) 34%, transparent);
+}
+.cs-bento .cal-h .rem-add {
+  width: 20px;
+  height: 20px;
+  font-size: 10px;
+  color: var(--accent);
+  background: color-mix(in oklab, var(--accent) 18%, transparent);
+}
+.cs-bento button.ag-add {
+  width: 100%;
+  text-align: left;
+  border-radius: 10px;
+  padding: 2px 4px 2px 0;
+  transition: background 0.2s;
+}
+.cs-bento button.ag-add:hover {
+  background: var(--f2);
+}
+.cs-bento .ag-add i {
+  background: var(--accent);
+}
+.cs-bento .rem-pop {
+  position: absolute;
+  z-index: 46;
+  width: 276px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-radius: 22px;
+  background: hsl(var(--th) 26% 9% / 0.94);
+  backdrop-filter: blur(30px) saturate(1.5);
+  border: 1px solid var(--line-2);
+  box-shadow: 0 30px 60px -20px #000;
+  color-scheme: dark;
+  animation: rem-in 0.28s var(--ease) both;
+}
+.cs-bento[data-theme="light"] .rem-pop {
+  background: hsl(var(--th) 25% 96% / 0.95);
+  box-shadow: 0 24px 48px -22px rgba(30, 60, 35, 0.5);
+  color-scheme: light;
+}
+@keyframes rem-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.97);
+  }
+}
+.cs-bento .rem-h {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font: 600 9.5px / 1 var(--mono);
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.cs-bento .rem-h .i {
+  font-size: 12px;
+}
+.cs-bento .rem-h .rb {
+  margin-left: auto;
+  width: 22px;
+  height: 22px;
+  font-size: 11px;
+}
+.cs-bento .rem-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.cs-bento .rem-row .chip {
+  height: 28px;
+  padding: 0 11px;
+  font-size: 10px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition:
+    background 0.2s,
+    color 0.2s;
+}
+.cs-bento .rem-row .chip:hover {
+  background: var(--f3);
+}
+.cs-bento .rem-row .chip.ac {
+  border-color: color-mix(in oklab, var(--accent) 45%, transparent);
+  background: color-mix(in oklab, var(--accent) 20%, transparent);
+  color: var(--accent);
+}
+.cs-bento .rem-date {
+  flex: 1;
+  min-width: 0;
+  padding: 0 8px 0 10px;
+  font-family: var(--mono);
+}
+.cs-bento .rem-time {
+  width: 118px;
+  flex: none;
+  padding: 0 8px 0 10px;
+  font-family: var(--mono);
+}
+.cs-bento .rem-spacer {
+  flex: 1;
+}
+.cs-bento .rem-time.bad {
+  border-color: color-mix(in oklab, var(--warm) 70%, transparent);
+  color: var(--warm);
+}
+.cs-bento .rem-row .btn:disabled {
+  opacity: 0.4;
+  pointer-events: none;
+}
+.cs-bento .rem-sep {
+  font: 600 9px / 1 var(--mono);
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: var(--muted);
+  padding: 2px 2px 0;
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+.cs-bento .rem-empty {
+  color: var(--dim);
+  font-size: 10.5px;
+  padding: 2px 2px 4px;
+}
+.cs-bento .rem-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 112px;
+  overflow-y: auto;
+  scrollbar-width: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.cs-bento .rem-list::-webkit-scrollbar {
+  display: none;
+}
+.cs-bento .rem-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 4px 3px 2px;
+  border-radius: 10px;
+}
+.cs-bento .rem-list li:hover {
+  background: var(--f1);
+}
+.cs-bento .rem-list i {
+  width: 3px;
+  align-self: stretch;
+  border-radius: 3px;
+  background: var(--accent);
+}
+.cs-bento .rem-list div {
+  flex: 1;
+  min-width: 0;
+}
+.cs-bento .rem-list b {
+  display: block;
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cs-bento .rem-list small {
+  color: var(--muted);
+  font: 500 9.5px var(--mono);
+}
+.cs-bento .rem-list .rb {
+  width: 22px;
+  height: 22px;
+  font-size: 11px;
+  background: transparent;
+  color: var(--muted);
+}
+.cs-bento .rem-list .rb:hover {
+  background: var(--f3);
+  color: var(--ink);
+}

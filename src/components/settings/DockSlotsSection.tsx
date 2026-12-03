@@ -93,7 +93,7 @@ export function DockSlotsSection() {
         <button
           type="button"
           onClick={() => updateSettings({ pinnedApps: [...DEFAULT_PINNED_APPS, ''] })}
-          className="px-2 py-0.5 rounded text-[10px] font-mono border hover:bg-white/10 transition-all pointer-events-auto cursor-pointer"
+          className="px-2 py-0.5 rounded text-[10px] font-mono border hover:bg-[var(--theme-surface-hover)] transition-all pointer-events-auto cursor-pointer"
           style={{
             borderColor: 'var(--theme-border)',
             color: 'var(--theme-text-secondary)',
@@ -117,10 +117,8 @@ export function DockSlotsSection() {
                 pickerSlotIndex === slotIdx ? 'ring-2 ring-[var(--theme-accent)] shadow-lg' : ''
               }`}
               style={{
-                background: isOccupied
-                  ? 'var(--theme-track, rgba(255, 255, 255, 0.05))'
-                  : 'rgba(0, 0, 0, 0.2)',
-                borderColor: isOccupied ? 'var(--theme-border)' : 'rgba(255, 255, 255, 0.06)',
+                background: isOccupied ? 'var(--theme-track)' : 'rgba(0, 0, 0, 0.2)',
+                borderColor: isOccupied ? 'var(--theme-border)' : 'var(--theme-track)',
               }}
               title={
                 isOccupied
@@ -144,7 +142,7 @@ export function DockSlotsSection() {
 
               {isOccupied ? (
                 <div className="flex flex-col items-center gap-1 w-full text-center">
-                  <div className="w-6 h-6 rounded-lg bg-white/5 border border-white/10 flex items-center justify-center text-[var(--theme-accent)]">
+                  <div className="w-6 h-6 rounded-lg bg-[var(--theme-track)] border border-[var(--theme-border)] flex items-center justify-center text-[var(--theme-accent)]">
                     {custom?.icon_data_url ? (
                       <img
                         src={custom.icon_data_url}
@@ -163,7 +161,7 @@ export function DockSlotsSection() {
                   </span>
                 </div>
               ) : (
-                <div className="flex flex-col items-center gap-1 my-auto text-white/40 group-hover:text-[var(--theme-accent)] transition-colors">
+                <div className="flex flex-col items-center gap-1 my-auto text-[var(--theme-text-muted)] group-hover:text-[var(--theme-accent)] transition-colors">
                   <Plus className="w-3.5 h-3.5" />
                   <span className="text-[9px]">Slot {slotIdx + 1}</span>
                 </div>
@@ -178,8 +176,8 @@ export function DockSlotsSection() {
         <div
           className="p-3 rounded-xl border flex flex-col gap-2 mt-1 animate-in fade-in zoom-in-95 duration-150"
           style={{
-            background: 'var(--theme-card, rgba(20, 20, 30, 0.98))',
-            borderColor: 'var(--theme-accent, #cba6f7)',
+            background: 'var(--theme-card)',
+            borderColor: 'var(--theme-accent)',
             boxShadow: '0 8px 30px rgba(0, 0, 0, 0.5)',
           }}
         >
@@ -191,18 +189,20 @@ export function DockSlotsSection() {
               >
                 Choose App for Slot #{pickerSlotIndex + 1}
               </span>
-              <span className="text-[10px] text-white/40">Select an installed application</span>
+              <span className="text-[10px] text-[var(--theme-text-muted)]">
+                Select an installed application
+              </span>
             </div>
             <button
               type="button"
               onClick={() => setPickerSlotIndex(null)}
-              className="p-1 rounded text-white/50 hover:text-white hover:bg-white/10 pointer-events-auto cursor-pointer"
+              className="p-1 rounded text-[var(--theme-text-secondary)] hover:text-[var(--theme-text-primary)] hover:bg-[var(--theme-surface-hover)] pointer-events-auto cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
             </button>
           </div>
 
-          <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border bg-white/5 border-white/10">
+          <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border bg-[var(--theme-track)] border-[var(--theme-border)]">
             <Search className="w-3.5 h-3.5 text-[var(--theme-accent)]" />
             <input
               type="text"
@@ -217,7 +217,7 @@ export function DockSlotsSection() {
               <button
                 type="button"
                 onClick={() => setAppSearchQuery('')}
-                className="p-0.5 text-white/50 hover:text-white pointer-events-auto cursor-pointer"
+                className="p-0.5 text-[var(--theme-text-secondary)] hover:text-[var(--theme-text-primary)] pointer-events-auto cursor-pointer"
               >
                 <X className="w-3 h-3" />
               </button>
@@ -225,7 +225,7 @@ export function DockSlotsSection() {
             <button
               type="button"
               onClick={handleBrowseExecutable}
-              className="p-1 rounded text-white/50 hover:text-[var(--theme-accent)] hover:bg-white/10 transition-all pointer-events-auto cursor-pointer shrink-0"
+              className="p-1 rounded text-[var(--theme-text-secondary)] hover:text-[var(--theme-accent)] hover:bg-[var(--theme-surface-hover)] transition-all pointer-events-auto cursor-pointer shrink-0"
               title="Browse computer for an executable (.exe, .lnk)"
             >
               <FolderOpen className="w-3.5 h-3.5" />
@@ -234,7 +234,7 @@ export function DockSlotsSection() {
 
           <div className="max-h-44 overflow-y-auto grid grid-cols-3 gap-1.5 pr-0.5">
             {loadingApps ? (
-              <div className="col-span-3 py-6 text-center text-xs text-white/50">
+              <div className="col-span-3 py-6 text-center text-xs text-[var(--theme-text-secondary)]">
                 Scanning installed Windows apps...
               </div>
             ) : (
@@ -275,7 +275,7 @@ export function DockSlotsSection() {
                     key={app.id}
                     type="button"
                     onClick={() => assignAppToSlot(pickerSlotIndex, app)}
-                    className="p-1.5 rounded-lg border flex items-center gap-2 text-left hover:bg-white/10 hover:border-[var(--theme-accent)] transition-all pointer-events-auto cursor-pointer group"
+                    className="p-1.5 rounded-lg border flex items-center gap-2 text-left hover:bg-[var(--theme-surface-hover)] hover:border-[var(--theme-accent)] transition-all pointer-events-auto cursor-pointer group"
                     style={{
                       background: 'var(--theme-card)',
                       borderColor: 'var(--theme-border)',
@@ -299,7 +299,7 @@ export function DockSlotsSection() {
                       >
                         {app.name}
                       </div>
-                      <div className="text-[9px] text-white/40 truncate">
+                      <div className="text-[9px] text-[var(--theme-text-muted)] truncate">
                         {app.category || app.path}
                       </div>
                     </div>

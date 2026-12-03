@@ -8,19 +8,39 @@ import {
   useRef,
   useState,
 } from 'react';
+import { isUiStyleId, type UiStyleId } from '../components/settings/styleChoices';
 import { getSettingsJson, saveSettingsJson, setHostConfig } from '../services/hostBridge';
 
-export type TabId =
-  | 'dashboard'
-  | 'media'
-  | 'network'
-  | 'performance'
-  | 'apps'
-  | 'wallpaper'
-  | 'weather'
-  | 'terminal'
-  | 'power'
-  | 'settings';
+const TAB_IDS = [
+  'dashboard',
+  'media',
+  'network',
+  'performance',
+  'apps',
+  'wallpaper',
+  'weather',
+  'terminal',
+  'power',
+  'settings',
+] as const;
+
+export type TabId = (typeof TAB_IDS)[number];
+
+export function isTabId(value: unknown): value is TabId {
+  return (TAB_IDS as readonly unknown[]).includes(value);
+}
+
+const THEME_MODES = ['canopy', 'adaptive', 'dark', 'light', 'auto'] as const;
+
+type ThemeMode = (typeof THEME_MODES)[number];
+
+/** Accepts a theme mode from any source (host event, stored settings); anything else is null. */
+function parseThemeMode(value: unknown): ThemeMode | null {
+  if (typeof value !== 'string') return null;
+  const normalized = value.trim().toLowerCase();
+  return THEME_MODES.find((mode) => mode === normalized) ?? null;
+}
+
 export interface CanopySettings {
   // Clock & Date Settings
   clockFormat: '12h' | '24h';
@@ -36,8 +56,9 @@ export interface CanopySettings {
 
   // Wallpaper & Theming Settings
   wallpaperDirectory: string;
-  themeMode: 'canopy' | 'adaptive' | 'dark' | 'light' | 'auto';
+  themeMode: ThemeMode;
   activeWallpaperPath?: string;
+  uiStyle?: UiStyleId; // UI layout paradigm
   glassBlurStrength: number; // 16 to 32 (default 24)
   glassOpacity: number; // 0.70 to 0.95 (default 0.86)
   customAccentColor?: string; // Optional custom accent hex (e.g. #52b788, #38bdf8)
@@ -143,6 +164,7 @@ export const DEFAULT_SETTINGS: CanopySettings = {
   wallpaperDirectory: '',
   themeMode: 'canopy',
   activeWallpaperPath: '',
+  uiStyle: 'classic',
   glassBlurStrength: 24,
   glassOpacity: 0.86,
   enableBrightnessSlider: false,
@@ -227,6 +249,29 @@ function clearPersistentActiveTabState(): void {
   }
 }
 
+function finiteInRange(value: unknown, min: number, max: number, fallback: number): number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max
+    ? value
+    : fallback;
+}
+
+/** Fills defaults and rejects out-of-set values from persisted or host-supplied settings. */
+function normalizeSettings(source: Partial<CanopySettings>): CanopySettings {
+  return {
+    ...DEFAULT_SETTINGS,
+    ...source,
+    themeMode: parseThemeMode(source.themeMode) ?? DEFAULT_SETTINGS.themeMode,
+    uiStyle: isUiStyleId(source.uiStyle) ? source.uiStyle : DEFAULT_SETTINGS.uiStyle,
+    glassBlurStrength: finiteInRange(
+      source.glassBlurStrength,
+      16,
+      32,
+      DEFAULT_SETTINGS.glassBlurStrength,
+    ),
+    glassOpacity: finiteInRange(source.glassOpacity, 0.7, 0.95, DEFAULT_SETTINGS.glassOpacity),
+  };
+}
+
 function loadStoredSettings(): CanopySettings {
   if (typeof window === 'undefined') {
     return { ...DEFAULT_SETTINGS };
@@ -237,14 +282,11 @@ function loadStoredSettings(): CanopySettings {
     if (!raw) {
       return { ...DEFAULT_SETTINGS };
     }
-    const parsed = JSON.parse(raw) as Partial<CanopySettings>;
+    const parsed: unknown = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object') {
       return { ...DEFAULT_SETTINGS };
     }
-    return {
-      ...DEFAULT_SETTINGS,
-      ...parsed,
-    };
+    return normalizeSettings(parsed as Partial<CanopySettings>);
   } catch {
     return { ...DEFAULT_SETTINGS };
   }
@@ -275,11 +317,11 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         const hostSettings = await getSettingsJson<Partial<CanopySettings>>();
         if (active) {
           setSettings((prev) => {
-            const merged: CanopySettings = {
+            const merged = normalizeSettings({
               ...prev,
               ...(hostSettings && typeof hostSettings === 'object' ? hostSettings : {}),
               ...pendingUpdatesRef.current,
-            };
+            });
             pendingUpdatesRef.current = {};
             applyGlassCssVariables(merged.glassBlurStrength, merged.glassOpacity);
             void saveSettingsJson(merged as unknown as Record<string, unknown>).catch(
@@ -330,37 +372,14 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
     };
 
-    const handleThemeChanged = (e: Event) => {
-      const detail = (e as CustomEvent<{ mode?: string; theme?: string }>).detail;
-      const targetMode = detail?.mode || detail?.theme;
-      if (typeof targetMode === 'string') {
-        const validModes: Array<CanopySettings['themeMode']> = [
-          'canopy',
-          'adaptive',
-          'dark',
-          'light',
-          'auto',
-        ];
-        if (validModes.includes(targetMode as CanopySettings['themeMode'])) {
-          const nextMode = targetMode as CanopySettings['themeMode'];
-          setSettings((prev) => {
-            if (prev.themeMode === nextMode) return prev;
-            return { ...prev, themeMode: nextMode };
-          });
-        }
-      }
-    };
-
     window.addEventListener('diagnostic-logging-changed', handleLoggingChanged);
     window.addEventListener('top-hover-trigger-changed', handleTopHoverTriggerChanged);
     window.addEventListener('hotkey-fallback', handleHotkeyFallback);
-    window.addEventListener('canopy:theme-changed', handleThemeChanged);
 
     return () => {
       window.removeEventListener('diagnostic-logging-changed', handleLoggingChanged);
       window.removeEventListener('top-hover-trigger-changed', handleTopHoverTriggerChanged);
       window.removeEventListener('hotkey-fallback', handleHotkeyFallback);
-      window.removeEventListener('canopy:theme-changed', handleThemeChanged);
     };
   }, []);
 
@@ -463,6 +482,17 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     },
     [hydratedFromHost],
   );
+
+  // Native theme changes go through updateSettings so they are queued until the host copy hydrates.
+  useEffect(() => {
+    const handleThemeChanged = (e: Event) => {
+      const detail = (e as CustomEvent<{ mode?: unknown; theme?: unknown }>).detail;
+      const themeMode = parseThemeMode(detail?.mode) ?? parseThemeMode(detail?.theme);
+      if (themeMode) updateSettings({ themeMode });
+    };
+    window.addEventListener('canopy:theme-changed', handleThemeChanged);
+    return () => window.removeEventListener('canopy:theme-changed', handleThemeChanged);
+  }, [updateSettings]);
 
   const resetSettings = useCallback(() => {
     const fresh: CanopySettings = { ...DEFAULT_SETTINGS };
