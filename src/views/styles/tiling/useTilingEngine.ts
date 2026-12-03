@@ -29,10 +29,12 @@ type AreaMap = Record<string, Record<string, string>>;
 const isAreaMap = (v: unknown): v is AreaMap =>
   typeof v === 'object' &&
   v !== null &&
-  Object.values(v).every(
-    (m) =>
-      typeof m === 'object' && m !== null && Object.values(m).every((s) => typeof s === 'string'),
-  );
+  Object.entries(v).every(([key, m]) => {
+    const ws = WORKSPACES.find((w) => w.key === key);
+    if (!ws || typeof m !== 'object' || m === null) return false;
+    const ids = new Set(ws.panes.map((p) => p.id));
+    return Object.entries(m).every(([a, b]) => ids.has(a) && typeof b === 'string' && ids.has(b));
+  });
 const isWsIndex = (v: unknown): v is number =>
   typeof v === 'number' && Number.isInteger(v) && v >= 0 && v < WORKSPACES.length;
 
@@ -107,7 +109,9 @@ export function useTilingEngine({ contentRef, ringRef, msg, layoutKey, animate }
   const [swapFlash, setSwapFlash] = useState(false);
 
   const live = useRef({ ws, focus, zoom, areas, animate });
-  live.current = { ws, focus, zoom, areas, animate };
+  useLayoutEffect(() => {
+    live.current = { ws, focus, zoom, areas, animate };
+  });
   const curEl = useRef<HTMLElement | null>(null);
   const pendingFlip = useRef<Map<string, DOMRect> | null>(null);
   const timers = useRef<{ enter?: number; swap?: number; ring?: number }>({});

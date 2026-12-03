@@ -109,7 +109,9 @@ const AuroraRootImpl: React.FC<AuroraRootProps> = (props) => {
     settings.showPowerTab,
   ]);
   const hiddenRef = useRef(hidden);
-  hiddenRef.current = hidden;
+  useLayoutEffect(() => {
+    hiddenRef.current = hidden;
+  });
 
   const go = useCallback((next: TabId) => {
     if (hiddenRef.current.has(next) || next === tabRef.current) return;
@@ -234,17 +236,7 @@ const AuroraRootImpl: React.FC<AuroraRootProps> = (props) => {
   );
 
   /* ── keyboard ───────────────────────────────────────────────── */
-  const live = useRef({
-    open,
-    mode,
-    volume: props.volume,
-    duration,
-    handlers,
-    position,
-    go,
-    focusSearch,
-  });
-  live.current = {
+  const snapshot = {
     open,
     mode,
     volume: props.volume,
@@ -254,6 +246,10 @@ const AuroraRootImpl: React.FC<AuroraRootProps> = (props) => {
     go,
     focusSearch,
   };
+  const live = useRef(snapshot);
+  useLayoutEffect(() => {
+    live.current = snapshot;
+  });
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {

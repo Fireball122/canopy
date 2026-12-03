@@ -3,6 +3,17 @@ import { CANOPY_PALETTE, extractPalette, type RGB } from './color';
 
 const cache = new Map<string, RGB[]>();
 
+/** Keeps at most this many sampled palettes; data-URL keys are large, so the cache stays small. */
+const CACHE_LIMIT = 24;
+
+function remember(url: string, pal: RGB[]): void {
+  if (cache.size >= CACHE_LIMIT) {
+    const oldest = cache.keys().next();
+    if (!oldest.done) cache.delete(oldest.value);
+  }
+  cache.set(url, pal);
+}
+
 /** Loads an image and samples a palette from it. Rejects on load failure or tainted canvas. */
 export function samplePalette(url: string): Promise<RGB[]> {
   const hit = cache.get(url);
@@ -14,7 +25,7 @@ export function samplePalette(url: string): Promise<RGB[]> {
   img.onload = () => {
     try {
       const pal = extractPalette(img);
-      cache.set(url, pal);
+      remember(url, pal);
       resolve(pal);
     } catch (err) {
       reject(err);

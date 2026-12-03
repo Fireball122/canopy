@@ -1,5 +1,5 @@
 import type React from 'react';
-import { type CSSProperties, memo, useEffect, useRef, useState } from 'react';
+import { type CSSProperties, memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { DrawFn, HourlyPoint } from './charts';
 import { useLive } from './context';
 import type { History } from './telemetry';
@@ -230,7 +230,9 @@ export const LiveCanvas: React.FC<LiveCanvasProps> = ({ draw, label, series, hou
   const live = useLive();
   const ref = useRef<HTMLCanvasElement | null>(null);
   const latest = useRef({ draw, series, hourly });
-  latest.current = { draw, series, hourly };
+  useLayoutEffect(() => {
+    latest.current = { draw, series, hourly };
+  });
 
   useEffect(() => {
     const canvas = ref.current;

@@ -2,7 +2,6 @@ import type React from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { useSettings } from '../../../../context/SettingsContext';
 import {
-  applyWallpaper,
   setDesktopWallpaper,
   setDesktopWallpaperState,
   type WallpaperEntry,
@@ -84,8 +83,7 @@ export const Wallpaper: React.FC<WallpaperProps> = ({
 
   const pick = async (entry: WallpaperEntry) => {
     try {
-      const ok = await setDesktopWallpaper(entry.path);
-      if (!ok) await applyWallpaper(entry.path);
+      if (!(await setDesktopWallpaper(entry.path))) throw new Error('Wallpaper was not applied');
       toast(`Wallpaper · ${entry.name}`);
     } catch (err) {
       console.warn('[aurora] could not apply wallpaper', err);

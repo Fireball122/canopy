@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -51,7 +52,9 @@ export function useTimerState(toast: ToastFn): Timer {
   });
   const endsAt = useRef(0);
   const latest = useRef(state);
-  latest.current = state;
+  useLayoutEffect(() => {
+    latest.current = state;
+  }, [state]);
 
   const advance = useCallback(
     (skipped: boolean) => {

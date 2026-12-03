@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { getWallpapers, type WallpaperEntry } from '../../../services/hostBridge';
 import type { Reminder } from '../useReminders';
 import type { IconName } from './icons';
@@ -23,7 +23,9 @@ export function useThrottled<A extends unknown[]>(
   ms: number,
 ): (...args: A) => void {
   const latest = useRef(fn);
-  latest.current = fn;
+  useLayoutEffect(() => {
+    latest.current = fn;
+  });
   const last = useRef(0);
   const timer = useRef<number | null>(null);
   const pending = useRef<A | null>(null);

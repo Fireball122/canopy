@@ -10,7 +10,7 @@ import {
   setAudioSessionVolume,
 } from '../../../../services/hostBridge';
 import { drawBarsBig } from '../charts';
-import { useActions, useData, useMeta, usePlay } from '../context';
+import { useActions, useData, useMeta, usePlay, usePosition } from '../context';
 import { mixHex } from '../palettes';
 import { LiveCanvas, Seek, Slider } from '../ui';
 import { lyricIndexAt } from '../useLyrics';
@@ -31,7 +31,8 @@ function coverStyle(art: string | null, colors: string[], accent: string): CSSPr
 export const NowPlayingPane: React.FC = () => {
   const { media, resolvedArtwork, albumColors, isMusicPlaying, volume } = useData();
   const { accent } = useMeta();
-  const { position, duration } = usePlay();
+  const position = usePosition();
+  const { duration } = usePlay();
   const a = useActions();
   const [shuffle, setShuffle] = useState(Boolean(media.is_shuffle));
   const [repeat, setRepeat] = useState(media.auto_repeat ?? 0);
@@ -157,7 +158,7 @@ export const SpectrumPane: React.FC = () => (
 /* ── lyrics ── */
 export const LyricsPane: React.FC = () => {
   const { lyrics, lyricsStatus } = useData();
-  const { position } = usePlay();
+  const position = usePosition();
   const { settings } = useSettings();
   const a = useActions();
   const boxRef = useRef<HTMLDivElement | null>(null);

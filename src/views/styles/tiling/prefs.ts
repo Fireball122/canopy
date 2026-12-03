@@ -18,8 +18,12 @@ export const DEFAULT_PREFS: TilingPrefs = {
 export const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 
-export const isStringArray = (v: unknown): v is string[] =>
+const isStringArray = (v: unknown): v is string[] =>
   Array.isArray(v) && v.every((s) => typeof s === 'string');
+
+/** Recent app ids: at most the 5 the shell keeps, each a bounded string. */
+export const isRecentIds = (v: unknown): v is string[] =>
+  isStringArray(v) && v.length <= 5 && v.every((s) => s.length <= 256);
 
 /** Merge persisted values over the defaults, dropping anything malformed. */
 export function sanitizePrefs(raw: Record<string, unknown>): TilingPrefs {
@@ -41,6 +45,6 @@ export function sanitizePrefs(raw: Record<string, unknown>): TilingPrefs {
   if (typeof raw.titlebars === 'boolean') p.titlebars = raw.titlebars;
   if (typeof raw.scan === 'boolean') p.scan = raw.scan;
   if (raw.netmode === 'bars' || raw.netmode === 'graph') p.netmode = raw.netmode;
-  if (typeof raw.appcat === 'string') p.appcat = raw.appcat;
+  if (typeof raw.appcat === 'string' && raw.appcat.length <= 64) p.appcat = raw.appcat;
   return p;
 }

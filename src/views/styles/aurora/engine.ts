@@ -13,6 +13,12 @@ interface LiveColors {
 
 const copyColors = (c: RGB[]): RGB[] => c.map((v): RGB => [v[0], v[1], v[2]]);
 
+const chase = (a: RGB, b: RGB, k: number): void => {
+  a[0] += (b[0] - a[0]) * k;
+  a[1] += (b[1] - a[1]) * k;
+  a[2] += (b[2] - a[2]) * k;
+};
+
 const INITIAL_THEME = buildTheme(CANOPY_PALETTE, 'dark', 1);
 
 /**
@@ -59,6 +65,7 @@ export class AuroraEngine {
   private tpy = 0;
   private readonly callbacks = new Set<FrameCallback>();
   private readonly parallaxEls = new Map<HTMLElement, number>();
+  private readonly blobGeo = new Float64Array(15);
 
   /** Retarget the palette. `snap` jumps instantly (first paint / animations disabled). */
   setTheme(theme: AuroraTheme, snap = false): void {
@@ -189,18 +196,11 @@ export class AuroraEngine {
 
   private stepColors(dt: number): void {
     const k = this.animate ? 1 - 0.0025 ** dt : 1;
-    const chase = (a: RGB, b: RGB) => {
-      a[0] += (b[0] - a[0]) * k;
-      a[1] += (b[1] - a[1]) * k;
-      a[2] += (b[2] - a[2]) * k;
-    };
-    this.cur.blobs.forEach((c, i) => {
-      chase(c, this.target.blobs[i]);
-    });
-    this.cur.vis.forEach((c, i) => {
-      chase(c, this.target.vis[i]);
-    });
-    chase(this.cur.base, this.target.base);
+    const blobs = this.cur.blobs;
+    for (let i = 0; i < blobs.length; i++) chase(blobs[i], this.target.blobs[i], k);
+    const vis = this.cur.vis;
+    for (let i = 0; i < vis.length; i++) chase(vis[i], this.target.vis[i], k);
+    chase(this.cur.base, this.target.base, k);
   }
 
   private stepParallax(dt: number): void {
@@ -233,14 +233,26 @@ export class AuroraEngine {
     ctx.globalCompositeOperation = 'source-over';
     ctx.fillStyle = css(this.cur.base);
     ctx.fillRect(0, 0, w, h);
-    const blobs: Array<[number, number, number]> = [
-      [0.18 + 0.2 * Math.sin(T * 1.1), 0.3 + 0.28 * Math.cos(T * 0.9), 0.66],
-      [0.82 + 0.16 * Math.cos(T * 0.8 + 2), 0.22 + 0.3 * Math.sin(T * 1.2 + 1), 0.6],
-      [0.52 + 0.28 * Math.sin(T * 0.7 + 4), 0.95 + 0.15 * Math.cos(T), 0.7],
-      [0.08 + 0.14 * Math.cos(T * 1.3 + 5), 0.92 - 0.22 * Math.sin(T * 0.6), 0.55],
-      [0.6 + 0.3 * Math.cos(T * 0.5 + 1), 0.55 + 0.25 * Math.sin(T * 0.75), 0.42],
-    ];
-    blobs.forEach(([x, y, r], i) => {
+    const geo = this.blobGeo;
+    geo[0] = 0.18 + 0.2 * Math.sin(T * 1.1);
+    geo[1] = 0.3 + 0.28 * Math.cos(T * 0.9);
+    geo[2] = 0.66;
+    geo[3] = 0.82 + 0.16 * Math.cos(T * 0.8 + 2);
+    geo[4] = 0.22 + 0.3 * Math.sin(T * 1.2 + 1);
+    geo[5] = 0.6;
+    geo[6] = 0.52 + 0.28 * Math.sin(T * 0.7 + 4);
+    geo[7] = 0.95 + 0.15 * Math.cos(T);
+    geo[8] = 0.7;
+    geo[9] = 0.08 + 0.14 * Math.cos(T * 1.3 + 5);
+    geo[10] = 0.92 - 0.22 * Math.sin(T * 0.6);
+    geo[11] = 0.55;
+    geo[12] = 0.6 + 0.3 * Math.cos(T * 0.5 + 1);
+    geo[13] = 0.55 + 0.25 * Math.sin(T * 0.75);
+    geo[14] = 0.42;
+    for (let i = 0; i < 5; i++) {
+      const x = geo[i * 3];
+      const y = geo[i * 3 + 1];
+      const r = geo[i * 3 + 2];
       const c = this.cur.blobs[i % 4];
       const R = r * w * (1 + bass * 0.1 * (i % 2 ? 1 : -0.4));
       const g = ctx.createRadialGradient(x * w, y * h, 0, x * w, y * h, R);
@@ -249,7 +261,7 @@ export class AuroraEngine {
       g.addColorStop(1, css(c, 0));
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, w, h);
-    });
+    }
     const hx = w * (0.5 + 0.3 * Math.sin(T * 0.9));
     const hl = ctx.createRadialGradient(hx, h * 0.1, 0, hx, h * 0.1, w * 0.4);
     hl.addColorStop(0, this.dark ? 'rgba(255,255,255,.1)' : 'rgba(255,255,255,.55)');

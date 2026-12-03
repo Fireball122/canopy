@@ -25,6 +25,8 @@ function loadProfiles(): ProfileMap {
   if (!isRecord(raw)) return base;
   const loaded: ProfileMap = {};
   for (const [name, value] of Object.entries(raw)) {
+    // `__proto__` would rebind the prototype of `loaded` instead of adding a profile.
+    if (name.length === 0 || name.length > 18 || name === '__proto__') continue;
     const items = parseItems(value);
     if (items) loaded[name] = items;
   }
@@ -40,7 +42,7 @@ function loadProfiles(): ProfileMap {
 
 function loadActive(profiles: ProfileMap): string {
   const raw = readStored('active');
-  return typeof raw === 'string' && profiles[raw] ? raw : 'Work';
+  return typeof raw === 'string' && Object.hasOwn(profiles, raw) ? raw : 'Work';
 }
 
 export interface BoardState {

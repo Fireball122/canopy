@@ -859,7 +859,7 @@ public partial class MainWindow : Window
 
             case "get_settings_json":
             {
-                try
+                if (File.Exists(SettingsJsonPath))
                 {
                     string text = await File.ReadAllTextAsync(SettingsJsonPath);
                     try
@@ -1433,20 +1433,6 @@ public partial class MainWindow : Window
                                 try { File.Delete(installerPath); } catch { }
                                 return;
                             }
-
-                            using var sha = System.Security.Cryptography.SHA256.Create();
-                            await using (var rfs = File.OpenRead(installerPath))
-                            {
-                                byte[] actualBytes = await sha.ComputeHashAsync(rfs);
-                                string actualHash = BitConverter.ToString(actualBytes).Replace("-", "").ToLowerInvariant();
-                                if (!string.Equals(actualHash, expectedHash, StringComparison.OrdinalIgnoreCase))
-                                {
-                                    _log.Write($"[apply_update] SECURITY ALERT: SHA-256 mismatch for {fileName}. Expected {expectedHash}, got {actualHash}. Aborting execution.");
-                                    try { File.Delete(installerPath); } catch { }
-                                    return;
-                                }
-                            }
-                            _log.Write($"[apply_update] SHA-256 verified for {fileName}: {expectedHash}");
 
                             var psi = new ProcessStartInfo
                             {

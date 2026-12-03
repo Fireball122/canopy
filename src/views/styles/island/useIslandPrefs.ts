@@ -68,29 +68,41 @@ const DEFAULT_PREFS: IslandPrefs = {
   look: { theme: 'canopy', accent: CANOPY_ACCENT },
 };
 
+const HEX_COLOR = /^#[0-9a-f]{6}$/i;
+
+/** Raw shape of the persisted JSON; every leaf is re-checked before use. */
+interface SavedPrefs {
+  flags?: Partial<Record<keyof IslandFlags, unknown>>;
+  nums?: Partial<Record<keyof IslandNums, unknown>>;
+  look?: Partial<Record<keyof IslandLook, unknown>>;
+}
+
+/** Reads persisted prefs, keeping only well-typed fields; anything else falls back to defaults. */
 function load(): IslandPrefs {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return DEFAULT_PREFS;
-    const parsed = JSON.parse(raw) as Partial<IslandPrefs>;
+    const saved = JSON.parse(raw) as SavedPrefs | null;
+
     const flags = { ...DEFAULT_PREFS.flags };
-    const nums = { ...DEFAULT_PREFS.nums };
     for (const key of Object.keys(flags) as Array<keyof IslandFlags>) {
-      const v = parsed.flags?.[key];
+      const v = saved?.flags?.[key];
       if (typeof v === 'boolean') flags[key] = v;
     }
+
+    const nums = { ...DEFAULT_PREFS.nums };
     for (const key of Object.keys(nums) as Array<keyof IslandNums>) {
-      const v = parsed.nums?.[key];
+      const v = saved?.nums?.[key];
       const r = NUM_RANGES[key];
       if (typeof v === 'number' && Number.isFinite(v)) nums[key] = clamp(v, r.min, r.max);
     }
+
     const look = { ...DEFAULT_PREFS.look };
-    const savedTheme = parsed.look?.theme;
-    if (savedTheme && THEMES.includes(savedTheme)) look.theme = savedTheme;
-    const savedAccent = parsed.look?.accent;
-    if (typeof savedAccent === 'string' && /^#[0-9a-f]{6}$/i.test(savedAccent)) {
-      look.accent = savedAccent.toLowerCase();
-    }
+    const theme = THEMES.find((t) => t === saved?.look?.theme);
+    if (theme) look.theme = theme;
+    const accent = saved?.look?.accent;
+    if (typeof accent === 'string' && HEX_COLOR.test(accent)) look.accent = accent.toLowerCase();
+
     return { flags, nums, look };
   } catch (err) {
     warn('could not read saved preferences', err);

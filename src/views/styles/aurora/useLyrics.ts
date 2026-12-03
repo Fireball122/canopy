@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 export interface LyricLine {
   time: number;
@@ -144,7 +144,9 @@ export function useLyrics(
 
   // Duration only seeds the spread of unsynced lyrics; it must not trigger a re-fetch.
   const durationRef = useRef(durationSecs);
-  durationRef.current = durationSecs;
+  useLayoutEffect(() => {
+    durationRef.current = durationSecs;
+  });
 
   useEffect(() => {
     if (!enabled) return undefined;

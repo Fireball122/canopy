@@ -25,7 +25,9 @@ export function useEngine(): AuroraEngine {
 export function useFrame(cb: FrameCallback, enabled = true): void {
   const engine = useEngine();
   const latest = useRef(cb);
-  latest.current = cb;
+  useLayoutEffect(() => {
+    latest.current = cb;
+  });
   useEffect(() => {
     if (!enabled) return undefined;
     return engine.onFrame((e, now) => latest.current(e, now));

@@ -5,6 +5,7 @@ import {
   memo,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -31,11 +32,15 @@ import {
   LiveCtx,
   MetaCtx,
   PlayCtx,
+  type PlayState,
   type PowerId,
+  TickCtx,
   type TilingActions,
   type TilingData,
   type TilingMeta,
   type TilingPrefs,
+  useNowDate,
+  useTickStore,
 } from './tiling/context';
 import { useImageColors } from './tiling/imageColors';
 import { paneLabels } from './tiling/labels';
@@ -58,11 +63,12 @@ import {
 } from './tiling/palettes';
 import { QUIPS } from './tiling/panes/Settings';
 import { POWER_ITEMS, type PowerItem } from './tiling/power';
-import { isRecord, isStringArray, sanitizePrefs } from './tiling/prefs';
+import { isRecentIds, isRecord, sanitizePrefs } from './tiling/prefs';
 import { isoDate, type RemindDraft, relDay } from './tiling/remind';
 import { Spectrum } from './tiling/spectrum';
 import { loadStored, saveStored } from './tiling/storage';
 import { createHistory, pushHistory } from './tiling/telemetry';
+import { createTickStore } from './tiling/tickStore';
 import { cssVars } from './tiling/ui';
 import { useLyrics } from './tiling/useLyrics';
 import { useTilingEngine } from './tiling/useTilingEngine';
@@ -80,15 +86,11 @@ type CoreProps = Pick<
   | 'isMusicPlaying'
   | 'volume'
   | 'micVolume'
-  | 'micMuted'
-  | 'brightness'
   | 'caffeineActive'
   | 'dndActive'
   | 'battery'
   | 'weather'
-  | 'currentTime'
   | 'installedApps'
-  | 'effectivePosition'
   | 'effectiveDuration'
 > & { propsRef: MutableRefObject<StyleShellProps> };
 
@@ -137,19 +139,18 @@ const TilingCore = memo(function TilingCore(p: CoreProps) {
   const { propsRef } = p;
   const { settings, updateSettings } = useSettings();
   const panelOpen = usePanelOpen();
+  const tick = useTickStore();
 
   /* ── latest-value refs so long-lived callbacks never go stale ── */
   const panelOpenRef = useRef(panelOpen);
-  panelOpenRef.current = panelOpen;
   const sensitivityRef = useRef(settings.visualizerSensitivity || 1);
-  sensitivityRef.current = settings.visualizerSensitivity || 1;
 
   /* ── persisted shell preferences ── */
   const [prefs, setPrefs] = useState<TilingPrefs>(() =>
     sanitizePrefs(loadStored('prefs', {}, isRecord)),
   );
   useEffect(() => saveStored('prefs', prefs), [prefs]);
-  const [recent, setRecent] = useState<string[]>(() => loadStored('recent', [], isStringArray));
+  const [recent, setRecent] = useState<string[]>(() => loadStored('recent', [], isRecentIds));
   useEffect(() => saveStored('recent', recent), [recent]);
 
   /* ── live data derived inside the shell ── */
@@ -182,7 +183,6 @@ const TilingCore = memo(function TilingCore(p: CoreProps) {
   const { accent, adaptive } = theme;
   const colors = useMemo(() => canvasColors(theme.pal, accent), [theme.pal, accent]);
   const colorsRef = useRef(colors);
-  colorsRef.current = colors;
   const smooth = settings.animationsEnabled;
   const rootStyle = useMemo(
     () =>
@@ -272,10 +272,10 @@ const TilingCore = memo(function TilingCore(p: CoreProps) {
   /** Add-reminder overlay: holds the date the form opens on. */
   const [remind, setRemind] = useState<string | null>(null);
   const { add: addReminderRaw } = useReminders();
-  const currentTime = p.currentTime;
+  const labelDate = useNowDate(60_000);
   const remindToast = useCallback(
-    (d: RemindDraft) => toast(`reminder set · ${relDay(d.date, currentTime)} ${d.time}`, '⏰'),
-    [toast, currentTime],
+    (d: RemindDraft) => toast(`reminder set · ${relDay(d.date, labelDate)} ${d.time}`, '⏰'),
+    [toast, labelDate],
   );
   const addReminder = useCallback(
     (d: RemindDraft) => {
@@ -298,13 +298,10 @@ const TilingCore = memo(function TilingCore(p: CoreProps) {
       isMusicPlaying: p.isMusicPlaying,
       volume: p.volume,
       micVolume: p.micVolume,
-      micMuted: p.micMuted,
-      brightness: p.brightness,
       caffeineActive: p.caffeineActive,
       dndActive: p.dndActive,
       battery: p.battery,
       weather: p.weather,
-      currentTime: p.currentTime,
       installedApps: p.installedApps,
       albumColors,
       wallpapers,
@@ -320,13 +317,10 @@ const TilingCore = memo(function TilingCore(p: CoreProps) {
       p.isMusicPlaying,
       p.volume,
       p.micVolume,
-      p.micMuted,
-      p.brightness,
       p.caffeineActive,
       p.dndActive,
       p.battery,
       p.weather,
-      p.currentTime,
       p.installedApps,
       albumColors,
       wallpapers,
@@ -341,10 +335,7 @@ const TilingCore = memo(function TilingCore(p: CoreProps) {
     () => ({ prefs, colors, accent, adaptive, smooth, recent, pinnedIds, appQuery }),
     [prefs, colors, accent, adaptive, smooth, recent, pinnedIds, appQuery],
   );
-  const play = useMemo(
-    () => ({ position: p.effectivePosition, duration: p.effectiveDuration }),
-    [p.effectivePosition, p.effectiveDuration],
-  );
+  const play = useMemo<PlayState>(() => ({ duration: p.effectiveDuration }), [p.effectiveDuration]);
 
   /* latest snapshot for callbacks created once */
   const latest = useRef({
@@ -357,12 +348,9 @@ const TilingCore = memo(function TilingCore(p: CoreProps) {
     power,
     engine,
     pinnedIds,
-    play,
   });
-  latest.current = { data, prefs, smooth, palette, help, remind, power, engine, pinnedIds, play };
   const mutedVolume = useRef(0);
   const updateSettingsRef = useRef(updateSettings);
-  updateSettingsRef.current = updateSettings;
   const actionsRef = useRef<TilingActions | null>(null);
 
   const retract = useCallback(() => {
@@ -422,7 +410,7 @@ const TilingCore = memo(function TilingCore(p: CoreProps) {
       },
       next: () => P().onNext(),
       prev: () => {
-        if (L().play.position > 4) P().onSeek(0);
+        if (tick.get().position > 4) P().onSeek(0);
         else P().onPrev();
       },
       seek: (secs) => P().onSeek(Math.max(0, secs)),
@@ -439,7 +427,6 @@ const TilingCore = memo(function TilingCore(p: CoreProps) {
         }
       },
       setMic: (v) => P().onMicLevelChange(clamp(Math.round(v), 0, 100)),
-      toggleMicMute: () => P().onMicMuteToggle(),
       toggleDnd: () => {
         void toggleDnd()
           .then((r) => {
@@ -491,13 +478,22 @@ const TilingCore = memo(function TilingCore(p: CoreProps) {
           });
       },
       selectSession: (id) => P().onSelectSession(id),
-      openRemind: (date) => setRemind(date ?? isoDate(L().data.currentTime)),
+      openRemind: (date) => setRemind(date ?? isoDate(new Date(tick.get().nowMs))),
       setAppQuery,
       refreshWallpapers,
     };
     return a;
-  }, [propsRef, toast, msg, openPalette, refreshWallpapers]);
-  actionsRef.current = actions;
+  }, [propsRef, tick, toast, msg, openPalette, refreshWallpapers]);
+
+  /* latest-value mirrors, written after commit so render stays pure */
+  useLayoutEffect(() => {
+    panelOpenRef.current = panelOpen;
+    sensitivityRef.current = settings.visualizerSensitivity || 1;
+    colorsRef.current = colors;
+    updateSettingsRef.current = updateSettings;
+    actionsRef.current = actions;
+    latest.current = { data, prefs, smooth, palette, help, remind, power, engine, pinnedIds };
+  });
 
   /* ── now-playing toast when the track changes ── */
   const lastTitle = useRef(p.media.title);
@@ -611,9 +607,11 @@ const TilingCore = memo(function TilingCore(p: CoreProps) {
         a.playPause();
       } else if (k === 'n') a.next();
       else if (k === 'p') a.prev();
-      else if (k === ',') a.seek(Math.max(0, L.play.position - 5));
-      else if (k === '.') a.seek(Math.min(Math.max(0, L.play.duration - 1), L.play.position + 5));
-      else if (k === '-' || k === '_' || k === '=' || k === '+') {
+      else if (k === ',') a.seek(Math.max(0, tick.get().position - 5));
+      else if (k === '.') {
+        const pos = tick.get().position;
+        a.seek(Math.min(Math.max(0, P.effectiveDuration - 1), pos + 5));
+      } else if (k === '-' || k === '_' || k === '=' || k === '+') {
         const v = clamp(P.volume + (k === '-' || k === '_' ? -5 : 5), 0, 100);
         a.setVolume(v);
         msg(`volume ${v}%`);
@@ -638,7 +636,7 @@ const TilingCore = memo(function TilingCore(p: CoreProps) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [actions, openPalette, retract, finishPower, msg, toast, propsRef]);
+  }, [actions, openPalette, retract, finishPower, msg, toast, propsRef, tick]);
 
   /* ── derived chrome state ── */
   const running = useMemo(
@@ -662,7 +660,7 @@ const TilingCore = memo(function TilingCore(p: CoreProps) {
     () =>
       WORKSPACES.map((def) =>
         paneLabels(def, {
-          currentTime: p.currentTime,
+          currentTime: labelDate,
           media: p.media,
           stats: p.stats,
           wallpapers,
@@ -670,7 +668,7 @@ const TilingCore = memo(function TilingCore(p: CoreProps) {
           lyricsStatus,
         }),
       ),
-    [p.currentTime, p.media, p.stats, wallpapers, prefs.appcat, lyricsStatus],
+    [labelDate, p.media, p.stats, wallpapers, prefs.appcat, lyricsStatus],
   );
 
   const mode = power
@@ -751,7 +749,7 @@ const TilingCore = memo(function TilingCore(p: CoreProps) {
                     key={palette.key}
                     items={palette.items}
                     prefill={palette.prefill}
-                    now={p.currentTime}
+                    now={labelDate}
                     onRemind={addReminder}
                     onClose={() => setPalette(null)}
                   />
@@ -759,7 +757,7 @@ const TilingCore = memo(function TilingCore(p: CoreProps) {
                 {help ? <Help onClose={() => setHelp(false)} /> : null}
                 {remind !== null ? (
                   <RemindOverlay
-                    now={p.currentTime}
+                    now={labelDate}
                     date={remind}
                     onClose={() => setRemind(null)}
                     onAdded={remindToast}
@@ -784,27 +782,31 @@ const TilingCore = memo(function TilingCore(p: CoreProps) {
 });
 
 export const TilingShell: React.FC<StyleShellProps> = (props) => {
-  const ref = useRef(props);
-  ref.current = props;
+  const propsRef = useRef(props);
+  const [tick] = useState(() =>
+    createTickStore({ position: props.effectivePosition, nowMs: props.currentTime.getTime() }),
+  );
+  useLayoutEffect(() => {
+    propsRef.current = props;
+    tick.set(props.effectivePosition, props.currentTime.getTime());
+  });
   return (
-    <TilingCore
-      propsRef={ref}
-      stats={props.stats}
-      media={props.media}
-      resolvedArtwork={props.resolvedArtwork}
-      isMusicPlaying={props.isMusicPlaying}
-      volume={props.volume}
-      micVolume={props.micVolume}
-      micMuted={props.micMuted}
-      brightness={props.brightness}
-      caffeineActive={props.caffeineActive}
-      dndActive={props.dndActive}
-      battery={props.battery}
-      weather={props.weather}
-      currentTime={props.currentTime}
-      installedApps={props.installedApps}
-      effectivePosition={props.effectivePosition}
-      effectiveDuration={props.effectiveDuration}
-    />
+    <TickCtx.Provider value={tick}>
+      <TilingCore
+        propsRef={propsRef}
+        stats={props.stats}
+        media={props.media}
+        resolvedArtwork={props.resolvedArtwork}
+        isMusicPlaying={props.isMusicPlaying}
+        volume={props.volume}
+        micVolume={props.micVolume}
+        caffeineActive={props.caffeineActive}
+        dndActive={props.dndActive}
+        battery={props.battery}
+        weather={props.weather}
+        installedApps={props.installedApps}
+        effectiveDuration={props.effectiveDuration}
+      />
+    </TickCtx.Provider>
   );
 };

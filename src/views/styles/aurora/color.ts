@@ -80,12 +80,19 @@ export function extractPalette(src: CanvasImageSource): RGB[] {
   const canvas = document.createElement('canvas');
   canvas.width = N;
   canvas.height = N;
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  if (!ctx) {
-    throw new Error('2D canvas context unavailable');
+  let d: Uint8ClampedArray;
+  try {
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) {
+      throw new Error('2D canvas context unavailable');
+    }
+    ctx.drawImage(src, 0, 0, N, N);
+    d = ctx.getImageData(0, 0, N, N).data;
+  } finally {
+    // Drop the backing store now instead of waiting for GC; many palettes can be sampled in a row.
+    canvas.width = 0;
+    canvas.height = 0;
   }
-  ctx.drawImage(src, 0, 0, N, N);
-  const d = ctx.getImageData(0, 0, N, N).data;
   const bins = Array.from({ length: 18 }, () => ({ w: 0, r: 0, g: 0, b: 0 }));
   for (let i = 0; i < d.length; i += 4) {
     const c: RGB = [d[i], d[i + 1], d[i + 2]];

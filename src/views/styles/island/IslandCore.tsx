@@ -4,6 +4,7 @@ import {
   memo,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -647,30 +648,29 @@ export const IslandCore = memo(function IslandCore({ data, actions, live }: Isla
   }, [stayPill, mode, prefs.nums.pillW, stageBox.sc, stageBox.w]);
 
   /* ───────── keyboard ───────── */
-  const keyApi = useRef({
-    toggle: () => {},
-    cycleTheme: () => {},
+  const keyApi = useRef<{ toggle: () => void; cycleTheme: () => void } | null>(null);
+  useLayoutEffect(() => {
+    keyApi.current = {
+      toggle: () => (modeRef.current === 'full' ? collapse() : openIsland()),
+      cycleTheme: () => {
+        const next = THEME_CYCLE[(THEME_CYCLE.indexOf(theme) + 1) % THEME_CYCLE.length];
+        setTheme(next);
+        notify({
+          type: 'info',
+          title: `Theme · ${next[0].toUpperCase()}${next.slice(1)}`,
+          sub:
+            next === 'adaptive'
+              ? 'Accent follows album art'
+              : next === 'light'
+                ? 'Paper-light glass'
+                : 'Signature Canopy green',
+          tag: 'Theme',
+          color: 'var(--accent)',
+          icon: 'palette',
+        });
+      },
+    };
   });
-  keyApi.current = {
-    toggle: () => (modeRef.current === 'full' ? collapse() : openIsland()),
-    cycleTheme: () => {
-      const next = THEME_CYCLE[(THEME_CYCLE.indexOf(theme) + 1) % THEME_CYCLE.length];
-      setTheme(next);
-      notify({
-        type: 'info',
-        title: `Theme · ${next[0].toUpperCase()}${next.slice(1)}`,
-        sub:
-          next === 'adaptive'
-            ? 'Accent follows album art'
-            : next === 'light'
-              ? 'Paper-light glass'
-              : 'Signature Canopy green',
-        tag: 'Theme',
-        color: 'var(--accent)',
-        icon: 'palette',
-      });
-    },
-  };
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -697,7 +697,7 @@ export const IslandCore = memo(function IslandCore({ data, actions, live }: Isla
       if (k === ' ') {
         if (inSettings) return;
         e.preventDefault();
-        keyApi.current.toggle();
+        keyApi.current?.toggle();
       } else if (k >= '1' && k <= '9') {
         e.preventDefault();
         openIsland(Number(k) - 1);
@@ -712,7 +712,7 @@ export const IslandCore = memo(function IslandCore({ data, actions, live }: Isla
         void peek();
       } else if (lower === 't') {
         e.preventDefault();
-        keyApi.current.cycleTheme();
+        keyApi.current?.cycleTheme();
       } else if (lower === 'k') {
         e.preventDefault();
         actions.playPause();

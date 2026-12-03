@@ -1019,13 +1019,17 @@ export async function runTerminalCommand(cmd: string): Promise<string> {
       return 'Available commands: help, fastfetch, neofetch, uptime, whoami, hostname, date, ps, ip, df';
     }
     if (clean === 'neofetch' || clean === 'fastfetch') {
+      const themeName =
+        typeof document !== 'undefined' && document.documentElement.dataset.theme === 'light'
+          ? 'Light'
+          : 'Dark';
       return [
         '  ╭─────────────────────────────╮',
         '  │ OS:     Windows 11 24H2     │',
         '  │ Host:   CANOPY-WIN11        │',
         '  │ Shell:  Canopy Shell        │',
         `  │ Uptime: ${formatFallbackUptime().padEnd(19, ' ')}│`,
-        '  │ Theme:  Wallpaper Adaptive  │',
+        `  │ Theme:  ${themeName.padEnd(19, ' ')}│`,
         '  ╰─────────────────────────────╯',
       ].join('\n');
     }

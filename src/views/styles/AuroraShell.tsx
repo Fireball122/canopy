@@ -1,5 +1,5 @@
 import type React from 'react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AuroraRoot } from './aurora/AuroraRoot';
 import { AuroraEngine } from './aurora/engine';
 import { createValueStore } from './aurora/runtime';
@@ -28,7 +28,9 @@ export const AuroraShell: React.FC<StyleShellProps> = (props) => {
   // Handlers from the app are recreated on every render; expose stable wrappers that always call
   // the latest one so the memoised root never re-renders because of them.
   const latest = useRef(props);
-  latest.current = props;
+  useLayoutEffect(() => {
+    latest.current = props;
+  });
   const handlers = useMemo<AuroraHandlers>(
     () => ({
       onVolumeChange: (v) => latest.current.onVolumeChange(v),

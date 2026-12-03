@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useSettings } from '../../../../context/SettingsContext';
 import {
-  applyWallpaper,
   getWallpapers,
   setDesktopWallpaper,
   setDesktopWallpaperState,
@@ -87,8 +86,7 @@ export const WallpaperScene = ({ active }: SceneProps) => {
           settings.trueOledMode,
         );
       }
-      const ok = await setDesktopWallpaper(entry.path);
-      if (!ok) await applyWallpaper(entry.path);
+      if (!(await setDesktopWallpaper(entry.path))) throw new Error('Wallpaper was not applied');
       notify({
         type: 'info',
         title: 'Wallpaper applied',

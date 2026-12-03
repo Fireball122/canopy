@@ -11,19 +11,26 @@ export interface CalendarEvent {
 
 const STORAGE_KEY = 'shell_calendar_events';
 
+function isCalendarEvent(e: unknown): e is CalendarEvent {
+  if (typeof e !== 'object' || e === null) return false;
+  return (
+    'id' in e &&
+    typeof e.id === 'string' &&
+    'date' in e &&
+    typeof e.date === 'string' &&
+    'text' in e &&
+    typeof e.text === 'string' &&
+    (!('time' in e) || e.time === undefined || typeof e.time === 'string')
+  );
+}
+
 function readEvents(): CalendarEvent[] {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed.filter(
-      (e): e is CalendarEvent =>
-        typeof e === 'object' &&
-        e !== null &&
-        typeof (e as CalendarEvent).date === 'string' &&
-        typeof (e as CalendarEvent).text === 'string',
-    );
+    return parsed.filter(isCalendarEvent);
   } catch (err) {
     warn('could not read calendar reminders', err);
     return [];

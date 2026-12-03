@@ -1,7 +1,7 @@
 import type React from 'react';
 import { memo } from 'react';
 import { useSettings } from '../../../context/SettingsContext';
-import { useActions, useData, useLive } from './context';
+import { useActions, useData, useLive, useNowDate } from './context';
 import { WORKSPACES } from './layout';
 import { Capi } from './ui';
 import { pad } from './util';
@@ -114,7 +114,8 @@ interface StatusBarProps {
 }
 
 export const StatusBar: React.FC<StatusBarProps> = ({ mode, ws, paneTitle, zoomed, msg }) => {
-  const { stats, battery, volume, currentTime: d } = useData();
+  const { stats, battery, volume } = useData();
+  const d = useNowDate(1000);
   const { hist } = useLive();
   const a = useActions();
   const { settings } = useSettings();

@@ -4,7 +4,7 @@ import { useSettings } from '../../../../context/SettingsContext';
 import { useReminders } from '../../useReminders';
 import { resolveApp, runningIds } from '../appModel';
 import { drawBars } from '../charts';
-import { useActions, useData, useMeta, usePlay } from '../context';
+import { useActions, useData, useMeta, useNowDate, usePlay, usePosition } from '../context';
 import { relDay, remindKey } from '../remind';
 import { Capi, LiveCanvas, Seek, Slider, Tgl } from '../ui';
 import { lyricIndexAt } from '../useLyrics';
@@ -23,7 +23,8 @@ function utcLabel(d: Date): string {
 }
 
 export const ClockPane: React.FC = () => {
-  const { currentTime: d, stats, battery } = useData();
+  const { stats, battery } = useData();
+  const d = useNowDate(1000);
   const { settings } = useSettings();
   const h12 = settings.clockFormat === '12h';
   const hour = h12 ? d.getHours() % 12 || 12 : d.getHours();
@@ -145,7 +146,7 @@ function buildCells(y: number, m: number, sundayFirst: boolean): Cell[] {
 }
 
 export const CalendarPane: React.FC = () => {
-  const { currentTime } = useData();
+  const currentTime = useNowDate(60_000);
   const { settings } = useSettings();
   const { reminders } = useReminders();
   const a = useActions();
@@ -271,7 +272,8 @@ export const CalendarPane: React.FC = () => {
 /* ── now playing (compact) ── */
 export const MiniMediaPane: React.FC = () => {
   const { media, isMusicPlaying, lyrics, lyricsStatus } = useData();
-  const { position, duration } = usePlay();
+  const position = usePosition();
+  const { duration } = usePlay();
   const { settings } = useSettings();
   const a = useActions();
   const idx =

@@ -2708,20 +2708,20 @@ svg.au-ic.fill {
   overflow: hidden;
   background: color-mix(in srgb, #0d0b16 58%, var(--au-base));
   border: 1px solid var(--au-glass-line);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 1px 0 var(--au-glass-hi);
   --theme-bg: transparent;
-  --theme-card: rgba(255, 255, 255, 0.06);
-  --theme-border: rgba(255, 255, 255, 0.14);
+  --theme-card: var(--au-glass);
+  --theme-border: var(--au-glass-line);
   --theme-accent: var(--au-accent-d);
   --theme-on-accent: var(--au-accent-d-ink);
   --theme-accent-soft: color-mix(in srgb, var(--au-accent-d) 20%, transparent);
   --theme-accent-warm: var(--au-c4);
-  --theme-text: #f4f1fa;
-  --theme-text-primary: #f4f1fa;
-  --theme-text-muted: rgba(244, 241, 250, 0.62);
-  --theme-text-secondary: rgba(244, 241, 250, 0.62);
-  --theme-track: rgba(255, 255, 255, 0.1);
-  --theme-surface-hover: rgba(255, 255, 255, 0.08);
+  --theme-text: var(--au-ink);
+  --theme-text-primary: var(--au-ink);
+  --theme-text-muted: var(--au-ink-3);
+  --theme-text-secondary: var(--au-ink-2);
+  --theme-track: var(--au-track);
+  --theme-surface-hover: var(--au-glass-hi);
   color: var(--theme-text-primary);
 }
 .au-s-inner {

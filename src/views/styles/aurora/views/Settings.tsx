@@ -1,6 +1,6 @@
 import type React from 'react';
 import { useState } from 'react';
-import type { UiStyleId } from '../../../../components/settings/StylesSection';
+import { UI_STYLE_IDS, type UiStyleId } from '../../../../components/settings/styleChoices';
 import { useSettings } from '../../../../context/SettingsContext';
 import { CANOPY_VERSION } from '../../../../services/hostBridge';
 import { SettingsView } from '../../../SettingsView';
@@ -19,13 +19,15 @@ const SECTIONS: Array<{ id: Section; label: string }> = [
   { id: 'canopy', label: 'All settings' },
 ];
 
-const STYLE_CHOICES: Array<{ id: UiStyleId; name: string; blurb: string }> = [
-  { id: 'classic', name: 'Classic', blurb: 'Frosted three-column HUD' },
-  { id: 'island', name: 'Island', blurb: 'Spring-morph pill and dock' },
-  { id: 'tiling', name: 'Tiling', blurb: 'Keyboard-first tiled panes' },
-  { id: 'aurora', name: 'Aurora', blurb: 'Album-art glass and lyrics' },
-  { id: 'bento', name: 'Bento', blurb: 'Draggable widget board' },
-];
+const STYLE_LABELS: Record<UiStyleId, { name: string; blurb: string }> = {
+  classic: { name: 'Classic', blurb: 'Frosted three-column HUD' },
+  island: { name: 'Island', blurb: 'Spring-morph pill and dock' },
+  tiling: { name: 'Tiling', blurb: 'Keyboard-first tiled panes' },
+  aurora: { name: 'Aurora', blurb: 'Album-art glass and lyrics' },
+  bento: { name: 'Bento', blurb: 'Draggable widget board' },
+};
+
+const STYLE_CHOICES = UI_STYLE_IDS.map((id) => ({ id, ...STYLE_LABELS[id] }));
 
 const MODE_OPTIONS: Array<{ value: AuroraModePref; label: string }> = [
   { value: 'dark', label: 'Dark' },

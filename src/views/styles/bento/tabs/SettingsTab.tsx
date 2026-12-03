@@ -1,5 +1,10 @@
 import { type ReactNode, useEffect, useState } from 'react';
-import { type CanopySettings, useSettings } from '../../../../context/SettingsContext';
+import {
+  isUiStyleId,
+  UI_STYLE_IDS,
+  type UiStyleId,
+} from '../../../../components/settings/styleChoices';
+import { useSettings } from '../../../../context/SettingsContext';
 import {
   applyUpdate,
   CANOPY_VERSION,
@@ -24,42 +29,43 @@ import { Chip, Hd, Seg, Slider, Switch } from '../ui';
 
 type SetTab = 'styles' | 'appearance' | 'dashboard' | 'system' | 'all';
 
-type UiStyleId = NonNullable<CanopySettings['uiStyle']>;
-
-const STYLE_CHOICES: ReadonlyArray<{
-  id: UiStyleId;
+type StyleMeta = {
   name: string;
   sub: string;
   icon: IconName;
   hue: number;
-}> = [
-  { id: 'classic', name: 'Classic', sub: 'Frosted three-column HUD', icon: 'monitor', hue: 112 },
-  { id: 'island', name: 'Island', sub: 'Morphing pill with a dock', icon: 'apps', hue: 262 },
-  { id: 'tiling', name: 'Tiling', sub: 'Keyboard-first tiled panes', icon: 'terminal', hue: 140 },
-  { id: 'aurora', name: 'Aurora', sub: 'Album-art mesh glass', icon: 'star', hue: 14 },
-  { id: 'bento', name: 'Bento', sub: 'Draggable widget board', icon: 'grid', hue: 200 },
-];
+};
+
+/** Picker copy per style. Keyed by the shared id contract, so a new style fails to compile here. */
+const STYLE_META: Record<UiStyleId, StyleMeta> = {
+  classic: { name: 'Classic', sub: 'Frosted three-column HUD', icon: 'monitor', hue: 112 },
+  island: { name: 'Island', sub: 'Morphing pill with a dock', icon: 'apps', hue: 262 },
+  tiling: { name: 'Tiling', sub: 'Keyboard-first tiled panes', icon: 'terminal', hue: 140 },
+  aurora: { name: 'Aurora', sub: 'Album-art mesh glass', icon: 'star', hue: 14 },
+  bento: { name: 'Bento', sub: 'Draggable widget board', icon: 'grid', hue: 200 },
+};
 
 function StylesPanel() {
   const { settings, updateSettings } = useSettings();
-  const current: UiStyleId = settings.uiStyle ?? 'classic';
+  const current: UiStyleId = isUiStyleId(settings.uiStyle) ? settings.uiStyle : 'classic';
   return (
     <div className="stl">
-      {STYLE_CHOICES.map((s, i) => {
-        const on = s.id === current;
+      {UI_STYLE_IDS.map((id, i) => {
+        const s = STYLE_META[id];
+        const on = id === current;
         const style: CssVars = { '--h': s.hue, '--d': `${i * 0.04}s` };
         return (
           <button
-            key={s.id}
+            key={id}
             type="button"
             className={on ? 'card stl-i on' : 'card stl-i'}
             style={style}
             aria-pressed={on}
             onClick={() => {
-              if (!on) updateSettings({ uiStyle: s.id });
+              if (!on) updateSettings({ uiStyle: id });
             }}
           >
-            <span className={`stl-pv pv-${s.id}`} aria-hidden="true">
+            <span className={`stl-pv pv-${id}`} aria-hidden="true">
               <i />
               <i />
               <i />

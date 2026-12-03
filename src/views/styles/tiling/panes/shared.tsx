@@ -1,5 +1,5 @@
 import type React from 'react';
-import { type RefObject, useEffect, useRef, useState } from 'react';
+import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { InstalledAppItem } from '../../../../services/hostBridge';
 import { useData, useLive } from '../context';
 import { initials } from '../util';
@@ -37,7 +37,9 @@ export function useVisible<T extends HTMLElement>(): [RefObject<T>, boolean] {
 export function usePoll(enabled: boolean, ms: number, fn: () => void | Promise<void>): void {
   const live = useLive();
   const latest = useRef(fn);
-  latest.current = fn;
+  useLayoutEffect(() => {
+    latest.current = fn;
+  });
   useEffect(() => {
     if (!enabled) return;
     const run = () => {

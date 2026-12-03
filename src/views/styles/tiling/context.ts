@@ -1,9 +1,16 @@
-import { createContext, type MutableRefObject, useContext } from 'react';
+import {
+  createContext,
+  type MutableRefObject,
+  useContext,
+  useMemo,
+  useSyncExternalStore,
+} from 'react';
 import type { InstalledAppItem, WallpaperEntry } from '../../../services/hostBridge';
 import type { StyleShellProps } from '../types';
 import type { AccentChoice, CanvasColors, PaletteKey } from './palettes';
 import type { Spectrum } from './spectrum';
 import type { History } from './telemetry';
+import type { TickSnapshot, TickStore } from './tickStore';
 import type { LyricLine, LyricsStatus } from './useLyrics';
 
 export interface TilingPrefs {
@@ -32,13 +39,10 @@ export type TilingData = Pick<
   | 'isMusicPlaying'
   | 'volume'
   | 'micVolume'
-  | 'micMuted'
-  | 'brightness'
   | 'caffeineActive'
   | 'dndActive'
   | 'battery'
   | 'weather'
-  | 'currentTime'
   | 'installedApps'
 > & {
   /** Dominant colours of the current album art (empty when unknown). */
@@ -63,7 +67,6 @@ export interface TilingActions {
   setVolume: (v: number) => void;
   toggleMute: () => void;
   setMic: (v: number) => void;
-  toggleMicMute: () => void;
   toggleDnd: () => void;
   toggleAwake: () => void;
   snip: () => void;
@@ -94,7 +97,6 @@ export interface TilingMeta {
 }
 
 export interface PlayState {
-  position: number;
   duration: number;
 }
 
@@ -114,6 +116,8 @@ export const MetaCtx = createContext<TilingMeta | null>(null);
 export const PlayCtx = createContext<PlayState | null>(null);
 export const LiveCtx = createContext<LiveRefs | null>(null);
 
+export const TickCtx = createContext<TickStore | null>(null);
+
 function need<T>(v: T | null, name: string): T {
   if (v === null) throw new Error(`${name} used outside TilingShell`);
   return v;
@@ -124,3 +128,20 @@ export const useActions = (): TilingActions => need(useContext(ActionsCtx), 'Act
 export const useMeta = (): TilingMeta => need(useContext(MetaCtx), 'MetaCtx');
 export const usePlay = (): PlayState => need(useContext(PlayCtx), 'PlayCtx');
 export const useLive = (): LiveRefs => need(useContext(LiveCtx), 'LiveCtx');
+
+export const useTickStore = (): TickStore => need(useContext(TickCtx), 'TickCtx');
+
+/** Subscribe to a primitive selected from the tick store; re-renders only when the selection changes. */
+export function useTick<T>(select: (t: TickSnapshot) => T): T {
+  const store = useTickStore();
+  return useSyncExternalStore(store.subscribe, () => select(store.get()));
+}
+
+/** Playback position in seconds; re-renders on every position tick. */
+export const usePosition = (): number => useTick((t) => t.position);
+
+/** Current time floored to `granularityMs`; the Date changes only when that bucket changes. */
+export function useNowDate(granularityMs: number): Date {
+  const bucket = useTick((t) => Math.floor(t.nowMs / granularityMs) * granularityMs);
+  return useMemo(() => new Date(bucket), [bucket]);
+}

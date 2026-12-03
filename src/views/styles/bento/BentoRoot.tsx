@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useSettings } from '../../../context/SettingsContext';
 import { usePanelOpen } from '../../../hooks/usePanelOpen';
 import { launchApp, setDropdownOpen } from '../../../services/hostBridge';
@@ -100,7 +100,11 @@ function TabBody({ id, board }: { id: BentoTab; board: BoardState }) {
   }
 }
 
-export function BentoRoot({ onPanel }: { onPanel: (el: HTMLDivElement | null) => void }) {
+export const BentoRoot = memo(function BentoRoot({
+  onPanel,
+}: {
+  onPanel: (el: HTMLDivElement | null) => void;
+}) {
   const toast = useToast();
   const store = useLiveStore();
   const { settings } = useSettings();
@@ -229,7 +233,6 @@ export function BentoRoot({ onPanel }: { onPanel: (el: HTMLDivElement | null) =>
   );
 
   const commands = useMemo<PaletteCommand[]>(() => {
-    const live = store.get();
     return [
       ...TABS.map((t, i) => ({
         title: `Go to ${t.label}`,
@@ -249,8 +252,13 @@ export function BentoRoot({ onPanel }: { onPanel: (el: HTMLDivElement | null) =>
       { title: 'Edit layout', icon: 'pencil', shortcut: 'E', run: () => setEdit(!editing) },
       { title: 'Open widget drawer', icon: 'plus', shortcut: 'A', run: openDrawer },
       { title: 'Cycle theme', icon: 'palette', shortcut: 'T', run: cycleTheme },
-      { title: 'Play / pause', icon: 'play', shortcut: 'Space', run: () => live.onPlayPause() },
-      { title: 'Next track', icon: 'next', shortcut: 'N', run: () => live.onNext() },
+      {
+        title: 'Play / pause',
+        icon: 'play',
+        shortcut: 'Space',
+        run: () => store.get().onPlayPause(),
+      },
+      { title: 'Next track', icon: 'next', shortcut: 'N', run: () => store.get().onNext() },
       ...(Object.keys(WIDGETS) as Array<keyof typeof WIDGETS>).map((id) => {
         const present = board.items.some((i) => i.id === id);
         return {
@@ -269,54 +277,61 @@ export function BentoRoot({ onPanel }: { onPanel: (el: HTMLDivElement | null) =>
 
   /* ------------------------------------------------ keyboard */
 
-  const onKey = useRef<(event: KeyboardEvent) => void>(() => undefined);
-  onKey.current = (event: KeyboardEvent) => {
-    if (event.key === 'Escape') {
-      let handled = true;
-      if (paletteOpen) setPaletteOpen(false);
-      else if (drawerOpen) setDrawerOpen(false);
-      else if (menuOpen) setMenuOpen(false);
-      else if (editing) setEdit(false);
-      else handled = false;
-      if (handled) {
-        event.stopPropagation();
-        event.preventDefault();
+  // Refreshed after every commit so the window listener always sees current state; the listener
+  // itself is registered once below and calls through the ref.
+  const onKey = useRef<((event: KeyboardEvent) => void) | null>(null);
+  useLayoutEffect(() => {
+    onKey.current = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        let handled = true;
+        if (paletteOpen) setPaletteOpen(false);
+        else if (drawerOpen) setDrawerOpen(false);
+        else if (menuOpen) setMenuOpen(false);
+        else if (editing) setEdit(false);
+        else handled = false;
+        if (handled) {
+          event.stopPropagation();
+          event.preventDefault();
+        }
+        return;
       }
-      return;
-    }
-    if (event.ctrlKey || event.metaKey || event.altKey) {
-      if ((event.key === 'k' || event.key === 'K') && (event.ctrlKey || event.metaKey)) {
+      if (event.ctrlKey || event.metaKey || event.altKey) {
+        if ((event.key === 'k' || event.key === 'K') && (event.ctrlKey || event.metaKey)) {
+          event.preventDefault();
+          setPaletteOpen(true);
+        }
+        return;
+      }
+      if (isTypingTarget(event.target)) return;
+      const key = event.key.toLowerCase();
+      const live = store.get();
+      if (key >= '1' && key <= '9') go(TAB_IDS[Number(key) - 1]);
+      else if (key === 'e') setEdit(!editing);
+      else if (key === 'a') openDrawer();
+      else if (key === 'p') {
+        go('dashboard');
+        board.cycleProfile();
+      } else if (key === ' ') {
+        const target = event.target;
+        if (
+          target instanceof Element &&
+          target.closest('button, [role="slider"], [role="switch"]')
+        ) {
+          return;
+        }
+        event.preventDefault();
+        live.onPlayPause();
+      } else if (key === 'n') live.onNext();
+      else if (key === 't') cycleTheme();
+      else if (key === '/') {
         event.preventDefault();
         setPaletteOpen(true);
       }
-      return;
-    }
-    if (isTypingTarget(event.target)) return;
-    const key = event.key.toLowerCase();
-    const live = store.get();
-    if (key >= '1' && key <= '9') go(TAB_IDS[Number(key) - 1]);
-    else if (key === 'e') setEdit(!editing);
-    else if (key === 'a') openDrawer();
-    else if (key === 'p') {
-      go('dashboard');
-      board.cycleProfile();
-    } else if (key === ' ') {
-      const target = event.target;
-      if (target instanceof Element && target.closest('button, [role="slider"], [role="switch"]')) {
-        return;
-      }
-      event.preventDefault();
-      live.onPlayPause();
-    } else if (key === 'n') live.onNext();
-    else if (key === 't') cycleTheme();
-    else if (key === '/') {
-      event.preventDefault();
-      setPaletteOpen(true);
-    }
-  };
+    };
+  });
 
   useEffect(() => {
-    const handler = (event: KeyboardEvent) => onKey.current(event);
+    const handler = (event: KeyboardEvent) => onKey.current?.(event);
     window.addEventListener('keydown', handler, true);
     return () => window.removeEventListener('keydown', handler, true);
   }, []);
@@ -483,4 +498,4 @@ export function BentoRoot({ onPanel }: { onPanel: (el: HTMLDivElement | null) =>
       </BentoContext.Provider>
     </ThemeContext.Provider>
   );
-}
+});

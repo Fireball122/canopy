@@ -1,5 +1,5 @@
 import type React from 'react';
-import { type RefObject, useEffect, useRef, useState } from 'react';
+import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useSettings } from '../../../../context/SettingsContext';
 import { usePanelOpen } from '../../../../hooks/usePanelOpen';
 import type { SystemStats } from '../../../../services/hostBridge';
@@ -143,7 +143,9 @@ export const Performance: React.FC<{ stats: SystemStats }> = ({ stats }) => {
   const interval = Number(refresh);
 
   const latest = useRef(stats);
-  latest.current = stats;
+  useLayoutEffect(() => {
+    latest.current = stats;
+  });
   const store = useRef<SparkStore>(emptyStore());
   const [peaks, setPeaks] = useState({ down: 0, up: 0 });
 

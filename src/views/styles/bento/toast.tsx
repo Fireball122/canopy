@@ -63,6 +63,16 @@ export function ToastProvider({
     };
   }, []);
 
+  // Entries that fall off the MAX_VISIBLE window never reach their own leave timer; drop them here.
+  useEffect(() => {
+    const visible = new Set(toasts.map((t) => t.id));
+    for (const [id, handle] of timers.current) {
+      if (visible.has(id)) continue;
+      window.clearTimeout(handle);
+      timers.current.delete(id);
+    }
+  }, [toasts]);
+
   const schedule = useCallback((id: number, ms: number, action: () => void) => {
     const previous = timers.current.get(id);
     if (previous !== undefined) window.clearTimeout(previous);

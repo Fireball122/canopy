@@ -2,38 +2,10 @@
 @tailwind components;
 @tailwind utilities;
 
+/* --theme-* colour tokens are defined only by services/palette.ts (applied at runtime). */
 :root {
-  --theme-bg: rgba(17, 25, 19, 0.92);
-  --theme-card: rgba(26, 38, 29, 0.78);
-  --theme-border: rgba(116, 168, 108, 0.22);
-  --theme-accent: #74a86c;
-  --theme-on-accent: #111913;
-  --theme-accent-soft: rgba(116, 168, 108, 0.18);
-  --theme-accent-warm: #e07a5f;
-  --theme-text: #f5efe6;
-  --theme-text-primary: #f5efe6;
-  --theme-text-muted: #9eb09a;
-  --theme-text-secondary: #9eb09a;
-  --theme-track: rgba(116, 168, 108, 0.12);
-  --theme-surface-hover: rgba(255, 255, 255, 0.08);
   --glass-blur: 24px;
   --glass-opacity: 0.92;
-}
-
-html[data-theme="light"] {
-  --theme-bg: rgba(238, 242, 246, 0.98);
-  --theme-card: #ffffff;
-  --theme-border: rgba(15, 23, 42, 0.12);
-  --theme-accent: #16a34a;
-  --theme-on-accent: #ffffff;
-  --theme-accent-soft: rgba(22, 163, 74, 0.12);
-  --theme-accent-warm: #ea580c;
-  --theme-text: #0f172a;
-  --theme-text-primary: #0f172a;
-  --theme-text-muted: #64748b;
-  --theme-text-secondary: #475569;
-  --theme-track: rgba(15, 23, 42, 0.06);
-  --theme-surface-hover: rgba(15, 23, 42, 0.04);
 }
 
 /* Colour transitions live only on the theme-coloured surfaces (glass shell, cards, pills).

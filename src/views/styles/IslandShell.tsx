@@ -1,5 +1,5 @@
 import type React from 'react';
-import { useMemo, useRef } from 'react';
+import { type MutableRefObject, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import './island/island.css';
 import type { IslandActions, IslandData, LiveData } from './island/context';
 import { IslandCore } from './island/IslandCore';
@@ -14,21 +14,29 @@ import type { StyleShellProps } from './types';
  */
 export const IslandShell: React.FC<StyleShellProps> = (props) => {
   const latest = useRef(props);
-  latest.current = props;
+  const [live] = useState<MutableRefObject<LiveData>>(() => ({
+    current: {
+      bands: props.spectrumBands,
+      pos: props.effectivePosition,
+      at: performance.now(),
+      playing: props.isMusicPlaying,
+    },
+  }));
 
-  const live = useRef<LiveData>({
-    bands: props.spectrumBands,
-    pos: props.effectivePosition,
-    at: performance.now(),
-    playing: props.isMusicPlaying,
+  useLayoutEffect(() => {
+    latest.current = props;
   });
-  const feed = live.current;
-  feed.bands = props.spectrumBands;
-  feed.playing = props.isMusicPlaying;
-  if (feed.pos !== props.effectivePosition) {
-    feed.pos = props.effectivePosition;
-    feed.at = performance.now();
-  }
+
+  const { spectrumBands, isMusicPlaying, effectivePosition } = props;
+  useLayoutEffect(() => {
+    const feed = live.current;
+    feed.bands = spectrumBands;
+    feed.playing = isMusicPlaying;
+    if (feed.pos !== effectivePosition) {
+      feed.pos = effectivePosition;
+      feed.at = performance.now();
+    }
+  }, [live, spectrumBands, isMusicPlaying, effectivePosition]);
 
   const actions = useMemo<IslandActions>(
     () => ({
@@ -50,7 +58,6 @@ export const IslandShell: React.FC<StyleShellProps> = (props) => {
     stats,
     media,
     resolvedArtwork,
-    isMusicPlaying,
     effectiveDuration,
     volume,
     micVolume,

@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useSettings } from '../../../../context/SettingsContext';
 import {
-  applyWallpaper,
   getWallpapers,
   pickWallpaperFolder,
   setDesktopWallpaper,
@@ -41,8 +40,7 @@ export function WallpaperTab() {
   const apply = async (entry: WallpaperEntry) => {
     setList((items) => items.map((w) => ({ ...w, active: w.path === entry.path })));
     try {
-      const ok = await setDesktopWallpaper(entry.path);
-      if (!ok) await applyWallpaper(entry.path);
+      if (!(await setDesktopWallpaper(entry.path))) throw new Error('Wallpaper was not applied');
       toast(`Wallpaper · ${entry.name}`, { icon: 'image', ms: 1800 });
       updateSettings({ activeWallpaperPath: entry.path });
     } catch (error) {

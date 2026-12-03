@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useState } from 'react';
-import type { UiStyleId } from '../../../../components/settings/StylesSection';
+import { UI_STYLE_IDS, type UiStyleId } from '../../../../components/settings/styleChoices';
 import { useSettings } from '../../../../context/SettingsContext';
 import { CANOPY_VERSION, getAppVersion } from '../../../../services/hostBridge';
 import { SettingsView } from '../../../SettingsView';
@@ -21,13 +21,13 @@ const NAV: ReadonlyArray<{ id: Section; icon: IconName; label: string }> = [
   { id: 'about', icon: 'info', label: 'About' },
 ];
 
-const STYLE_LIST: ReadonlyArray<{ id: UiStyleId; name: string; note: string }> = [
-  { id: 'classic', name: 'Canopy Classic', note: 'Frosted glass three-column HUD' },
-  { id: 'island', name: 'Dynamic Island', note: 'Spring-morphing pill with a magnifying dock' },
-  { id: 'tiling', name: 'Tiling Shell', note: 'Keyboard-first panes and workspaces' },
-  { id: 'aurora', name: 'Aurora Glass', note: 'Album-art mesh gradient and big type' },
-  { id: 'bento', name: 'Bento Board', note: 'Drag-and-drop widget grid with profiles' },
-];
+const STYLE_LABELS: Record<UiStyleId, { name: string; note: string }> = {
+  classic: { name: 'Canopy Classic', note: 'Frosted glass three-column HUD' },
+  island: { name: 'Dynamic Island', note: 'Spring-morphing pill with a magnifying dock' },
+  tiling: { name: 'Tiling Shell', note: 'Keyboard-first panes and workspaces' },
+  aurora: { name: 'Aurora Glass', note: 'Album-art mesh gradient and big type' },
+  bento: { name: 'Bento Board', note: 'Drag-and-drop widget grid with profiles' },
+};
 
 const THEME_OPTIONS = [
   { value: 'canopy', label: 'Canopy' },
@@ -148,19 +148,19 @@ export const SettingsScene = () => {
           <div className="set-sec on" key={section}>
             {section === 'styles' && (
               <div className="sty">
-                {STYLE_LIST.map((s) => {
-                  const on = s.id === activeStyle;
+                {UI_STYLE_IDS.map((id) => {
+                  const on = id === activeStyle;
                   return (
                     <button
                       type="button"
-                      key={s.id}
+                      key={id}
                       className={on ? 'on' : undefined}
                       aria-pressed={on}
-                      onClick={() => updateSettings({ uiStyle: s.id })}
+                      onClick={() => updateSettings({ uiStyle: id })}
                     >
                       <span className="sty-t">
-                        <b>{s.name}</b>
-                        <span>{s.note}</span>
+                        <b>{STYLE_LABELS[id].name}</b>
+                        <span>{STYLE_LABELS[id].note}</span>
                       </span>
                       <span className="sty-tag">{on ? 'Active' : 'Switch'}</span>
                     </button>
