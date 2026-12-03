@@ -1,0 +1,104 @@
+import type React from 'react';
+import { useMemo, useRef } from 'react';
+import './island/island.css';
+import type { IslandActions, IslandData, LiveData } from './island/context';
+import { IslandCore } from './island/IslandCore';
+import type { StyleShellProps } from './types';
+
+/**
+ * Dynamic-Island style shell.
+ *
+ * This wrapper only adapts the host props: the 25 Hz spectrum feed and the 10 Hz playhead go into
+ * a ref read by rAF loops (so the tree does not re-render for them), and every callback is exposed
+ * through a stable `actions` object so the memoised core re-renders only for real data changes.
+ */
+export const IslandShell: React.FC<StyleShellProps> = (props) => {
+  const latest = useRef(props);
+  latest.current = props;
+
+  const live = useRef<LiveData>({
+    bands: props.spectrumBands,
+    pos: props.effectivePosition,
+    at: performance.now(),
+    playing: props.isMusicPlaying,
+  });
+  const feed = live.current;
+  feed.bands = props.spectrumBands;
+  feed.playing = props.isMusicPlaying;
+  if (feed.pos !== props.effectivePosition) {
+    feed.pos = props.effectivePosition;
+    feed.at = performance.now();
+  }
+
+  const actions = useMemo<IslandActions>(
+    () => ({
+      playPause: () => latest.current.onPlayPause(),
+      prev: () => latest.current.onPrev(),
+      next: () => latest.current.onNext(),
+      seek: (secs) => latest.current.onSeek(secs),
+      selectSession: (id) => latest.current.onSelectSession(id),
+      setVolume: (v) => latest.current.onVolumeChange(v),
+      setMicLevel: (v) => latest.current.onMicLevelChange(v),
+      toggleMicMute: () => latest.current.onMicMuteToggle(),
+      setCaffeine: (on) => latest.current.setCaffeineActive(on),
+      setDnd: (on) => latest.current.setDndActive(on),
+    }),
+    [],
+  );
+
+  const {
+    stats,
+    media,
+    resolvedArtwork,
+    isMusicPlaying,
+    effectiveDuration,
+    volume,
+    micVolume,
+    micMuted,
+    brightness,
+    caffeineActive,
+    dndActive,
+    battery,
+    weather,
+    currentTime,
+    installedApps,
+  } = props;
+  const data = useMemo<IslandData>(
+    () => ({
+      stats,
+      media,
+      resolvedArtwork,
+      isMusicPlaying,
+      effectiveDuration,
+      volume,
+      micVolume,
+      micMuted,
+      brightness,
+      caffeineActive,
+      dndActive,
+      battery,
+      weather,
+      currentTime,
+      installedApps,
+    }),
+    [
+      stats,
+      media,
+      resolvedArtwork,
+      isMusicPlaying,
+      effectiveDuration,
+      volume,
+      micVolume,
+      micMuted,
+      brightness,
+      caffeineActive,
+      dndActive,
+      battery,
+      weather,
+      currentTime,
+      installedApps,
+    ],
+  );
+
+  return <IslandCore data={data} actions={actions} live={live} />;
+};

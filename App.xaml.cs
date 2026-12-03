@@ -39,6 +39,22 @@ public partial class App : Application
             args.SetObserved();
         };
         _singleInstanceMutex = new Mutex(initiallyOwned: true, MutexName, out _ownsMutex);
+        if (!_ownsMutex && HasArgument(e.Args, "--elevated-restart"))
+        {
+            // Launched by the previous (non-elevated) instance, which is shutting down right now.
+            // Wait for it to release the single-instance mutex instead of handing the launch back to it.
+            try
+            {
+                _ownsMutex = _singleInstanceMutex.WaitOne(15000);
+            }
+            catch (AbandonedMutexException)
+            {
+                _ownsMutex = true;
+            }
+
+            _log.Write($"elevated restart: acquired single-instance mutex={_ownsMutex}");
+        }
+
         if (!_ownsMutex)
         {
             string? commandToSend = ParseCommandLineCommand(e.Args);

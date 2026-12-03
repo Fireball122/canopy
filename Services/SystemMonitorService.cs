@@ -995,11 +995,41 @@ public sealed class SystemMonitorService : IDisposable
         if (string.IsNullOrWhiteSpace(target))
             return false;
 
+        string trimmed = target.Trim();
+
+        // Security: reject UNC paths to avoid remote NTLM hash leaks
+        if (trimmed.StartsWith(@"\\", StringComparison.Ordinal) || trimmed.StartsWith("//", StringComparison.Ordinal))
+        {
+            Log.Write($"[LaunchApp] Blocked UNC path launch: {trimmed}");
+            return false;
+        }
+
+        // Validate URI schemes if absolute URI
+        if (Uri.TryCreate(trimmed, UriKind.Absolute, out Uri? uri))
+        {
+            string scheme = uri.Scheme.ToLowerInvariant();
+            if (scheme is not ("http" or "https" or "ms-settings" or "spotify" or "discord" or "steam"))
+            {
+                Log.Write($"[LaunchApp] Blocked disallowed URI scheme: {trimmed}");
+                return false;
+            }
+        }
+        else
+        {
+            // Local paths: block dangerous script/command extensions
+            string ext = Path.GetExtension(trimmed).ToLowerInvariant();
+            if (ext is ".bat" or ".cmd" or ".vbs" or ".ps1" or ".js" or ".wsh" or ".hta" or ".scr")
+            {
+                Log.Write($"[LaunchApp] Blocked dangerous script extension: {trimmed}");
+                return false;
+            }
+        }
+
         try
         {
             Process.Start(new ProcessStartInfo
             {
-                FileName = target.Trim(),
+                FileName = trimmed,
                 UseShellExecute = true
             });
             return true;
@@ -1214,6 +1244,19 @@ public sealed class SystemMonitorService : IDisposable
             return await Task.Run(GenerateFastfetchOutput);
         }
 
+        // Prevent oversized input commands
+        if (trimmed.Length > 2048)
+        {
+            return "Error: Command exceeds maximum allowed length (2048 characters).";
+        }
+
+        // Use absolute system path to powershell.exe to prevent binary planting
+        string powershellPath = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
+        if (!File.Exists(powershellPath))
+        {
+            powershellPath = "powershell.exe";
+        }
+
         Process? proc = null;
         try
         {
@@ -1223,8 +1266,8 @@ public sealed class SystemMonitorService : IDisposable
 
             var psi = new ProcessStartInfo
             {
-                FileName = "powershell.exe",
-                Arguments = $"-NoProfile -NonInteractive -EncodedCommand {encoded}",
+                FileName = powershellPath,
+                Arguments = $"-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -EncodedCommand {encoded}",
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
                 UseShellExecute = false,
@@ -1238,13 +1281,16 @@ public sealed class SystemMonitorService : IDisposable
             Task<string> stdoutTask = proc.StandardOutput.ReadToEndAsync(cts.Token);
             Task<string> stderrTask = proc.StandardError.ReadToEndAsync(cts.Token);
 
-            // Both pipes must drain at once: reading one to completion first can deadlock a child
-            // that fills the other pipe's buffer.
             await Task.WhenAll(stdoutTask, stderrTask);
             await proc.WaitForExitAsync(cts.Token);
 
             string stdout = await stdoutTask;
             string stderr = await stderrTask;
+
+            // Cap output to 64 KB to prevent memory exhaustion
+            const int maxOutput = 64 * 1024;
+            if (stdout.Length > maxOutput) stdout = stdout[..maxOutput] + "\n...[Output truncated]";
+            if (stderr.Length > maxOutput) stderr = stderr[..maxOutput] + "\n...[Output truncated]";
 
             string combined = string.IsNullOrWhiteSpace(stderr)
                 ? stdout.TrimEnd()

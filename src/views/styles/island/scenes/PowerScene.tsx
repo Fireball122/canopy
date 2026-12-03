@@ -1,0 +1,110 @@
+import { useEffect, useRef, useState } from 'react';
+import { executePowerAction } from '../../../../services/hostBridge';
+import { useIsland } from '../context';
+import { Icon, type IconName } from '../icons';
+import { type CssVars, warn } from '../model';
+
+type PowerAction = Parameters<typeof executePowerAction>[0];
+
+interface Tile {
+  action: PowerAction;
+  name: string;
+  hint: string;
+  icon: IconName;
+  color: string;
+}
+
+const TILES: readonly Tile[] = [
+  { action: 'lock', name: 'Lock', hint: 'Win + L', icon: 'lock', color: '#74a86c' },
+  { action: 'sleep', name: 'Sleep', hint: 'Low power', icon: 'moon', color: '#6cb4d6' },
+  { action: 'signout', name: 'Sign out', hint: 'Keep PC on', icon: 'logout', color: '#e0af68' },
+  { action: 'restart', name: 'Restart', hint: 'Apply updates', icon: 'restart', color: '#e07a5f' },
+  { action: 'shutdown', name: 'Shut down', hint: 'Turn off', icon: 'power', color: '#e0524f' },
+];
+
+const HOLD_MS = 900;
+
+export const PowerScene = () => {
+  const { data, notify } = useIsland();
+  const [holding, setHolding] = useState<PowerAction | null>(null);
+  const timer = useRef(0);
+
+  const cancel = () => {
+    window.clearTimeout(timer.current);
+    setHolding(null);
+  };
+
+  const begin = (tile: Tile) => {
+    window.clearTimeout(timer.current);
+    setHolding(tile.action);
+    timer.current = window.setTimeout(() => {
+      setHolding(null);
+      notify({
+        type: 'info',
+        title: `${tile.name} confirmed`,
+        sub: tile.hint,
+        tag: 'Power',
+        color: tile.color,
+        icon: tile.icon,
+      });
+      executePowerAction(tile.action).catch((err: unknown) =>
+        warn(`power action ${tile.action} failed`, err),
+      );
+    }, HOLD_MS);
+  };
+
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+
+  const battery = data.battery;
+  const stats = data.stats;
+
+  return (
+    <div className="pw-wrap">
+      <div className="pw-row">
+        {TILES.map((tile) => {
+          const style: CssVars = { '--pc': tile.color };
+          return (
+            <button
+              type="button"
+              key={tile.action}
+              className={`card pw${holding === tile.action ? ' holding' : ''}`}
+              style={style}
+              onPointerDown={() => begin(tile)}
+              onPointerUp={cancel}
+              onPointerLeave={cancel}
+              onPointerCancel={cancel}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.repeat) begin(tile);
+              }}
+              onKeyUp={(e) => {
+                if (e.key === 'Enter') cancel();
+              }}
+              onBlur={cancel}
+              aria-label={`${tile.name}: hold to confirm`}
+            >
+              <i className="fillx" />
+              <div className="pi">
+                <Icon name={tile.icon} size={28} />
+              </div>
+              <b>{tile.name}</b>
+              <span>Hold to confirm</span>
+            </button>
+          );
+        })}
+      </div>
+      <div className="card pw-foot">
+        <span>
+          Up <b>{stats.uptime_formatted.replace(/^up\s+/i, '') || '—'}</b>
+          {stats.os_name ? ` · ${stats.os_name}` : ''}
+        </span>
+        <span>
+          <Icon name="zap" size={12} />{' '}
+          <b>
+            {battery?.has_battery ? (battery.charging ? 'Charging' : 'On battery') : 'AC power'}
+          </b>
+          {battery?.has_battery ? ` · ${Math.round(battery.percent)}%` : ''}
+        </span>
+      </div>
+    </div>
+  );
+};

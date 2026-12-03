@@ -379,6 +379,36 @@ html[data-theme="light"] input[type="range"].caelestia-slider::-webkit-slider-th
     0 0 0 2px rgba(255, 255, 255, 0.9),
     0 0 6px var(--theme-accent);
 }
+
+/* Frame for the alternative UI styles: same window silhouette as .canopy-shell
+   (flush square top, 24px bottom corners matching the native window region) so a
+   style never paints its own outer corners or leaves a gap at the screen edge. */
+.style-frame {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  isolation: isolate;
+  border-radius: 0 0 24px 24px;
+  clip-path: inset(0 round 0 0 24px 24px);
+  -webkit-app-region: no-drag;
+}
+
+.style-frame > * {
+  width: 100%;
+  height: 100%;
+}
+
+.style-frame::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2147483000;
+  pointer-events: none;
+  border: 1.5px solid var(--theme-border, rgba(255, 255, 255, 0.14));
+  border-top: none;
+  border-radius: 0 0 24px 24px;
+}
 /* Slide-down Dropdown Transition States */
 .canopy-dropdown,
 .caelestia-dropdown {

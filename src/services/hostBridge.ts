@@ -723,6 +723,62 @@ export async function getBatteryStatus(): Promise<BatteryStatus> {
   }));
 }
 
+export type FpsStatus = 'ok' | 'idle' | 'needs_admin' | 'error';
+
+/** Real frame-rate measurement of the foreground game (ETW present events on the host). */
+export interface FpsState {
+  status: FpsStatus;
+  /** Human-readable reason for `needs_admin` / `error`. */
+  message: string | null;
+  /** Process name of the measured game (no `.exe`), `null` while idle. */
+  game: string | null;
+  pid: number | null;
+  fps: number;
+  avg_fps: number;
+  low_1_fps: number;
+  low_01_fps: number;
+  frame_time_ms: number;
+  /** Measured FPS samples (oldest first, ~2 per second) for the sparkline. */
+  history: number[];
+}
+
+export const FPS_IDLE_STATE: FpsState = {
+  status: 'idle',
+  message: null,
+  game: null,
+  pid: null,
+  fps: 0,
+  avg_fps: 0,
+  low_1_fps: 0,
+  low_01_fps: 0,
+  frame_time_ms: 0,
+  history: [],
+};
+
+export async function getFpsState(): Promise<FpsState> {
+  return invokeBridge<FpsState>('get_fps_state', undefined, () => FPS_IDLE_STATE);
+}
+
+/** Starts/stops the host's ETW trace; it costs nothing while disabled. */
+export async function setFpsTracking(enabled: boolean): Promise<void> {
+  await invokeBridge<unknown>('set_fps_tracking', { enabled }, () => undefined);
+}
+
+export interface RestartElevatedResult {
+  success: boolean;
+  cancelled: boolean;
+  message: string;
+}
+
+/** Relaunches Canopy as administrator (UAC prompt); call only from an explicit user action. */
+export async function restartElevated(): Promise<RestartElevatedResult> {
+  return invokeBridge<RestartElevatedResult>('restart_elevated', undefined, () => ({
+    success: false,
+    cancelled: false,
+    message: 'Only available in the desktop app',
+  }));
+}
+
 export interface MonitorWallpaperState {
   id: string;
   label: string;

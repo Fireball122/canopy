@@ -1,0 +1,126 @@
+import { createContext, type MutableRefObject, useContext } from 'react';
+import type { InstalledAppItem, WallpaperEntry } from '../../../services/hostBridge';
+import type { StyleShellProps } from '../types';
+import type { AccentChoice, CanvasColors, PaletteKey } from './palettes';
+import type { Spectrum } from './spectrum';
+import type { History } from './telemetry';
+import type { LyricLine, LyricsStatus } from './useLyrics';
+
+export interface TilingPrefs {
+  palette: PaletteKey;
+  accent: AccentChoice;
+  custom: string;
+  gap: number;
+  radius: number;
+  glass: number;
+  titlebars: boolean;
+  scan: boolean;
+  netmode: 'bars' | 'graph';
+  appcat: string;
+}
+
+export type MsgKind = 'info' | 'ok' | 'warn';
+
+export type PowerId = 'lock' | 'sleep' | 'hibernate' | 'signout' | 'restart' | 'shutdown';
+
+/** Slowly-changing live data. Fast-changing values (spectrum, playhead) live elsewhere. */
+export type TilingData = Pick<
+  StyleShellProps,
+  | 'stats'
+  | 'media'
+  | 'resolvedArtwork'
+  | 'isMusicPlaying'
+  | 'volume'
+  | 'micVolume'
+  | 'micMuted'
+  | 'brightness'
+  | 'caffeineActive'
+  | 'dndActive'
+  | 'battery'
+  | 'weather'
+  | 'currentTime'
+  | 'installedApps'
+> & {
+  /** Dominant colours of the current album art (empty when unknown). */
+  albumColors: string[];
+  wallpapers: WallpaperEntry[];
+  /** Dominant colours of the active wallpaper (empty when unknown). */
+  wallColors: string[];
+  tempUnit: 'celsius' | 'fahrenheit';
+  lyrics: LyricLine[];
+  lyricsStatus: LyricsStatus;
+};
+
+export interface TilingActions {
+  setPref: <K extends keyof TilingPrefs>(key: K, value: TilingPrefs[K]) => void;
+  toast: (text: string, icon?: string) => void;
+  msg: (text: string, kind?: MsgKind) => void;
+  launch: (app: InstalledAppItem) => void;
+  playPause: () => void;
+  next: () => void;
+  prev: () => void;
+  seek: (secs: number) => void;
+  setVolume: (v: number) => void;
+  toggleMute: () => void;
+  setMic: (v: number) => void;
+  toggleMicMute: () => void;
+  toggleDnd: () => void;
+  toggleAwake: () => void;
+  snip: () => void;
+  openPalette: (prefill?: string) => void;
+  requestPower: (id: PowerId) => void;
+  goWs: (i: number) => void;
+  togglePin: (app: InstalledAppItem) => void;
+  setSmooth: (on: boolean) => void;
+  setTempUnit: (unit: 'celsius' | 'fahrenheit') => void;
+  setWallpaper: (entry: WallpaperEntry) => void;
+  selectSession: (id: string) => void;
+  setAppQuery: (q: string) => void;
+  /** Open the add-reminder overlay (date defaults to today). */
+  openRemind: (date?: string) => void;
+  refreshWallpapers: () => void;
+}
+
+export interface TilingMeta {
+  prefs: TilingPrefs;
+  colors: CanvasColors;
+  accent: string;
+  /** Album / wallpaper colours are currently driving the whole theme. */
+  adaptive: boolean;
+  smooth: boolean;
+  recent: string[];
+  pinnedIds: string[];
+  appQuery: string;
+}
+
+export interface PlayState {
+  position: number;
+  duration: number;
+}
+
+export interface LiveRefs {
+  /** Latest raw FFT bands from the host (0–1). */
+  getBands: () => readonly number[];
+  spectrum: Spectrum;
+  hist: History;
+  panelOpen: MutableRefObject<boolean>;
+  colors: MutableRefObject<CanvasColors>;
+  sensitivity: MutableRefObject<number>;
+}
+
+export const DataCtx = createContext<TilingData | null>(null);
+export const ActionsCtx = createContext<TilingActions | null>(null);
+export const MetaCtx = createContext<TilingMeta | null>(null);
+export const PlayCtx = createContext<PlayState | null>(null);
+export const LiveCtx = createContext<LiveRefs | null>(null);
+
+function need<T>(v: T | null, name: string): T {
+  if (v === null) throw new Error(`${name} used outside TilingShell`);
+  return v;
+}
+
+export const useData = (): TilingData => need(useContext(DataCtx), 'DataCtx');
+export const useActions = (): TilingActions => need(useContext(ActionsCtx), 'ActionsCtx');
+export const useMeta = (): TilingMeta => need(useContext(MetaCtx), 'MetaCtx');
+export const usePlay = (): PlayState => need(useContext(PlayCtx), 'PlayCtx');
+export const useLive = (): LiveRefs => need(useContext(LiveCtx), 'LiveCtx');
