@@ -50,13 +50,16 @@ jobs:
         shell: pwsh
         env:
           INPUT_VERSION: ${{ github.event.inputs.version }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
         run: |
           [xml]$csproj = Get-Content -LiteralPath Canopy.csproj -Raw
           $projectVersion = @($csproj.Project.PropertyGroup | ForEach-Object { $_.Version } | Where-Object { $_ })[0].Trim()
           $ver = $env:INPUT_VERSION
-          if (-not $ver -and "${{ github.ref_type }}" -eq 'tag') {
-            $ver = "${{ github.ref_name }}".TrimStart('v')
+          if (-not $ver -and $env:REF_TYPE -eq 'tag') {
+            $ver = $env:REF_NAME.TrimStart('v')
           }
+          if ($ver -and $ver -notmatch '^\d+\.\d+\.\d+$') { Write-Error "Invalid version '$ver'"; exit 1 }
           if (-not $ver) { $ver = $projectVersion }
           if ($ver -ne $projectVersion) {
             Write-Error "Release version '$ver' does not match <Version>$projectVersion</Version> in Canopy.csproj. Bump the csproj (and package.json) before tagging."

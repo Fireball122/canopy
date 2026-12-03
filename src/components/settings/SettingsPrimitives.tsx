@@ -1,5 +1,8 @@
 import type React from 'react';
-import { useState } from 'react';
+import { createContext, useContext, useId, useState } from 'react';
+
+/** Id of the visible SettingRow title, so a control inside the row is named by it. */
+const SettingLabelContext = createContext<string | undefined>(undefined);
 
 export function SettingSection({
   title,
@@ -14,7 +17,7 @@ export function SettingSection({
 }) {
   return (
     <div
-      className="bento-card p-4 rounded-2xl flex flex-col gap-3.5 transition-all"
+      className="bento-card p-4 rounded-2xl flex flex-col gap-3.5"
       style={{
         background: 'var(--theme-card, rgba(255, 255, 255, 0.04))',
         borderColor: 'var(--theme-border, rgba(255, 255, 255, 0.08))',
@@ -32,7 +35,7 @@ export function SettingSection({
         </div>
         {badge && (
           <span
-            className="px-2 py-0.5 rounded-full text-[9px] font-mono border"
+            className="px-2 py-0.5 rounded-full text-[10px] font-mono border"
             style={{
               background: 'var(--theme-track)',
               borderColor: 'var(--theme-border)',
@@ -57,10 +60,15 @@ export function SettingRow({
   description?: string;
   children: React.ReactNode;
 }) {
+  const titleId = useId();
   return (
     <div className="flex items-center justify-between gap-4 py-1">
       <div className="flex-1 min-w-0 pr-2">
-        <div className="text-xs font-medium" style={{ color: 'var(--theme-text-primary)' }}>
+        <div
+          id={titleId}
+          className="text-xs font-medium"
+          style={{ color: 'var(--theme-text-primary)' }}
+        >
           {title}
         </div>
         {description && (
@@ -72,7 +80,9 @@ export function SettingRow({
           </div>
         )}
       </div>
-      <div className="shrink-0 flex items-center">{children}</div>
+      <div className="shrink-0 flex items-center">
+        <SettingLabelContext.Provider value={titleId}>{children}</SettingLabelContext.Provider>
+      </div>
     </div>
   );
 }
@@ -81,19 +91,24 @@ export function ToggleSwitch({
   checked,
   onChange,
   disabled,
+  'aria-label': ariaLabel,
 }: {
   checked: boolean;
   onChange: (val: boolean) => void;
   disabled?: boolean;
+  'aria-label'?: string;
 }) {
+  const rowLabelId = useContext(SettingLabelContext);
   return (
     <button
       type="button"
       role="switch"
       aria-checked={checked}
+      aria-label={ariaLabel}
+      aria-labelledby={ariaLabel ? undefined : rowLabelId}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      className="w-10 h-5 rounded-full p-0.5 transition-all flex items-center pointer-events-auto cursor-pointer shrink-0 disabled:opacity-40 border"
+      className="w-10 h-5 rounded-full p-0.5 transition-[background-color,border-color,opacity] flex items-center pointer-events-auto cursor-pointer shrink-0 disabled:opacity-40 border focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--theme-accent)]"
       style={{
         background: checked
           ? 'var(--theme-accent, #16a34a)'
@@ -104,7 +119,7 @@ export function ToggleSwitch({
       <div
         className="w-4 h-4 rounded-full bg-white shadow-sm transition-transform duration-200"
         style={{
-          transform: checked ? 'translateX(20px)' : 'translateX(0px)',
+          transform: checked ? 'translateX(18px)' : 'translateX(0px)',
         }}
       />
     </button>
@@ -115,13 +130,19 @@ export function SegmentedChoice<T extends string>({
   options,
   value,
   onChange,
+  'aria-label': ariaLabel,
 }: {
   options: Array<{ id: T; label: string; icon?: React.ReactNode }>;
   value: T;
   onChange: (val: T) => void;
+  'aria-label'?: string;
 }) {
+  const rowLabelId = useContext(SettingLabelContext);
   return (
     <div
+      role="radiogroup"
+      aria-label={ariaLabel}
+      aria-labelledby={ariaLabel ? undefined : rowLabelId}
       className="flex items-center p-0.5 rounded-xl border shrink-0"
       style={{
         background: 'var(--theme-track, rgba(0, 0, 0, 0.22))',
@@ -134,8 +155,10 @@ export function SegmentedChoice<T extends string>({
           <button
             key={opt.id}
             type="button"
+            role="radio"
+            aria-checked={selected}
             onClick={() => onChange(opt.id)}
-            className="px-2.5 py-1 rounded-lg text-[11px] font-mono transition-all flex items-center gap-1.5 pointer-events-auto cursor-pointer"
+            className="px-2.5 py-1 rounded-lg text-[11px] font-mono transition-[background-color,color,box-shadow] flex items-center gap-1.5 pointer-events-auto cursor-pointer"
             style={{
               background: selected ? 'var(--theme-accent)' : 'transparent',
               color: selected ? 'var(--theme-on-accent, #111913)' : 'var(--theme-text-secondary)',
@@ -169,10 +192,14 @@ export function SliderRow({
   unit?: string;
   onChange: (val: number) => void;
 }) {
+  const labelId = useId();
+  const pct = max > min ? ((value - min) / (max - min)) * 100 : 0;
   return (
     <div className="flex flex-col gap-1.5 py-1">
       <div className="flex items-center justify-between text-xs font-medium">
-        <span style={{ color: 'var(--theme-text-primary)' }}>{label}</span>
+        <span id={labelId} style={{ color: 'var(--theme-text-primary)' }}>
+          {label}
+        </span>
         <span
           className="text-[10px] font-mono px-2 py-0.5 rounded-md border tabular-nums"
           style={{
@@ -192,7 +219,12 @@ export function SliderRow({
         step={step}
         value={value}
         onChange={(e) => onChange(Number(e.target.value))}
-        className="w-full accent-[var(--theme-accent)] h-1.5 rounded-lg appearance-none cursor-pointer bg-[var(--theme-track)]"
+        aria-labelledby={labelId}
+        aria-valuetext={`${value}${unit}`}
+        className="canopy-slider w-full h-1.5 rounded-lg"
+        style={{
+          background: `linear-gradient(to right, var(--theme-accent) ${pct}%, var(--theme-track) ${pct}%)`,
+        }}
       />
     </div>
   );
@@ -239,7 +271,7 @@ export function HotkeyRecorder({
         type="button"
         onKeyDown={handleKeyDown}
         onClick={() => setRecording(!recording)}
-        className={`px-3 py-1 rounded-lg text-xs font-mono border transition-all ${
+        className={`px-3 py-1 rounded-lg text-xs font-mono border transition-[background-color,color,border-color] ${
           recording
             ? 'border-[var(--theme-accent)] ring-2 ring-[var(--theme-accent)] animate-pulse'
             : ''

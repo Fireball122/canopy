@@ -31,7 +31,7 @@ export const PAL: Record<PaletteKey, Palette> = {
     line: '#45475a',
     text: '#cdd6f4',
     sub: '#a6adc8',
-    dim: '#7f849c',
+    dim: '#8a8fa8',
     acc: 'mauve',
     c: {
       red: '#f38ba8',
@@ -55,7 +55,7 @@ export const PAL: Record<PaletteKey, Palette> = {
     line: '#acb0be',
     text: '#4c4f69',
     sub: '#5c5f77',
-    dim: '#8c8fa1',
+    dim: '#686b81',
     acc: 'mauve',
     c: {
       red: '#d20f39',
@@ -79,7 +79,7 @@ export const PAL: Record<PaletteKey, Palette> = {
     line: '#5a524b',
     text: '#ebdbb2',
     sub: '#bdae93',
-    dim: '#928374',
+    dim: '#a09282',
     acc: 'yellow',
     c: {
       red: '#fb4934',
@@ -103,7 +103,7 @@ export const PAL: Record<PaletteKey, Palette> = {
     line: '#4c566a',
     text: '#d8dee9',
     sub: '#aab3c5',
-    dim: '#6f7b93',
+    dim: '#94a1b9',
     acc: 'blue',
     c: {
       red: '#bf616a',
@@ -127,7 +127,7 @@ export const PAL: Record<PaletteKey, Palette> = {
     line: '#2f4634',
     text: '#f5efe6',
     sub: '#b8c7b3',
-    dim: '#6f836c',
+    dim: '#7a8e77',
     acc: 'green',
     c: {
       red: '#d9604f',

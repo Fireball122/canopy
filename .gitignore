@@ -32,6 +32,7 @@ yarn-error.log*
 error.log
 *.tmp
 *.bak
+*.pre-*
 Thumbs.db
 ehthumbs.db
 [Dd]esktop.ini

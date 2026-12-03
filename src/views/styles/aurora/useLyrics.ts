@@ -96,7 +96,9 @@ function parseLrc(item: LrclibTrack, durationSecs: number): LyricsState | null {
 
 async function getJson<T>(url: string, signal: AbortSignal): Promise<T | null> {
   const res = await fetch(url, { signal });
-  return res.ok ? ((await res.json()) as T) : null;
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`LRCLIB ${res.status}`);
+  return (await res.json()) as T;
 }
 
 async function lookup(

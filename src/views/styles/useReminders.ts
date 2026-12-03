@@ -18,7 +18,8 @@ function isReminder(v: unknown): v is Reminder {
     v !== null &&
     typeof (v as Reminder).id === 'string' &&
     typeof (v as Reminder).date === 'string' &&
-    typeof (v as Reminder).text === 'string'
+    typeof (v as Reminder).text === 'string' &&
+    ((v as Reminder).time === undefined || typeof (v as Reminder).time === 'string')
   );
 }
 

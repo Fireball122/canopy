@@ -24,7 +24,7 @@
       },
       "correctness": {
         "noUnusedVariables": "error",
-        "useExhaustiveDependencies": "warn"
+        "useExhaustiveDependencies": "error"
       },
       "a11y": {
         "noStaticElementInteractions": "off",

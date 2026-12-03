@@ -19,6 +19,7 @@ import {
   toggleDnd,
   triggerScreenSnip,
 } from '../../../services/hostBridge';
+import { useMotionEnabled } from '../motion';
 import {
   type AudioFx,
   type FrameCallback,
@@ -117,6 +118,9 @@ export const IslandCore = memo(function IslandCore({ data, actions, live }: Isla
   restRef.current = resting;
   const hostOpenRef = useRef(hostOpen);
   hostOpenRef.current = hostOpen;
+  const motion = useMotionEnabled(settings.animationsEnabled);
+  const motionRef = useRef(motion);
+  motionRef.current = motion;
 
   /* ───────── mode / tab ───────── */
   const [mode, setModeState] = useState<IslandMode>(
@@ -167,7 +171,7 @@ export const IslandCore = memo(function IslandCore({ data, actions, live }: Isla
     }),
     [title, artist, data.media.album, data.media.source_app, duration, artwork, palette, hasTrack],
   );
-  const lyrics = useLyrics(hasTrack ? rawTitle : '', data.media.artist ?? '', duration);
+  const lyrics = useLyrics(hasTrack ? rawTitle : '', data.media.artist ?? '', duration, active);
   const hist = useTelemetry(data.stats);
 
   const canopyAccent = prefs.look.accent;
@@ -273,6 +277,8 @@ export const IslandCore = memo(function IslandCore({ data, actions, live }: Isla
         skip = !skip;
         if (skip) return;
       }
+      // Reduced motion: keep clocks and meters correct, but only a few frames a second.
+      if (!motionRef.current && ts - last < 250) return;
       const dt = Math.min(0.05, (ts - last) / 1000);
       last = ts;
       const fx = audio.current;
@@ -293,7 +299,7 @@ export const IslandCore = memo(function IslandCore({ data, actions, live }: Isla
 
       const cur = accent.current;
       const tgt = accentTargetRef.current;
-      const k = 1 - Math.exp(-dt * 5);
+      const k = motionRef.current ? 1 - Math.exp(-dt * 5) : 1;
       let moved = false;
       for (let i = 0; i < 3; i++) {
         const d = tgt[i] - cur[i];
@@ -830,7 +836,7 @@ export const IslandCore = memo(function IslandCore({ data, actions, live }: Isla
     <IslandContext.Provider value={ctx}>
       <div
         ref={rootRef}
-        className={`cs-island${settings.animationsEnabled ? '' : ' no-motion'}`}
+        className={`cs-island${motion ? '' : ' no-motion'}`}
         data-theme={theme === 'light' ? 'light' : 'dark'}
         data-dnd={String(data.dndActive)}
         data-labels={String(prefs.flags.labels)}
@@ -929,6 +935,7 @@ export const IslandCore = memo(function IslandCore({ data, actions, live }: Isla
                       className={`scene${i === tab ? ' on' : ''}`}
                       style={style}
                       aria-hidden={i !== tab}
+                      {...(i !== tab ? ({ inert: '' } as object) : {})}
                     >
                       {visited.has(i) && renderScene(i, i === tab)}
                     </section>

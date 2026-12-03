@@ -143,7 +143,7 @@
   font-family: var(--mono);
 }
 .cs-island .eyebrow {
-  font: 600 9.5px / 1 var(--mono);
+  font: 600 10px / 1 var(--mono);
   letter-spacing: 0.17em;
   text-transform: uppercase;
   color: var(--muted);
@@ -451,7 +451,7 @@
   text-overflow: ellipsis;
 }
 .cs-island .n-tag {
-  font: 600 9.5px var(--mono);
+  font: 600 10px var(--mono);
   letter-spacing: 0.12em;
   text-transform: uppercase;
   padding: 5px 8px;
@@ -495,7 +495,7 @@
   min-width: 0;
 }
 .cs-island .n.vol .vl small {
-  font: 600 9.5px var(--mono);
+  font: 600 10px var(--mono);
   letter-spacing: 0.17em;
   text-transform: uppercase;
   color: var(--muted);
@@ -545,7 +545,7 @@
   animation: isl-titleIn 0.45s var(--ease);
 }
 .cs-island .st-title span {
-  font: 600 9px var(--mono);
+  font: 600 10px var(--mono);
   letter-spacing: 0.17em;
   color: var(--muted);
   text-transform: uppercase;
@@ -575,7 +575,9 @@
   height: 4px;
   border-radius: 4px;
   background: color-mix(in srgb, var(--text) 28%, transparent);
-  transition: 0.25s var(--ease);
+  transition:
+    width 0.25s var(--ease),
+    background-color 0.25s var(--ease);
 }
 .cs-island .grab:hover {
   opacity: 1;
@@ -600,7 +602,13 @@
   color: var(--muted);
   background: var(--card);
   box-shadow: inset 0 0 0 1px var(--line);
-  transition: 0.25s var(--ease);
+  transition:
+    transform 0.25s var(--ease),
+    opacity 0.25s var(--ease),
+    background-color 0.25s var(--ease),
+    border-color 0.25s var(--ease),
+    color 0.25s var(--ease),
+    box-shadow 0.25s var(--ease);
 }
 .cs-island .tchip:hover {
   background: var(--card-hi);
@@ -626,7 +634,7 @@
   font: 650 15px var(--font-d);
 }
 .cs-island .st-clock span {
-  font: 600 9px var(--mono);
+  font: 600 10px var(--mono);
   letter-spacing: 0.12em;
   color: var(--accent);
   display: flex;
@@ -697,7 +705,13 @@
   color: var(--text);
   background: var(--card);
   box-shadow: inset 0 0 0 1px var(--line);
-  transition: 0.25s var(--ease);
+  transition:
+    transform 0.25s var(--ease),
+    opacity 0.25s var(--ease),
+    background-color 0.25s var(--ease),
+    border-color 0.25s var(--ease),
+    color 0.25s var(--ease),
+    box-shadow 0.25s var(--ease);
 }
 .cs-island .rbtn:hover {
   background: var(--card-hi);
@@ -1040,7 +1054,7 @@
   border-radius: 99px;
   background: color-mix(in srgb, var(--text) 9%, transparent);
   letter-spacing: 0.08em;
-  font-size: 9px;
+  font-size: 10px;
   color: var(--text);
 }
 .cs-island .lyric-now {
@@ -1090,7 +1104,13 @@
   color: var(--accent);
   background: color-mix(in srgb, var(--accent) 10%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent);
-  transition: 0.28s var(--ease);
+  transition:
+    transform 0.28s var(--ease),
+    opacity 0.28s var(--ease),
+    background-color 0.28s var(--ease),
+    border-color 0.28s var(--ease),
+    color 0.28s var(--ease),
+    box-shadow 0.28s var(--ease);
   position: relative;
 }
 .cs-island .qb:hover {
@@ -1132,7 +1152,7 @@
   text-overflow: ellipsis;
 }
 .cs-island .chip .eyebrow {
-  font-size: 9px;
+  font-size: 10px;
 }
 .cs-island .chip svg.spark {
   position: absolute;
@@ -1204,7 +1224,7 @@
   position: relative;
 }
 .cs-island .wd small {
-  font: 600 8.5px var(--mono);
+  font: 600 10px var(--mono);
   letter-spacing: 0.1em;
   color: var(--muted);
 }
@@ -1320,7 +1340,13 @@
   box-shadow: inset 0 0 0 1px var(--line);
   font: 600 11px var(--font);
   color: var(--text);
-  transition: 0.25s var(--ease);
+  transition:
+    transform 0.25s var(--ease),
+    opacity 0.25s var(--ease),
+    background-color 0.25s var(--ease),
+    border-color 0.25s var(--ease),
+    color 0.25s var(--ease),
+    box-shadow 0.25s var(--ease);
 }
 .cs-island .src-chip:hover {
   background: var(--card-hi);
@@ -1428,7 +1454,13 @@
   opacity: 0;
   pointer-events: none;
   transform: translateY(14px);
-  transition: 0.45s var(--ease);
+  transition:
+    transform 0.45s var(--ease),
+    opacity 0.45s var(--ease),
+    background-color 0.45s var(--ease),
+    border-color 0.45s var(--ease),
+    color 0.45s var(--ease),
+    box-shadow 0.45s var(--ease);
 }
 .cs-island .m-view.mixer .mix {
   opacity: 1;
@@ -1599,7 +1631,7 @@
   top: 3px;
 }
 .cs-island .ring-c span {
-  font: 600 9.5px var(--mono);
+  font: 600 10px var(--mono);
   letter-spacing: 0.16em;
   color: var(--muted);
   text-transform: uppercase;
@@ -1729,7 +1761,13 @@
   border-radius: 99px;
   background: var(--card);
   box-shadow: inset 0 0 0 1px var(--line);
-  transition: 0.3s var(--ease);
+  transition:
+    transform 0.3s var(--ease),
+    opacity 0.3s var(--ease),
+    background-color 0.3s var(--ease),
+    border-color 0.3s var(--ease),
+    color 0.3s var(--ease),
+    box-shadow 0.3s var(--ease);
 }
 .cs-island .search:focus-within {
   box-shadow:
@@ -1772,7 +1810,13 @@
   color: var(--muted);
   background: var(--card);
   box-shadow: inset 0 0 0 1px var(--line);
-  transition: 0.25s var(--ease);
+  transition:
+    transform 0.25s var(--ease),
+    opacity 0.25s var(--ease),
+    background-color 0.25s var(--ease),
+    border-color 0.25s var(--ease),
+    color 0.25s var(--ease),
+    box-shadow 0.25s var(--ease);
 }
 .cs-island .fl button:hover {
   color: var(--text);
@@ -1830,7 +1874,13 @@
   color: var(--accent);
   background: color-mix(in srgb, var(--accent) 12%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 24%, transparent);
-  transition: 0.3s var(--ease);
+  transition:
+    transform 0.3s var(--ease),
+    opacity 0.3s var(--ease),
+    background-color 0.3s var(--ease),
+    border-color 0.3s var(--ease),
+    color 0.3s var(--ease),
+    box-shadow 0.3s var(--ease);
 }
 .cs-island .app:hover .ai {
   background: var(--accent);
@@ -1867,11 +1917,29 @@
   border-radius: 50%;
   color: var(--muted);
   opacity: 0;
-  transition: 0.25s;
+  transition: opacity 0.25s;
+  z-index: 2;
 }
 .cs-island .app:hover .fav,
+.cs-island .app:focus-within .fav,
 .cs-island .app .fav.on {
   opacity: 1;
+}
+@media (hover: none) {
+  .cs-island .app .fav {
+    opacity: 1;
+  }
+}
+.cs-island .app .hit {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  cursor: pointer;
+}
+.cs-island .app .hit:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 .cs-island .app .fav.on {
   color: var(--warm);
@@ -1958,7 +2026,7 @@
 .cs-island .set-nav .ver {
   margin-top: auto;
   padding: 10px 11px 2px;
-  font: 600 9.5px var(--mono);
+  font: 600 10px var(--mono);
   color: var(--muted);
   letter-spacing: 0.1em;
 }
@@ -2028,7 +2096,13 @@
   border-radius: 50%;
   background: var(--c);
   box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.2);
-  transition: 0.3s var(--ease);
+  transition:
+    transform 0.3s var(--ease),
+    opacity 0.3s var(--ease),
+    background-color 0.3s var(--ease),
+    border-color 0.3s var(--ease),
+    color 0.3s var(--ease),
+    box-shadow 0.3s var(--ease);
 }
 .cs-island .sw button:hover {
   transform: scale(1.15);
@@ -2145,7 +2219,7 @@
   font: 700 17px var(--font-d);
 }
 .cs-island .wp-cap span {
-  font: 600 9.5px var(--mono);
+  font: 600 10px var(--mono);
   letter-spacing: 0.14em;
   opacity: 0.8;
   text-transform: uppercase;
@@ -2167,7 +2241,13 @@
   border-radius: 14px;
   overflow: hidden;
   box-shadow: 0 0 0 1px var(--line);
-  transition: 0.35s var(--ease);
+  transition:
+    transform 0.35s var(--ease),
+    opacity 0.35s var(--ease),
+    background-color 0.35s var(--ease),
+    border-color 0.35s var(--ease),
+    color 0.35s var(--ease),
+    box-shadow 0.35s var(--ease);
 }
 .cs-island .wt .wp {
   border-radius: inherit;
@@ -2294,7 +2374,7 @@
   gap: 2px;
 }
 .cs-island .wx-stats small {
-  font: 600 8.5px var(--mono);
+  font: 600 10px var(--mono);
   letter-spacing: 0.14em;
   color: var(--muted);
   text-transform: uppercase;
@@ -2361,14 +2441,20 @@
   justify-items: center;
   align-content: center;
   gap: 5px;
-  transition: 0.3s var(--ease);
+  transition:
+    transform 0.3s var(--ease),
+    opacity 0.3s var(--ease),
+    background-color 0.3s var(--ease),
+    border-color 0.3s var(--ease),
+    color 0.3s var(--ease),
+    box-shadow 0.3s var(--ease);
 }
 .cs-island .wxd:hover {
   transform: translateY(-3px);
   background: var(--card-hi);
 }
 .cs-island .wxd small {
-  font: 600 9.5px var(--mono);
+  font: 600 10px var(--mono);
   letter-spacing: 0.14em;
   color: var(--muted);
 }
@@ -2419,7 +2505,13 @@
   padding: 8px 9px;
   border-radius: 12px;
   text-align: left;
-  transition: 0.25s var(--ease);
+  transition:
+    transform 0.25s var(--ease),
+    opacity 0.25s var(--ease),
+    background-color 0.25s var(--ease),
+    border-color 0.25s var(--ease),
+    color 0.25s var(--ease),
+    box-shadow 0.25s var(--ease);
 }
 .cs-island .cn-row:hover {
   background: color-mix(in srgb, var(--text) 7%, transparent);
@@ -2477,7 +2569,7 @@
   gap: 2px;
 }
 .cs-island .cn-stat small {
-  font: 600 9px var(--mono);
+  font: 600 10px var(--mono);
   letter-spacing: 0.14em;
   color: var(--muted);
   text-transform: uppercase;
@@ -2545,7 +2637,13 @@
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pc, var(--accent)) 30%, transparent);
   position: relative;
   z-index: 1;
-  transition: 0.3s var(--ease);
+  transition:
+    transform 0.3s var(--ease),
+    opacity 0.3s var(--ease),
+    background-color 0.3s var(--ease),
+    border-color 0.3s var(--ease),
+    color 0.3s var(--ease),
+    box-shadow 0.3s var(--ease);
 }
 .cs-island .pw:hover .pi {
   transform: scale(1.1) rotate(-4deg);
@@ -2619,8 +2717,6 @@
     inset 0 0 0 1px var(--line-hi),
     inset 0 1px 0 rgba(255, 255, 255, 0.1),
     0 14px 30px -10px var(--shadow);
-  -webkit-backdrop-filter: blur(18px);
-  backdrop-filter: blur(18px);
 }
 .cs-island .dock-ind {
   position: absolute;
@@ -2693,12 +2789,16 @@
   font: 650 11px var(--font);
   color: var(--text);
   background: var(--glass);
-  -webkit-backdrop-filter: blur(14px);
-  backdrop-filter: blur(14px);
   box-shadow:
     inset 0 0 0 1px var(--line-hi),
     0 8px 20px -6px var(--shadow);
-  transition: 0.22s var(--ease);
+  transition:
+    transform 0.22s var(--ease),
+    opacity 0.22s var(--ease),
+    background-color 0.22s var(--ease),
+    border-color 0.22s var(--ease),
+    color 0.22s var(--ease),
+    box-shadow 0.22s var(--ease);
   display: flex;
   gap: 7px;
   align-items: center;
@@ -2838,7 +2938,13 @@
   box-shadow:
     inset 0 0 0 1px var(--line-hi),
     0 14px 30px -10px var(--shadow);
-  transition: 0.22s var(--ease);
+  transition:
+    transform 0.22s var(--ease),
+    opacity 0.22s var(--ease),
+    background-color 0.22s var(--ease),
+    border-color 0.22s var(--ease),
+    color 0.22s var(--ease),
+    box-shadow 0.22s var(--ease);
 }
 .cs-island .src-pop.open {
   opacity: 1;
@@ -2855,7 +2961,13 @@
   text-align: left;
   font: 600 11px var(--font);
   color: var(--muted);
-  transition: 0.2s var(--ease);
+  transition:
+    transform 0.2s var(--ease),
+    opacity 0.2s var(--ease),
+    background-color 0.2s var(--ease),
+    border-color 0.2s var(--ease),
+    color 0.2s var(--ease),
+    box-shadow 0.2s var(--ease);
 }
 .cs-island .src-pop button:hover {
   background: color-mix(in srgb, var(--text) 7%, transparent);
@@ -2980,7 +3092,13 @@
   place-items: center;
   flex: none;
   border-radius: 8px;
-  transition: 0.25s var(--ease);
+  transition:
+    transform 0.25s var(--ease),
+    opacity 0.25s var(--ease),
+    background-color 0.25s var(--ease),
+    border-color 0.25s var(--ease),
+    color 0.25s var(--ease),
+    box-shadow 0.25s var(--ease);
 }
 .cs-island .vrow .vi:hover {
   transform: scale(1.12);
@@ -3065,7 +3183,7 @@
 }
 .cs-island .sty-tag {
   flex: none;
-  font: 600 9.5px / 1 var(--mono);
+  font: 600 10px / 1 var(--mono);
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--muted);

@@ -33,7 +33,7 @@ import {
 } from '../components/settings/SettingsPrimitives';
 import { StylesSection } from '../components/settings/StylesSection';
 import { TriggerSection } from '../components/settings/TriggerSection';
-import { type CanopySettings, useSettings } from '../context/SettingsContext';
+import { sanitizeSettings, useSettings } from '../context/SettingsContext';
 import {
   applyUpdate,
   CANOPY_VERSION,
@@ -68,7 +68,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [applyingUpdate, setApplyingUpdate] = useState(false);
-  const [updateStatusText, setUpdateStatusText] = useState<string | null>(null);
+  const [updateStatus, setUpdateStatus] = useState<{ text: string; error: boolean } | null>(null);
+  const [confirmingReset, setConfirmingReset] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [currentVersion, setCurrentVersion] = useState<string>(CANOPY_VERSION);
@@ -87,7 +88,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           setCheckingUpdate(false);
         }
       })
-      .catch(() => {
+      .catch((error: unknown) => {
+        console.warn('[SettingsView] Initial update check failed:', error);
         if (active) setCheckingUpdate(false);
       });
     return () => {
@@ -97,19 +99,23 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   const handleManualCheckUpdate = async () => {
     setCheckingUpdate(true);
-    setUpdateStatusText(null);
+    setUpdateStatus(null);
     try {
       const ver = await getAppVersion();
       setCurrentVersion(ver);
       const res = await checkForUpdates(ver);
       setUpdateInfo(res);
-      if (!res.updateAvailable) {
-        setUpdateStatusText('Canopy is currently up to date!');
-        window.setTimeout(() => setUpdateStatusText(null), 4000);
+      if (res.error) {
+        setUpdateStatus({ text: `Update check failed: ${res.error}`, error: true });
+        window.setTimeout(() => setUpdateStatus(null), 6000);
+      } else if (!res.updateAvailable) {
+        setUpdateStatus({ text: 'Canopy is currently up to date!', error: false });
+        window.setTimeout(() => setUpdateStatus(null), 4000);
       }
-    } catch {
-      setUpdateStatusText('Could not reach GitHub releases.');
-      window.setTimeout(() => setUpdateStatusText(null), 4000);
+    } catch (error) {
+      console.warn('[SettingsView] Update check failed:', error);
+      setUpdateStatus({ text: 'Could not reach GitHub releases.', error: true });
+      window.setTimeout(() => setUpdateStatus(null), 4000);
     } finally {
       setCheckingUpdate(false);
     }
@@ -118,13 +124,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const handleApplyUpdate = async () => {
     if (!updateInfo?.downloadUrl) return;
     setApplyingUpdate(true);
-    setUpdateStatusText('Downloading update & launching installer...');
+    setUpdateStatus({ text: 'Downloading update & launching installer...', error: false });
     try {
       await applyUpdate(updateInfo.downloadUrl);
-    } catch {
+    } catch (error) {
+      console.error('[SettingsView] Applying update failed:', error);
       setApplyingUpdate(false);
-      setUpdateStatusText('Failed to apply update.');
-      window.setTimeout(() => setUpdateStatusText(null), 4000);
+      setUpdateStatus({ text: 'Failed to apply update.', error: true });
+      window.setTimeout(() => setUpdateStatus(null), 4000);
     }
   };
 
@@ -177,10 +184,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
           throw new Error('Invalid settings JSON format');
         }
-        updateSettings(parsed as Partial<CanopySettings>);
+        const clean = sanitizeSettings(parsed);
+        if (Object.keys(clean).length === 0) {
+          throw new Error('No recognised settings in file');
+        }
+        updateSettings(clean);
         setImportStatus('Settings imported successfully');
         window.setTimeout(() => setImportStatus(null), 3000);
-      } catch {
+      } catch (error) {
+        console.warn('[SettingsView] Settings import rejected:', error);
         setImportStatus('Invalid JSON settings file');
         window.setTimeout(() => setImportStatus(null), 3000);
       }
@@ -237,14 +249,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <input
               type="text"
               placeholder="Search preferences..."
+              aria-label="Search preferences"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-7 pr-6 py-1 rounded-lg text-xs bg-[var(--theme-track)] border border-[var(--theme-border)] text-[var(--theme-text-primary)] placeholder-[var(--theme-text-secondary)] focus:outline-none focus:border-[var(--theme-accent)] w-48 transition-all"
+              className="pl-7 pr-6 py-1 rounded-lg text-xs bg-[var(--theme-track)] border border-[var(--theme-border)] text-[var(--theme-text-primary)] placeholder-[var(--theme-text-secondary)] focus:outline-none focus:border-[var(--theme-accent)] w-48 transition-colors"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
+                aria-label="Clear search"
                 className="absolute right-2 text-xs text-[var(--theme-text-secondary)] hover:text-[var(--theme-text-primary)] cursor-pointer"
               >
                 ×
@@ -252,26 +266,71 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={resetSettings}
-            className="px-2.5 py-1 rounded-xl text-[10px] font-mono border flex items-center gap-1.5 transition-all hover:text-[#f38ba8] hover:border-[#f38ba8] pointer-events-auto cursor-pointer shrink-0"
-            style={{
-              background: 'var(--theme-track)',
-              borderColor: 'var(--theme-border)',
-              color: 'var(--theme-text-secondary)',
-            }}
-            title="Reset all settings to default"
-          >
-            <RotateCcw className="w-3 h-3" />
-            <span>Reset</span>
-          </button>
+          {confirmingReset ? (
+            <div
+              role="alertdialog"
+              aria-label="Confirm reset"
+              className="flex items-center gap-1.5 shrink-0"
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') setConfirmingReset(false);
+              }}
+            >
+              <span className="text-[11px]" style={{ color: 'var(--theme-text-primary)' }}>
+                Reset all settings?
+              </span>
+              <button
+                type="button"
+                autoFocus
+                onClick={() => {
+                  setConfirmingReset(false);
+                  resetSettings();
+                }}
+                className="px-2.5 py-1 rounded-xl text-[11px] font-mono font-semibold border pointer-events-auto cursor-pointer"
+                style={{
+                  background: 'var(--theme-danger-soft)',
+                  borderColor: 'var(--theme-danger)',
+                  color: 'var(--theme-danger)',
+                }}
+              >
+                Reset
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmingReset(false)}
+                className="px-2.5 py-1 rounded-xl text-[11px] font-mono border pointer-events-auto cursor-pointer"
+                style={{
+                  background: 'var(--theme-track)',
+                  borderColor: 'var(--theme-border)',
+                  color: 'var(--theme-text-secondary)',
+                }}
+              >
+                Cancel
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setConfirmingReset(true)}
+              className="px-2.5 py-1 rounded-xl text-[11px] font-mono border flex items-center gap-1.5 transition-colors hover:text-[var(--theme-danger)] hover:border-[var(--theme-danger)] focus-visible:text-[var(--theme-danger)] pointer-events-auto cursor-pointer shrink-0"
+              style={{
+                background: 'var(--theme-track)',
+                borderColor: 'var(--theme-border)',
+                color: 'var(--theme-text-secondary)',
+              }}
+              title="Reset all settings to default"
+            >
+              <RotateCcw className="w-3 h-3" />
+              <span>Reset</span>
+            </button>
+          )}
         </div>
       </div>
 
       {/* Category Navigation Pills (Only shown when not actively searching) */}
       {!q && (
         <div
+          role="tablist"
+          aria-label="Preference categories"
           className="bento-card p-1 flex items-center gap-1 shrink-0 overflow-x-auto"
           style={{
             background: 'var(--theme-card, rgba(255, 255, 255, 0.04))',
@@ -284,8 +343,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <button
                 key={tab.id}
                 type="button"
+                role="tab"
+                aria-selected={isActive}
                 onClick={() => setActiveCategory(tab.id)}
-                className="flex-1 py-1 px-2.5 rounded-lg text-[11px] font-medium transition-all flex items-center justify-center gap-1.5 pointer-events-auto cursor-pointer whitespace-nowrap"
+                className="flex-1 py-1 px-2.5 rounded-lg text-[11px] font-medium transition-colors flex items-center justify-center gap-1.5 pointer-events-auto cursor-pointer whitespace-nowrap"
                 style={{
                   background: isActive ? 'var(--theme-accent)' : 'transparent',
                   color: isActive
@@ -295,7 +356,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   boxShadow: isActive ? '0 1px 4px rgba(0,0,0,0.2)' : 'none',
                 }}
               >
-                <span className={isActive ? 'opacity-100' : 'opacity-70'}>{tab.icon}</span>
+                <span aria-hidden="true">{tab.icon}</span>
                 <span>{tab.label}</span>
               </button>
             );
@@ -526,7 +587,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       description={
                         updateInfo?.updateAvailable
                           ? `Update ready: v${updateInfo.latestVersion} (Current: v${currentVersion})`
-                          : `You are on the latest build (v${currentVersion})`
+                          : updateInfo?.error
+                            ? `Couldn't check for updates (v${currentVersion} installed)`
+                            : `You are on the latest build (v${currentVersion})`
                       }
                     >
                       <div className="flex items-center gap-2">
@@ -535,7 +598,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                             type="button"
                             disabled={applyingUpdate}
                             onClick={handleApplyUpdate}
-                            className="px-3 py-1.5 rounded-xl text-xs font-semibold border flex items-center gap-1.5 transition-all shadow-md active:scale-95 pointer-events-auto cursor-pointer animate-pulse"
+                            className="px-3 py-1.5 rounded-xl text-xs font-semibold border flex items-center gap-1.5 transition-[color,background-color,border-color,opacity,transform,box-shadow] shadow-md active:scale-95 pointer-events-auto cursor-pointer animate-pulse"
                             style={{
                               background: 'var(--theme-accent, #16a34a)',
                               color: 'var(--theme-on-accent, #ffffff)',
@@ -554,7 +617,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                             type="button"
                             disabled={checkingUpdate}
                             onClick={handleManualCheckUpdate}
-                            className="px-3 py-1.5 rounded-xl text-xs font-mono border flex items-center gap-1.5 transition-all hover:bg-[var(--theme-track)] active:scale-95 pointer-events-auto cursor-pointer"
+                            className="px-3 py-1.5 rounded-xl text-xs font-mono border flex items-center gap-1.5 transition-[color,background-color,border-color,opacity,transform,box-shadow] hover:bg-[var(--theme-track)] active:scale-95 pointer-events-auto cursor-pointer"
                             style={{
                               borderColor: 'var(--theme-border)',
                               color: 'var(--theme-text-primary)',
@@ -569,9 +632,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       </div>
                     </SettingRow>
 
-                    {updateStatusText && (
-                      <div className="text-[10px] font-mono text-center text-[var(--theme-accent)] pt-0.5">
-                        {updateStatusText}
+                    {updateStatus && (
+                      <div
+                        role={updateStatus.error ? 'alert' : 'status'}
+                        className={`text-[10px] font-mono text-center pt-0.5`}
+                        style={{
+                          color: updateStatus.error ? 'var(--theme-danger)' : 'var(--theme-accent)',
+                        }}
+                      >
+                        {updateStatus.text}
                       </div>
                     )}
 
@@ -586,7 +655,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                             updateInfo?.releaseUrl || 'https://github.com/Fireball122/canopy',
                           )
                         }
-                        className="px-3 py-1.5 rounded-xl text-xs font-mono border flex items-center gap-1.5 transition-all hover:bg-[var(--theme-track)] hover:scale-[1.02] active:scale-95 pointer-events-auto cursor-pointer"
+                        className="px-3 py-1.5 rounded-xl text-xs font-mono border flex items-center gap-1.5 transition-[color,background-color,border-color,opacity,transform,box-shadow] hover:bg-[var(--theme-track)] hover:scale-[1.02] active:scale-95 pointer-events-auto cursor-pointer"
                         style={{
                           borderColor: 'var(--theme-border)',
                           color: 'var(--theme-text-primary)',
@@ -744,7 +813,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       <button
                         type="button"
                         onClick={() => void openLogFolder()}
-                        className="px-3 py-1.5 rounded-xl text-xs font-mono border flex items-center gap-1.5 transition-all hover:bg-[var(--theme-track)] pointer-events-auto cursor-pointer"
+                        className="px-3 py-1.5 rounded-xl text-xs font-mono border flex items-center gap-1.5 transition-[color,background-color,border-color,opacity,transform,box-shadow] hover:bg-[var(--theme-track)] pointer-events-auto cursor-pointer"
                         style={{
                           borderColor: 'var(--theme-border)',
                           color: 'var(--theme-text-primary)',
@@ -758,7 +827,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         <button
                           type="button"
                           onClick={exportSettingsJson}
-                          className="px-3 py-1.5 rounded-xl text-xs font-mono border flex items-center gap-1.5 transition-all hover:bg-[var(--theme-track)] pointer-events-auto cursor-pointer"
+                          className="px-3 py-1.5 rounded-xl text-xs font-mono border flex items-center gap-1.5 transition-[color,background-color,border-color,opacity,transform,box-shadow] hover:bg-[var(--theme-track)] pointer-events-auto cursor-pointer"
                           style={{
                             borderColor: 'var(--theme-border)',
                             color: 'var(--theme-text-primary)',
@@ -772,7 +841,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         <button
                           type="button"
                           onClick={() => fileInputRef.current?.click()}
-                          className="px-3 py-1.5 rounded-xl text-xs font-mono border flex items-center gap-1.5 transition-all hover:bg-[var(--theme-track)] pointer-events-auto cursor-pointer"
+                          className="px-3 py-1.5 rounded-xl text-xs font-mono border flex items-center gap-1.5 transition-[color,background-color,border-color,opacity,transform,box-shadow] hover:bg-[var(--theme-track)] pointer-events-auto cursor-pointer"
                           style={{
                             borderColor: 'var(--theme-border)',
                             color: 'var(--theme-text-primary)',
@@ -1203,7 +1272,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         onClick={() =>
                           updateSettings({ appScale: 1.0, appWidth: 850, appHeight: 430 })
                         }
-                        className="px-2.5 py-1 rounded-lg text-[10px] font-mono border hover:bg-white/10 transition-all pointer-events-auto cursor-pointer"
+                        className="px-2.5 py-1 rounded-lg text-[10px] font-mono border hover:bg-white/10 transition-[color,background-color,border-color,opacity,transform,box-shadow] pointer-events-auto cursor-pointer"
                         style={{
                           borderColor: 'var(--theme-border)',
                           color: 'var(--theme-text-secondary)',
@@ -1240,7 +1309,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                             'Raindrop to Pill Capsule alert working seamlessly!',
                           );
                         }}
-                        className="px-3 py-1.5 rounded-xl text-xs font-semibold border flex items-center gap-1.5 transition-all shadow-sm active:scale-95 pointer-events-auto cursor-pointer"
+                        className="px-3 py-1.5 rounded-xl text-xs font-semibold border flex items-center gap-1.5 transition-[color,background-color,border-color,opacity,transform,box-shadow] shadow-sm active:scale-95 pointer-events-auto cursor-pointer"
                         style={{
                           background: 'var(--theme-accent, #74a86c)',
                           color: 'var(--theme-on-accent, #111913)',
@@ -1293,7 +1362,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       <button
                         type="button"
                         onClick={() => void openLogFolder()}
-                        className="px-3 py-1.5 rounded-xl text-xs font-mono border flex items-center gap-1.5 transition-all hover:bg-[var(--theme-track)] pointer-events-auto cursor-pointer"
+                        className="px-3 py-1.5 rounded-xl text-xs font-mono border flex items-center gap-1.5 transition-[color,background-color,border-color,opacity,transform,box-shadow] hover:bg-[var(--theme-track)] pointer-events-auto cursor-pointer"
                         style={{
                           borderColor: 'var(--theme-border)',
                           color: 'var(--theme-text-primary)',
@@ -1307,7 +1376,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         <button
                           type="button"
                           onClick={exportSettingsJson}
-                          className="px-3 py-1.5 rounded-xl text-xs font-mono border flex items-center gap-1.5 transition-all hover:bg-[var(--theme-track)] pointer-events-auto cursor-pointer"
+                          className="px-3 py-1.5 rounded-xl text-xs font-mono border flex items-center gap-1.5 transition-[color,background-color,border-color,opacity,transform,box-shadow] hover:bg-[var(--theme-track)] pointer-events-auto cursor-pointer"
                           style={{
                             borderColor: 'var(--theme-border)',
                             color: 'var(--theme-text-primary)',
@@ -1321,7 +1390,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         <button
                           type="button"
                           onClick={() => fileInputRef.current?.click()}
-                          className="px-3 py-1.5 rounded-xl text-xs font-mono border flex items-center gap-1.5 transition-all hover:bg-[var(--theme-track)] pointer-events-auto cursor-pointer"
+                          className="px-3 py-1.5 rounded-xl text-xs font-mono border flex items-center gap-1.5 transition-[color,background-color,border-color,opacity,transform,box-shadow] hover:bg-[var(--theme-track)] pointer-events-auto cursor-pointer"
                           style={{
                             borderColor: 'var(--theme-border)',
                             color: 'var(--theme-text-primary)',
@@ -1341,7 +1410,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       </div>
                     </div>
                     {importStatus && (
-                      <div className="text-[10px] font-mono text-center text-[var(--theme-accent)]">
+                      <div
+                        role="status"
+                        className="text-[10px] font-mono text-center text-[var(--theme-accent)]"
+                      >
                         {importStatus}
                       </div>
                     )}
@@ -1361,7 +1433,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         onClick={() =>
                           void openExternalUrl('https://github.com/Fireball122/canopy')
                         }
-                        className="px-3 py-1.5 rounded-xl text-xs font-mono border flex items-center gap-1.5 transition-all hover:bg-[var(--theme-track)] hover:scale-[1.02] active:scale-95 pointer-events-auto cursor-pointer"
+                        className="px-3 py-1.5 rounded-xl text-xs font-mono border flex items-center gap-1.5 transition-[color,background-color,border-color,opacity,transform,box-shadow] hover:bg-[var(--theme-track)] hover:scale-[1.02] active:scale-95 pointer-events-auto cursor-pointer"
                         style={{
                           borderColor: 'var(--theme-border)',
                           color: 'var(--theme-text-primary)',
@@ -1377,7 +1449,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       description={
                         updateInfo?.updateAvailable
                           ? `A new release (v${updateInfo.latestVersion}) is available on GitHub!`
-                          : `Canopy is up to date (v${currentVersion})`
+                          : updateInfo?.error
+                            ? `Couldn't check for updates (v${currentVersion} installed)`
+                            : `Canopy is up to date (v${currentVersion})`
                       }
                     >
                       <div className="flex items-center gap-2">
@@ -1386,7 +1460,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                             type="button"
                             disabled={applyingUpdate}
                             onClick={handleApplyUpdate}
-                            className="px-3 py-1.5 rounded-xl text-xs font-semibold border flex items-center gap-1.5 transition-all shadow-md active:scale-95 pointer-events-auto cursor-pointer animate-pulse"
+                            className="px-3 py-1.5 rounded-xl text-xs font-semibold border flex items-center gap-1.5 transition-[color,background-color,border-color,opacity,transform,box-shadow] shadow-md active:scale-95 pointer-events-auto cursor-pointer animate-pulse"
                             style={{
                               background: 'var(--theme-accent, #74a86c)',
                               color: 'var(--theme-on-accent, #111913)',
@@ -1405,7 +1479,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                             type="button"
                             disabled={checkingUpdate}
                             onClick={handleManualCheckUpdate}
-                            className="px-3 py-1.5 rounded-xl text-xs font-mono border flex items-center gap-1.5 transition-all hover:bg-[var(--theme-track)] active:scale-95 pointer-events-auto cursor-pointer"
+                            className="px-3 py-1.5 rounded-xl text-xs font-mono border flex items-center gap-1.5 transition-[color,background-color,border-color,opacity,transform,box-shadow] hover:bg-[var(--theme-track)] active:scale-95 pointer-events-auto cursor-pointer"
                             style={{
                               borderColor: 'var(--theme-border)',
                               color: 'var(--theme-text-primary)',
@@ -1420,9 +1494,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       </div>
                     </SettingRow>
 
-                    {updateStatusText && (
-                      <div className="text-[10px] font-mono text-center text-[var(--theme-accent)] pt-1">
-                        {updateStatusText}
+                    {updateStatus && (
+                      <div
+                        role={updateStatus.error ? 'alert' : 'status'}
+                        className={`text-[10px] font-mono text-center pt-1`}
+                        style={{
+                          color: updateStatus.error ? 'var(--theme-danger)' : 'var(--theme-accent)',
+                        }}
+                      >
+                        {updateStatus.text}
                       </div>
                     )}
                   </SettingSection>

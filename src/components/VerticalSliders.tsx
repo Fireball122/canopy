@@ -204,8 +204,6 @@ export const VerticalSliders: React.FC<VerticalSlidersProps> = ({
         return (
           <div
             key={slider.id}
-            role="group"
-            aria-label={slider.label}
             style={{
               pointerEvents: 'auto',
               cursor: 'pointer',
@@ -224,7 +222,7 @@ export const VerticalSliders: React.FC<VerticalSlidersProps> = ({
             onWheel={(e) =>
               handleWheel(slider.id, slider.id === 'mic' ? clampedMic : slider.value, e)
             }
-            className="relative flex-1 min-w-0 max-w-[38px] h-full rounded-full border transition-colors duration-200 overflow-hidden flex flex-col items-center justify-between py-2.5 shadow-inner"
+            className="relative flex-1 min-w-0 max-w-[38px] h-full rounded-full border transition-colors duration-200 overflow-hidden flex flex-col items-center justify-between py-2.5 shadow-inner focus-within:ring-2 focus-within:ring-[var(--theme-accent)]"
           >
             {/* Native range input for accessibility */}
             <input
@@ -233,6 +231,7 @@ export const VerticalSliders: React.FC<VerticalSlidersProps> = ({
               max={100}
               value={slider.id === 'mic' ? clampedMic : slider.value}
               aria-label={slider.label}
+              aria-valuetext={slider.displayValue}
               style={{ pointerEvents: 'none', cursor: 'pointer' }}
               onChange={(e) => applySliderValue(slider.id, Number(e.target.value))}
               className="sr-only"
@@ -256,7 +255,7 @@ export const VerticalSliders: React.FC<VerticalSlidersProps> = ({
             {/* Top percentage readout */}
             <div
               style={{ pointerEvents: 'none' }}
-              className={`relative z-10 px-1 py-0.5 rounded-full text-[9px] font-mono font-semibold tabular-nums tracking-tight transition-all duration-150 ${
+              className={`relative z-10 px-1 py-0.5 rounded-full text-[10px] font-mono font-semibold tabular-nums tracking-tight transition-[background-color,color,box-shadow,transform,opacity] duration-150 ${
                 showTooltip ? 'bg-black/75 text-white shadow-sm scale-105' : 'opacity-85'
               }`}
             >
@@ -275,55 +274,58 @@ export const VerticalSliders: React.FC<VerticalSlidersProps> = ({
               <span className="w-1.5 h-[1px] bg-current rounded-full" />
             </div>
 
-            {/* Bottom Icon Button */}
-            <button
-              type="button"
-              data-slider-icon-btn="true"
-              aria-label={
-                slider.id === 'volume'
-                  ? slider.muted
-                    ? 'Unmute volume'
-                    : 'Mute volume'
-                  : slider.id === 'mic'
+            {/* Bottom icon: a mute toggle for volume/mic, decorative for the rest */}
+            {slider.id === 'brightness' ? (
+              <span
+                aria-hidden="true"
+                className="relative z-10 p-1.5 opacity-90"
+                style={{
+                  color:
+                    slider.value > 15
+                      ? 'var(--theme-on-accent, #ffffff)'
+                      : 'var(--theme-text-primary)',
+                }}
+              >
+                <Sun className="w-3.5 h-3.5" strokeWidth={2.3} />
+              </span>
+            ) : (
+              <button
+                type="button"
+                data-slider-icon-btn="true"
+                aria-label={
+                  slider.id === 'volume'
                     ? slider.muted
+                      ? 'Unmute volume'
+                      : 'Mute volume'
+                    : slider.muted
                       ? 'Unmute microphone'
                       : 'Mute microphone'
-                    : slider.label
-              }
-              onClick={
-                slider.id === 'volume'
-                  ? handleVolumeIconClick
-                  : slider.id === 'mic'
-                    ? handleMicIconClick
-                    : undefined
-              }
-              className={`relative z-10 p-1.5 rounded-full transition-transform active:scale-90 pointer-events-auto cursor-pointer ${
-                slider.muted ? 'text-rose-400 opacity-90' : 'text-current opacity-90'
-              }`}
-              style={{
-                color: slider.muted
-                  ? 'rgb(244, 63, 94)'
-                  : slider.value > 15
-                    ? 'var(--theme-on-accent, #ffffff)'
-                    : 'var(--theme-text-primary)',
-              }}
-            >
-              {slider.id === 'volume' ? (
-                slider.value === 0 ? (
-                  <VolumeX className="w-3.5 h-3.5" strokeWidth={2.3} />
-                ) : (
-                  <Volume2 className="w-3.5 h-3.5" strokeWidth={2.3} />
-                )
-              ) : slider.id === 'mic' ? (
-                effectiveMicMuted ? (
+                }
+                onClick={slider.id === 'volume' ? handleVolumeIconClick : handleMicIconClick}
+                className={`relative z-10 p-1.5 rounded-full transition-transform active:scale-90 pointer-events-auto cursor-pointer ${
+                  slider.muted ? 'text-rose-400 opacity-90' : 'text-current opacity-90'
+                }`}
+                style={{
+                  color: slider.muted
+                    ? 'rgb(244, 63, 94)'
+                    : slider.value > 15
+                      ? 'var(--theme-on-accent, #ffffff)'
+                      : 'var(--theme-text-primary)',
+                }}
+              >
+                {slider.id === 'volume' ? (
+                  slider.value === 0 ? (
+                    <VolumeX className="w-3.5 h-3.5" strokeWidth={2.3} />
+                  ) : (
+                    <Volume2 className="w-3.5 h-3.5" strokeWidth={2.3} />
+                  )
+                ) : effectiveMicMuted ? (
                   <MicOff className="w-3.5 h-3.5 text-rose-400" strokeWidth={2.3} />
                 ) : (
                   <Mic className="w-3.5 h-3.5" strokeWidth={2.3} />
-                )
-              ) : (
-                <Sun className="w-3.5 h-3.5" strokeWidth={2.3} />
-              )}
-            </button>
+                )}
+              </button>
+            )}
           </div>
         );
       })}

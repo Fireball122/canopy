@@ -24,6 +24,7 @@ export const PowerView: React.FC<PowerViewProps> = ({ stats, onActionTriggered }
   const [statusFeedback, setStatusFeedback] = useState<string | null>(null);
   const countdownTimerRef = useRef<number | null>(null);
   const feedbackTimerRef = useRef<number | null>(null);
+  const cancelButtonRef = useRef<HTMLButtonElement | null>(null);
   const panelOpen = usePanelOpen();
 
   const clearPendingCountdown = useCallback(() => {
@@ -53,6 +54,17 @@ export const PowerView: React.FC<PowerViewProps> = ({ stats, onActionTriggered }
       clearPendingCountdown();
     }
   }, [panelOpen, clearPendingCountdown]);
+
+  // Move focus into the confirmation (on the safe choice) and hand it back when it closes.
+  const hasPending = pendingAction !== null;
+  useEffect(() => {
+    if (!hasPending) return;
+    const opener = document.activeElement;
+    cancelButtonRef.current?.focus();
+    return () => {
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
+    };
+  }, [hasPending]);
 
   // Escape cancels the pending confirmation.
   useEffect(() => {
@@ -161,23 +173,16 @@ export const PowerView: React.FC<PowerViewProps> = ({ stats, onActionTriggered }
               key={item.id}
               type="button"
               onClick={() => handleActionClick(item)}
-              className="group h-[190px] rounded-2xl border flex flex-col items-center justify-center gap-3 transition-all duration-200 hover:scale-[1.02] active:scale-95 pointer-events-auto cursor-pointer focus:outline-none relative overflow-hidden shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)]"
+              className="group h-[190px] rounded-2xl border flex flex-col items-center justify-center gap-3 transition-[transform,border-color] duration-200 hover:scale-[1.02] active:scale-95 pointer-events-auto cursor-pointer border-[var(--theme-border)] hover:border-[var(--theme-accent)] focus-visible:border-[var(--theme-accent)] relative overflow-hidden shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)]"
               style={{
                 background: 'var(--theme-card)',
-                borderColor: 'var(--theme-border)',
                 boxShadow:
                   '0 4px 16px rgba(0, 0, 0, 0.25), inset 0 1px 0 0 rgba(255, 255, 255, 0.06)',
-              }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.borderColor = 'var(--theme-accent)';
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.borderColor = 'var(--theme-border)';
               }}
             >
               {/* Monochromatic Theme-Adaptive Logo Container */}
               <div
-                className="w-14 h-14 rounded-xl flex items-center justify-center border transition-all duration-200 group-hover:scale-105"
+                className="w-14 h-14 rounded-xl flex items-center justify-center border transition-transform duration-200 group-hover:scale-105"
                 style={{
                   background: 'var(--theme-track)',
                   borderColor: 'var(--theme-border)',
@@ -189,7 +194,7 @@ export const PowerView: React.FC<PowerViewProps> = ({ stats, onActionTriggered }
 
               {/* Title Under Logo */}
               <span
-                className="text-xs font-semibold tracking-tight transition-colors duration-200 group-hover:text-white"
+                className="text-xs font-semibold tracking-tight transition-colors duration-200 group-hover:text-white group-focus-visible:text-white"
                 style={{ color: 'var(--theme-text-primary)' }}
               >
                 {item.label}
@@ -197,7 +202,7 @@ export const PowerView: React.FC<PowerViewProps> = ({ stats, onActionTriggered }
 
               {/* Subtle bottom hover line matching active wallpaper theme */}
               <div
-                className="absolute inset-x-0 bottom-0 h-0.5 opacity-0 group-hover:opacity-100 transition-opacity duration-200"
+                className="absolute inset-x-0 bottom-0 h-0.5 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-200"
                 style={{
                   background:
                     'linear-gradient(90deg, transparent, var(--theme-accent), transparent)',
@@ -239,7 +244,7 @@ export const PowerView: React.FC<PowerViewProps> = ({ stats, onActionTriggered }
               {statusFeedback}
             </span>
           ) : (
-            <div className="flex items-center gap-1.5 text-[10px] font-mono opacity-80">
+            <div className="flex items-center gap-1.5 text-[11px] font-mono">
               <Shield className="w-3 h-3" style={{ color: 'var(--theme-accent)' }} />
               <span style={{ color: 'var(--theme-text-secondary)' }}>
                 {stats.username}@{stats.hostname}
@@ -252,6 +257,10 @@ export const PowerView: React.FC<PowerViewProps> = ({ stats, onActionTriggered }
       {/* Theme-Adaptive 4-second Confirmation Modal */}
       {pendingItem && (
         <div
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="power-confirm-title"
+          aria-describedby="power-confirm-countdown"
           className="absolute inset-2.5 z-40 rounded-2xl p-5 flex flex-col justify-between backdrop-blur-2xl border shadow-2xl pointer-events-auto"
           style={{
             background: 'var(--theme-bg)',
@@ -273,12 +282,19 @@ export const PowerView: React.FC<PowerViewProps> = ({ stats, onActionTriggered }
               </div>
               <div>
                 <div
+                  id="power-confirm-title"
                   className="text-base font-bold tracking-tight"
                   style={{ color: 'var(--theme-text-primary)' }}
                 >
                   Confirm {pendingItem.label}
                 </div>
-                <div className="text-xs" style={{ color: 'var(--theme-text-secondary)' }}>
+                <div
+                  id="power-confirm-countdown"
+                  aria-live="polite"
+                  aria-atomic="true"
+                  className="text-xs"
+                  style={{ color: 'var(--theme-text-secondary)' }}
+                >
                   Executing in{' '}
                   <span className="font-mono font-bold" style={{ color: 'var(--theme-accent)' }}>
                     {countdownSeconds}s
@@ -290,7 +306,7 @@ export const PowerView: React.FC<PowerViewProps> = ({ stats, onActionTriggered }
             <button
               type="button"
               onClick={clearPendingCountdown}
-              className="p-1.5 rounded-full hover:bg-white/10 active:scale-95 transition-all pointer-events-auto cursor-pointer"
+              className="p-1.5 rounded-full hover:bg-white/10 active:scale-95 transition-[background-color,transform] pointer-events-auto cursor-pointer"
               style={{ color: 'var(--theme-text-secondary)' }}
               title="Cancel action"
               aria-label="Cancel action"
@@ -305,7 +321,7 @@ export const PowerView: React.FC<PowerViewProps> = ({ stats, onActionTriggered }
             style={{ background: 'var(--theme-track)' }}
           >
             <div
-              className="h-full rounded-full transition-all duration-1000 ease-linear"
+              className="h-full rounded-full transition-[width] duration-1000 ease-linear"
               style={{
                 width: `${(countdownSeconds / 4) * 100}%`,
                 background: 'var(--theme-accent)',
@@ -316,9 +332,10 @@ export const PowerView: React.FC<PowerViewProps> = ({ stats, onActionTriggered }
           {/* Actions: Cancel vs Execute Now */}
           <div className="flex items-center justify-end gap-3">
             <button
+              ref={cancelButtonRef}
               type="button"
               onClick={clearPendingCountdown}
-              className="px-4 py-1.5 rounded-xl text-xs font-semibold border transition-all hover:bg-white/10 active:scale-95 pointer-events-auto cursor-pointer"
+              className="px-4 py-1.5 rounded-xl text-xs font-semibold border transition-[background-color,transform] hover:bg-white/10 active:scale-95 pointer-events-auto cursor-pointer"
               style={{
                 background: 'var(--theme-card)',
                 borderColor: 'var(--theme-border)',
@@ -331,7 +348,7 @@ export const PowerView: React.FC<PowerViewProps> = ({ stats, onActionTriggered }
             <button
               type="button"
               onClick={() => void triggerDirectAction(pendingItem.id)}
-              className="px-4 py-1.5 rounded-xl text-xs font-bold transition-all active:scale-95 pointer-events-auto cursor-pointer flex items-center gap-1.5 shadow-lg"
+              className="px-4 py-1.5 rounded-xl text-xs font-bold transition-transform active:scale-95 pointer-events-auto cursor-pointer flex items-center gap-1.5 shadow-lg"
               style={{
                 background: 'var(--theme-accent)',
                 color: 'var(--theme-on-accent, #111)',

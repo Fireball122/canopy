@@ -24,7 +24,9 @@ function readEvents(): CalendarEvent[] {
         item !== null &&
         typeof (item as CalendarEvent).id === 'string' &&
         typeof (item as CalendarEvent).date === 'string' &&
-        typeof (item as CalendarEvent).text === 'string',
+        typeof (item as CalendarEvent).text === 'string' &&
+        ((item as CalendarEvent).time === undefined ||
+          typeof (item as CalendarEvent).time === 'string'),
     );
   } catch (error) {
     console.warn('[bento] could not read calendar reminders', error);

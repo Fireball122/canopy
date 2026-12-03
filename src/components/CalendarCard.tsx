@@ -288,7 +288,7 @@ export const CalendarCard: React.FC<CalendarCardProps> = ({
 
   return (
     <div
-      className={`relative flex flex-col justify-between border shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)] rounded-2xl p-2.5 transition-all duration-200 select-none overflow-hidden ${className}`}
+      className={`relative flex flex-col justify-between border shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)] rounded-2xl p-2.5 transition-[color,background-color,border-color,opacity,transform,box-shadow] duration-200 select-none overflow-hidden ${className}`}
       style={{
         background: 'var(--theme-card, rgba(255, 255, 255, 0.035))',
         borderColor: 'var(--theme-border, rgba(255, 255, 255, 0.08))',
@@ -304,7 +304,7 @@ export const CalendarCard: React.FC<CalendarCardProps> = ({
               setViewDate((prev) => new Date(prev.getFullYear(), prev.getMonth() - 1, 1))
             }
             aria-label="Previous month"
-            className="p-1 rounded-lg hover:bg-white/10 active:scale-95 transition-all cursor-pointer"
+            className="p-1 rounded-lg hover:bg-white/10 active:scale-95 transition-[color,background-color,border-color,opacity,transform,box-shadow] cursor-pointer"
             style={{ color: 'var(--theme-text-secondary)' }}
           >
             <ChevronLeft className="w-3.5 h-3.5" strokeWidth={2} />
@@ -314,7 +314,7 @@ export const CalendarCard: React.FC<CalendarCardProps> = ({
             type="button"
             onClick={handleResetToToday}
             title="Jump to today"
-            className="flex items-center gap-1.5 px-2 py-0.5 rounded-lg text-xs font-semibold tracking-tight hover:opacity-80 active:scale-95 transition-all cursor-pointer"
+            className="flex items-center gap-1.5 px-2 py-0.5 rounded-lg text-xs font-semibold tracking-tight hover:opacity-80 active:scale-95 transition-[color,background-color,border-color,opacity,transform,box-shadow] cursor-pointer"
             style={{ color: 'var(--theme-text-primary)' }}
           >
             <span>{monthYearLabel}</span>
@@ -332,7 +332,7 @@ export const CalendarCard: React.FC<CalendarCardProps> = ({
               setViewDate((prev) => new Date(prev.getFullYear(), prev.getMonth() + 1, 1))
             }
             aria-label="Next month"
-            className="p-1 rounded-lg hover:bg-white/10 active:scale-95 transition-all cursor-pointer"
+            className="p-1 rounded-lg hover:bg-white/10 active:scale-95 transition-[color,background-color,border-color,opacity,transform,box-shadow] cursor-pointer"
             style={{ color: 'var(--theme-text-secondary)' }}
           >
             <ChevronRight className="w-3.5 h-3.5" strokeWidth={2} />
@@ -343,7 +343,7 @@ export const CalendarCard: React.FC<CalendarCardProps> = ({
           type="button"
           onClick={() => setDrawerOpen((prev) => !prev)}
           title="Toggle reminders for selected date"
-          className="flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-mono font-semibold transition-all border cursor-pointer active:scale-95"
+          className="flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-mono font-semibold transition-[color,background-color,border-color,opacity,transform,box-shadow] border cursor-pointer active:scale-95"
           style={{
             borderColor:
               drawerOpen || selectedDayEvents.length > 0
@@ -414,7 +414,7 @@ export const CalendarCard: React.FC<CalendarCardProps> = ({
                 color: btnColor,
                 opacity: btnOpacity,
               }}
-              className={`relative h-6 w-6 mx-auto flex flex-col items-center justify-center rounded-lg text-[11px] font-mono tabular-nums transition-all duration-150 border cursor-pointer active:scale-90 ${
+              className={`relative h-6 w-6 mx-auto flex flex-col items-center justify-center rounded-lg text-[11px] font-mono tabular-nums transition-[color,background-color,border-color,opacity,transform,box-shadow] duration-150 border cursor-pointer active:scale-90 ${
                 isToday ? 'font-bold shadow-sm' : isSelected ? 'font-semibold' : 'hover:bg-white/10'
               }`}
             >
@@ -457,7 +457,7 @@ export const CalendarCard: React.FC<CalendarCardProps> = ({
                 {formatFriendlyDate(selectedIso)}
               </span>
               <span
-                className="px-1.5 py-0.2 rounded-full text-[9px] font-mono border"
+                className="px-1.5 py-0.2 rounded-full text-[10px] font-mono border"
                 style={{
                   background: 'var(--theme-track)',
                   borderColor: 'var(--theme-border)',
@@ -473,7 +473,7 @@ export const CalendarCard: React.FC<CalendarCardProps> = ({
                 setDrawerOpen(false);
                 setIsAdding(false);
               }}
-              className="p-1 rounded-lg hover:bg-white/10 active:scale-95 transition-all text-[var(--theme-text-secondary)] hover:text-white cursor-pointer"
+              className="p-1 rounded-lg hover:bg-white/10 active:scale-95 transition-[color,background-color,border-color,opacity,transform,box-shadow] text-[var(--theme-text-secondary)] hover:text-white cursor-pointer"
               title="Close drawer"
             >
               <X className="w-3.5 h-3.5" />
@@ -490,7 +490,7 @@ export const CalendarCard: React.FC<CalendarCardProps> = ({
                     <span className="text-[11px] text-[var(--theme-text-secondary)] font-medium">
                       No reminders set for this day
                     </span>
-                    <span className="text-[9.5px] text-[var(--theme-text-secondary)] mt-0.5">
+                    <span className="text-[10px] text-[var(--theme-text-secondary)] mt-0.5">
                       Click below to schedule one
                     </span>
                   </div>
@@ -506,7 +506,7 @@ export const CalendarCard: React.FC<CalendarCardProps> = ({
                     >
                       <div className="flex items-center gap-2 min-w-0 flex-1">
                         <span
-                          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md font-mono text-[9.5px] font-bold shrink-0 tabular-nums border"
+                          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md font-mono text-[10px] font-bold shrink-0 tabular-nums border"
                           style={{
                             background: 'var(--theme-track)',
                             borderColor: 'var(--theme-border)',
@@ -537,7 +537,7 @@ export const CalendarCard: React.FC<CalendarCardProps> = ({
               <button
                 type="button"
                 onClick={() => setIsAdding(true)}
-                className="w-full py-1.5 rounded-xl border flex items-center justify-center gap-1.5 text-xs font-semibold hover:border-[var(--theme-accent)] transition-all cursor-pointer active:scale-98 shrink-0 mt-1 shadow-sm"
+                className="w-full py-1.5 rounded-xl border flex items-center justify-center gap-1.5 text-xs font-semibold hover:border-[var(--theme-accent)] transition-[color,background-color,border-color,opacity,transform,box-shadow] cursor-pointer active:scale-98 shrink-0 mt-1 shadow-sm"
                 style={{
                   background: 'var(--theme-track)',
                   borderColor: 'var(--theme-border)',
@@ -581,7 +581,7 @@ export const CalendarCard: React.FC<CalendarCardProps> = ({
                       key={tag}
                       type="button"
                       onClick={() => setNewReminderText(tag)}
-                      className="px-2 py-0.5 rounded-md text-[9px] font-mono border hover:bg-white/10 active:scale-95 transition-all text-[var(--theme-text-secondary)] hover:text-white cursor-pointer shrink-0"
+                      className="px-2 py-0.5 rounded-md text-[10px] font-mono border hover:bg-white/10 active:scale-95 transition-[color,background-color,border-color,opacity,transform,box-shadow] text-[var(--theme-text-secondary)] hover:text-white cursor-pointer shrink-0"
                       style={{
                         background: 'var(--theme-track)',
                         borderColor: 'var(--theme-border)',
@@ -609,7 +609,7 @@ export const CalendarCard: React.FC<CalendarCardProps> = ({
                         key={preset.time}
                         type="button"
                         onClick={() => setNewReminderTime(preset.time)}
-                        className="flex-1 py-1 rounded-lg text-[9.5px] font-mono font-semibold border transition-all active:scale-95 cursor-pointer text-center tabular-nums shrink-0"
+                        className="flex-1 py-1 rounded-lg text-[10px] font-mono font-semibold border transition-[color,background-color,border-color,opacity,transform,box-shadow] active:scale-95 cursor-pointer text-center tabular-nums shrink-0"
                         style={{
                           background: isSelected ? 'var(--theme-accent)' : 'var(--theme-track)',
                           borderColor: isSelected ? 'var(--theme-accent)' : 'var(--theme-border)',
@@ -644,7 +644,7 @@ export const CalendarCard: React.FC<CalendarCardProps> = ({
                 <button
                   type="submit"
                   disabled={!newReminderText.trim()}
-                  className="px-3.5 py-1 rounded-xl font-semibold text-xs transition-all active:scale-95 flex items-center gap-1 shadow-sm disabled:opacity-40 cursor-pointer"
+                  className="px-3.5 py-1 rounded-xl font-semibold text-xs transition-[color,background-color,border-color,opacity,transform,box-shadow] active:scale-95 flex items-center gap-1 shadow-sm disabled:opacity-40 cursor-pointer"
                   style={{
                     background: 'var(--theme-accent)',
                     color: 'var(--theme-on-accent, #111)',

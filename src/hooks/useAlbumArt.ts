@@ -27,42 +27,33 @@ function readArtworkUrl(data: unknown): string | null {
 }
 
 /**
- * Custom hook to resolve high-resolution album artwork for active music tracks.
- * If SMTC provides a base64 thumbnail, it uses it immediately.
- * If SMTC thumbnail is missing or null, it queries the iTunes search API (with in-memory cache)
- * to fetch the 600x600 high-res album cover.
+ * Resolves high-resolution album artwork for the current track.
+ * A host-provided thumbnail wins; otherwise the iTunes search API is queried (in-memory cache)
+ * for a 600x600 cover. A looked-up cover is tied to the track it was found for, so it is never
+ * returned for a different track (not even for the render before the lookup effect runs).
  */
 export function useAlbumArt(
   title?: string | null,
   artist?: string | null,
   smtcThumbnail?: string | null,
 ): string | null {
-  const [artworkUrl, setArtworkUrl] = useState<string | null>(smtcThumbnail || null);
+  const hostThumbnail = smtcThumbnail?.trim() ? smtcThumbnail : null;
+  const cleanTitle = (title || '').trim();
+  const cleanArtist = (artist || '').trim();
+  const lookupKey =
+    !cleanTitle || Object.hasOwn(PLACEHOLDER_TITLES, cleanTitle.toLowerCase())
+      ? ''
+      : `${cleanArtist.toLowerCase()}|${cleanTitle.toLowerCase()}`;
+  const [found, setFound] = useState<{ key: string; url: string | null }>({ key: '', url: null });
 
   useEffect(() => {
-    // 1. If SMTC already provided a valid base64 or URL thumbnail, use it directly
-    if (smtcThumbnail && smtcThumbnail.trim().length > 0) {
-      setArtworkUrl(smtcThumbnail);
-      return;
-    }
+    if (hostThumbnail || !lookupKey) return;
 
-    const cleanTitle = (title || '').trim();
-    const cleanArtist = (artist || '').trim();
-
-    if (!cleanTitle || Object.hasOwn(PLACEHOLDER_TITLES, cleanTitle.toLowerCase())) {
-      setArtworkUrl(null);
-      return;
-    }
-
-    const cacheKey = `${cleanArtist.toLowerCase()}|${cleanTitle.toLowerCase()}`;
-    const cached = artworkCache.get(cacheKey);
+    const cached = artworkCache.get(lookupKey);
     if (cached !== undefined) {
-      setArtworkUrl(cached || null);
+      setFound({ key: lookupKey, url: cached || null });
       return;
     }
-
-    // Never keep showing the previous track's cover while (or if) this lookup fails.
-    setArtworkUrl(null);
 
     // Aborting on track change/unmount also keeps a superseded lookup from writing the cache:
     // only an answer for the track still on screen is recorded, including "no artwork".
@@ -78,10 +69,10 @@ export function useAlbumArt(
 
         const resolved = readArtworkUrl(await res.json());
         if (controller.signal.aborted) return;
-        artworkCache.set(cacheKey, resolved ?? '');
-        setArtworkUrl(resolved);
+        artworkCache.set(lookupKey, resolved ?? '');
+        setFound({ key: lookupKey, url: resolved });
       } catch {
-        // Network offline, query failed, or the lookup was superseded
+        // Network offline, query failed, or the lookup was superseded: no cover for this track
       }
     };
 
@@ -90,7 +81,8 @@ export function useAlbumArt(
     return () => {
       controller.abort();
     };
-  }, [title, artist, smtcThumbnail]);
+  }, [hostThumbnail, lookupKey, cleanTitle, cleanArtist]);
 
-  return artworkUrl || smtcThumbnail || null;
+  if (hostThumbnail) return hostThumbnail;
+  return found.key === lookupKey ? found.url : null;
 }

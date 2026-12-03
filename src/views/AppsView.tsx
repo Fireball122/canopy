@@ -14,6 +14,7 @@ import {
   Search,
   Settings,
   Sparkles,
+  Target,
   Terminal,
   Wrench,
   X,
@@ -312,7 +313,7 @@ export const AppsView: React.FC<AppsViewProps> = ({
         <div className="flex items-center gap-2">
           {/* Search Input Box */}
           <div
-            className="flex-1 flex items-center gap-2 px-3 py-1.5 rounded-xl border transition-all"
+            className="flex-1 flex items-center gap-2 px-3 py-1.5 rounded-xl border transition-[color,background-color,border-color,opacity,transform,box-shadow]"
             style={{
               background: 'var(--theme-track)',
               borderColor: searchQuery ? 'var(--theme-accent)' : 'var(--theme-border)',
@@ -335,7 +336,7 @@ export const AppsView: React.FC<AppsViewProps> = ({
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
-                className="p-0.5 rounded-md transition-all hover:opacity-80 pointer-events-auto cursor-pointer"
+                className="p-0.5 rounded-md transition-[color,background-color,border-color,opacity,transform,box-shadow] hover:opacity-80 pointer-events-auto cursor-pointer"
                 style={{ color: 'var(--theme-text-secondary)' }}
                 title="Clear search"
               >
@@ -374,7 +375,7 @@ export const AppsView: React.FC<AppsViewProps> = ({
           <button
             type="button"
             onClick={() => void loadApps(true)}
-            className="p-1.5 rounded-xl border transition-all hover:scale-[1.03] active:scale-95 pointer-events-auto cursor-pointer"
+            className="p-1.5 rounded-xl border transition-[color,background-color,border-color,opacity,transform,box-shadow] hover:scale-[1.03] active:scale-95 pointer-events-auto cursor-pointer"
             style={{
               background: 'var(--theme-track)',
               borderColor: 'var(--theme-border)',
@@ -389,7 +390,7 @@ export const AppsView: React.FC<AppsViewProps> = ({
           <button
             type="button"
             onClick={handleBrowseAndLaunch}
-            className="p-1.5 rounded-xl border transition-all hover:scale-[1.03] active:scale-95 pointer-events-auto cursor-pointer"
+            className="p-1.5 rounded-xl border transition-[color,background-color,border-color,opacity,transform,box-shadow] hover:scale-[1.03] active:scale-95 pointer-events-auto cursor-pointer"
             style={{
               background: 'var(--theme-track)',
               borderColor: 'var(--theme-border)',
@@ -410,7 +411,7 @@ export const AppsView: React.FC<AppsViewProps> = ({
                 key={category}
                 type="button"
                 onClick={() => setActiveCategory(category)}
-                className="px-2.5 py-1 rounded-lg border text-[11px] font-mono font-medium transition-all shrink-0 active:scale-95 pointer-events-auto cursor-pointer"
+                className="px-2.5 py-1 rounded-lg border text-[11px] font-mono font-medium transition-[color,background-color,border-color,opacity,transform,box-shadow] shrink-0 active:scale-95 pointer-events-auto cursor-pointer"
                 style={{
                   background: isSelected ? 'var(--theme-accent)' : 'var(--theme-track)',
                   borderColor: isSelected ? 'var(--theme-accent)' : 'var(--theme-border)',
@@ -434,7 +435,11 @@ export const AppsView: React.FC<AppsViewProps> = ({
           }}
         >
           <div className="flex items-center gap-2">
-            <span className="text-sm">🎯</span>
+            <Target
+              className="w-4 h-4 shrink-0"
+              style={{ color: 'var(--theme-accent)' }}
+              aria-hidden="true"
+            />
             <span className="text-xs font-semibold" style={{ color: 'var(--theme-text-primary)' }}>
               Click any application below to assign it to your Dashboard Quick Launch Dock
             </span>
@@ -491,7 +496,7 @@ export const AppsView: React.FC<AppsViewProps> = ({
                   setSearchQuery('');
                   setActiveCategory('All');
                 }}
-                className="mt-1 px-3 py-1 rounded-lg border text-[11px] font-mono transition-all active:scale-95 pointer-events-auto cursor-pointer"
+                className="mt-1 px-3 py-1 rounded-lg border text-[11px] font-mono transition-[color,background-color,border-color,opacity,transform,box-shadow] active:scale-95 pointer-events-auto cursor-pointer"
                 style={{
                   background: 'var(--theme-track)',
                   borderColor: 'var(--theme-accent)',
@@ -509,26 +514,10 @@ export const AppsView: React.FC<AppsViewProps> = ({
               const isLaunched = launchedId === app.id;
               const isFavorite = favoriteApps.includes(app.id);
               return (
-                // A div (not a button) so the nested favourite button is valid, focusable markup.
+                // Non-interactive card; the launch button is a sibling overlay of the favourite button.
                 <div
                   key={app.id}
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => {
-                    if (isPickerMode && onPickApp) {
-                      onPickApp(app);
-                      return;
-                    }
-                    void handleLaunch(app);
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.target !== e.currentTarget) return;
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      e.currentTarget.click();
-                    }
-                  }}
-                  className={`bento-card bento-card-interactive p-2.5 text-left flex flex-col justify-between gap-2 group transition-all hover:-translate-y-0.5 active:scale-[0.98] pointer-events-auto cursor-pointer ${
+                  className={`relative bento-card bento-card-interactive p-2.5 text-left flex flex-col justify-between gap-2 group transition-[color,background-color,border-color,opacity,transform,box-shadow] hover:-translate-y-0.5 active:scale-[0.98] pointer-events-auto cursor-pointer ${
                     isPickerMode ? 'ring-1 ring-[var(--theme-accent)] shadow-md' : ''
                   } ${isFavorite ? 'border-[var(--theme-accent)]/35' : ''}`}
                   style={{
@@ -543,12 +532,26 @@ export const AppsView: React.FC<AppsViewProps> = ({
                             ? 'var(--theme-accent)'
                             : 'var(--theme-border)',
                   }}
-                  title={
-                    isPickerMode
-                      ? `Click to pin ${app.name} to Dashboard`
-                      : `Launch ${app.name} (${app.path})`
-                  }
                 >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (isPickerMode && onPickApp) {
+                        onPickApp(app);
+                        return;
+                      }
+                      void handleLaunch(app);
+                    }}
+                    aria-label={
+                      isPickerMode ? `Pin ${app.name} to Dashboard` : `Launch ${app.name}`
+                    }
+                    title={
+                      isPickerMode
+                        ? `Click to pin ${app.name} to Dashboard`
+                        : `Launch ${app.name} (${app.path})`
+                    }
+                    className="absolute inset-0 rounded-[inherit] pointer-events-auto cursor-pointer"
+                  />
                   <div className="flex items-start justify-between gap-2 w-full">
                     {/* App Icon Badge */}
                     <div
@@ -588,7 +591,7 @@ export const AppsView: React.FC<AppsViewProps> = ({
                     <div className="flex items-center gap-1">
                       {isPickerMode ? (
                         <span
-                          className="px-1.5 py-0.5 rounded-md text-[9px] font-mono font-bold tracking-wider"
+                          className="px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold tracking-wider"
                           style={{
                             background: 'var(--theme-accent)',
                             color: 'var(--theme-on-accent)',
@@ -599,7 +602,7 @@ export const AppsView: React.FC<AppsViewProps> = ({
                       ) : (
                         <>
                           <span
-                            className="px-1.5 py-0.5 rounded-md border text-[9px] font-mono uppercase tracking-wider flex items-center gap-1"
+                            className="px-1.5 py-0.5 rounded-md border text-[10px] font-mono uppercase tracking-wider flex items-center gap-1"
                             style={{
                               background: 'var(--theme-track)',
                               borderColor: 'var(--theme-border)',
@@ -621,7 +624,13 @@ export const AppsView: React.FC<AppsViewProps> = ({
                               e.stopPropagation();
                               toggleFavorite(app.id);
                             }}
-                            className={`p-1 rounded-md border transition-all active:scale-90 pointer-events-auto cursor-pointer ${
+                            aria-pressed={isFavorite}
+                            aria-label={
+                              isFavorite
+                                ? `Remove ${app.name} from Favorites`
+                                : `Favorite ${app.name}`
+                            }
+                            className={`relative z-10 p-1 rounded-md border transition-[color,background-color,border-color,opacity,transform,box-shadow] active:scale-90 pointer-events-auto cursor-pointer ${
                               isFavorite
                                 ? 'bg-rose-500/15 border-rose-500/40 text-rose-400'
                                 : 'opacity-40 hover:opacity-100 hover:bg-[var(--theme-surface-hover)] text-[var(--theme-text-secondary)] border-[var(--theme-border)]'

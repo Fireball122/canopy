@@ -20,7 +20,42 @@ public partial class App : Application
     private EventWaitHandle? _expandEvent;
     private EventWaitHandle? _testNotifyEvent;
     private CancellationTokenSource? _ipcCts;
+    private Task? _listenerTask;
     private bool _ownsMutex;
+
+    // An elevated instance and a normal one run as the same user at different integrity levels; objects
+    // created by the elevated side get an Administrators-owned default DACL the other side cannot open.
+    // Granting the current user SID explicitly keeps the single-instance handshake working both ways.
+    private static System.Security.Principal.SecurityIdentifier? CurrentUserSid() =>
+        System.Security.Principal.WindowsIdentity.GetCurrent().User;
+
+    private static Mutex CreateSingleInstanceMutex(out bool createdNew)
+    {
+        var security = new System.Security.AccessControl.MutexSecurity();
+        if (CurrentUserSid() is { } sid)
+        {
+            security.AddAccessRule(new System.Security.AccessControl.MutexAccessRule(
+                sid,
+                System.Security.AccessControl.MutexRights.Synchronize | System.Security.AccessControl.MutexRights.Modify,
+                System.Security.AccessControl.AccessControlType.Allow));
+        }
+
+        return System.Threading.MutexAcl.Create(true, MutexName, out createdNew, security);
+    }
+
+    private static EventWaitHandle CreateSignalEvent(string name)
+    {
+        var security = new System.Security.AccessControl.EventWaitHandleSecurity();
+        if (CurrentUserSid() is { } sid)
+        {
+            security.AddAccessRule(new System.Security.AccessControl.EventWaitHandleAccessRule(
+                sid,
+                System.Security.AccessControl.EventWaitHandleRights.Synchronize | System.Security.AccessControl.EventWaitHandleRights.Modify,
+                System.Security.AccessControl.AccessControlType.Allow));
+        }
+
+        return System.Threading.EventWaitHandleAcl.Create(false, EventResetMode.AutoReset, name, out _, security);
+    }
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -38,8 +73,17 @@ public partial class App : Application
             LogFatalError("Task Unobserved", args.Exception);
             args.SetObserved();
         };
-        _singleInstanceMutex = new Mutex(initiallyOwned: true, MutexName, out _ownsMutex);
-        if (!_ownsMutex && HasArgument(e.Args, "--elevated-restart"))
+        try
+        {
+            _singleInstanceMutex = CreateSingleInstanceMutex(out _ownsMutex);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // Held by an instance of another integrity level that this process may not open: it is running.
+            _singleInstanceMutex = null;
+            _ownsMutex = false;
+        }
+        if (!_ownsMutex && _singleInstanceMutex is not null && HasArgument(e.Args, "--elevated-restart"))
         {
             // Launched by the previous (non-elevated) instance, which is shutting down right now.
             // Wait for it to release the single-instance mutex instead of handing the launch back to it.
@@ -187,8 +231,8 @@ public partial class App : Application
     {
         try
         {
-            _expandEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ExpandEventName);
-            _testNotifyEvent = new EventWaitHandle(false, EventResetMode.AutoReset, TestNotifyEventName);
+            _expandEvent = CreateSignalEvent(ExpandEventName);
+            _testNotifyEvent = CreateSignalEvent(TestNotifyEventName);
         }
         catch (Exception ex)
         {
@@ -255,16 +299,24 @@ public partial class App : Application
     {
         try
         {
-            _expandEvent ??= new EventWaitHandle(false, EventResetMode.AutoReset, ExpandEventName);
-            _testNotifyEvent ??= new EventWaitHandle(false, EventResetMode.AutoReset, TestNotifyEventName);
+            _expandEvent ??= CreateSignalEvent(ExpandEventName);
+            _testNotifyEvent ??= CreateSignalEvent(TestNotifyEventName);
             _ipcCts = new CancellationTokenSource();
             CancellationToken token = _ipcCts.Token;
 
-            _ = Task.Run(() =>
+            _listenerTask = Task.Run(() =>
             {
                 while (!token.IsCancellationRequested)
                 {
-                    int index = WaitHandle.WaitAny([_expandEvent, _testNotifyEvent, token.WaitHandle]);
+                    int index;
+                    try
+                    {
+                        index = WaitHandle.WaitAny([_expandEvent, _testNotifyEvent, token.WaitHandle]);
+                    }
+                    catch (ObjectDisposedException)
+                    {
+                        break;
+                    }
                     if (index == 0)
                     {
                         mainWindow.Dispatcher.InvokeAsync(mainWindow.ExpandWithPreviewGrace);
@@ -422,7 +474,15 @@ public partial class App : Application
         _log.WriteException("dispatcher unhandled", e.Exception);
         LogFatalError("Dispatcher Unhandled", e.Exception);
         e.Handled = true;
+        if (MainWindow is null)
+        {
+            // Startup failed before the panel existed: nothing can recover, and staying alive would keep
+            // the single-instance mutex held by a process with no UI.
+            Shutdown(1);
+        }
     }
+
+    private const long MaxErrorLogBytes = 1024 * 1024;
 
     private static void LogFatalError(string category, object? exceptionObject)
     {
@@ -433,15 +493,32 @@ public partial class App : Application
                 "Canopy");
             System.IO.Directory.CreateDirectory(dir);
             string path = System.IO.Path.Combine(dir, "error.log");
+            var info = new System.IO.FileInfo(path);
+            if (info.Exists && info.Length > MaxErrorLogBytes)
+            {
+                System.IO.File.Delete(path);
+            }
+
             System.IO.File.AppendAllText(path, $"[{DateTime.Now:O}] [{category}] {exceptionObject}\r\n");
         }
         catch
         {
         }
     }
+
     protected override void OnExit(ExitEventArgs e)
     {
         _ipcCts?.Cancel();
+        try
+        {
+            // The listener threads wait on the handles disposed below; let them observe the cancellation first.
+            _listenerTask?.Wait(500);
+        }
+        catch (Exception)
+        {
+            // Cancelled or faulted listener: nothing left to wait for.
+        }
+
         _ipcCts?.Dispose();
         _expandEvent?.Dispose();
         _testNotifyEvent?.Dispose();

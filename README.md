@@ -140,9 +140,13 @@ If you want to build Canopy yourself or tweak the code:
 
 Canopy uses a lightweight hybrid architecture:
 * **Native Backend (.NET 8 WPF / C#)**: Handles Win32 window management, mouse hover detection hooks, CoreAudio / WASAPI audio capture, Windows SMTC media transport, hardware telemetry, and DWM composition.
-* **Frontend UI (React 18 + Vite + Tailwind CSS)**: Renders the frosted glass interface inside a hardware-accelerated Microsoft WebView2 runtime with strict types and zero external network tracking.
+* **Frontend UI (React 18 + Vite + Tailwind CSS)**: Renders the frosted glass interface inside a hardware-accelerated Microsoft WebView2 runtime with strict types. A production Content-Security-Policy restricts scripts and `fetch` calls to the hosts listed in [`PRIVACY.md`](PRIVACY.md).
 
 For more technical details, check out [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+
+### Network use & privacy
+
+Canopy has no account, analytics, or telemetry, but some features contact third parties directly: weather (ipapi.co / ipwho.is for approximate location, Open-Meteo for the forecast), album art (Apple iTunes Search), synced lyrics (LRCLIB), and the update check (GitHub). Track title and artist are sent to the album-art and lyrics services. The last approximate location is cached in local storage for offline weather. Details are in [`PRIVACY.md`](PRIVACY.md).
 
 ---
 

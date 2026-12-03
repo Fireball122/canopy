@@ -10,8 +10,8 @@
   --status-h: 20px;
   --tb-h: 18px;
   --fs: 11px;
-  --fs-sm: 9px;
-  --fs-xs: 8.5px;
+  --fs-sm: 10px;
+  --fs-xs: 10px;
   --font-mono:
     "JetBrainsMono Nerd Font", "JetBrains Mono", "Cascadia Mono", "Cascadia Code", "SF Mono",
     Consolas, ui-monospace, monospace;
@@ -30,7 +30,7 @@
   --line: #2f4634;
   --text: #f5efe6;
   --sub: #b8c7b3;
-  --dim: #6f836c;
+  --dim: #7a8e77;
   --red: #d9604f;
   --peach: #e07a5f;
   --yellow: #e9c46a;
@@ -165,7 +165,13 @@
   border-radius: var(--radius);
   font: 600 10.5px var(--font-mono);
   color: var(--dim);
-  transition: all var(--t-fast) var(--ease);
+  transition:
+    transform var(--t-fast) var(--ease),
+    opacity var(--t-fast) var(--ease),
+    background-color var(--t-fast) var(--ease),
+    border-color var(--t-fast) var(--ease),
+    color var(--t-fast) var(--ease),
+    box-shadow var(--t-fast) var(--ease);
 }
 .cs-tiling .wsb:hover {
   color: var(--text);
@@ -225,7 +231,13 @@
 }
 .cs-tiling .tray .ic {
   opacity: 0.35;
-  transition: all var(--t-fast);
+  transition:
+    transform var(--t-fast),
+    opacity var(--t-fast),
+    background-color var(--t-fast),
+    border-color var(--t-fast),
+    color var(--t-fast),
+    box-shadow var(--t-fast);
   font-size: 10px;
 }
 .cs-tiling .tray .ic:hover {
@@ -244,11 +256,17 @@
   border: 1px solid var(--line);
   border-radius: var(--radius);
   color: var(--sub);
-  font-size: 9.5px;
+  font-size: 10px;
   display: flex;
   gap: 6px;
   align-items: center;
-  transition: all var(--t-fast);
+  transition:
+    transform var(--t-fast),
+    opacity var(--t-fast),
+    background-color var(--t-fast),
+    border-color var(--t-fast),
+    color var(--t-fast),
+    box-shadow var(--t-fast);
 }
 .cs-tiling .cmdbtn:hover {
   border-color: var(--accent);
@@ -260,7 +278,7 @@
   border-bottom-width: 2px;
   padding: 0 4px;
   border-radius: 2px;
-  font-size: 8.5px;
+  font-size: 10px;
   color: var(--sub);
   line-height: 1.3;
 }
@@ -318,7 +336,7 @@
   align-items: center;
   gap: 7px;
   padding: 0 6px;
-  font: 600 9.5px var(--font-mono);
+  font: 600 10px var(--font-mono);
   letter-spacing: 0.03em;
   color: var(--dim);
   border-bottom: var(--bw) solid var(--line);
@@ -441,7 +459,7 @@
   align-items: stretch;
   border-top: 1px solid var(--line);
   background: color-mix(in srgb, var(--crust) 70%, transparent);
-  font: 600 9.5px var(--font-mono);
+  font: 600 10px var(--font-mono);
   min-width: 0;
 }
 .cs-tiling .tl-status .seg {
@@ -638,7 +656,7 @@
 }
 .cs-tiling .pin .cnt {
   color: var(--dim);
-  font-size: 9.5px;
+  font-size: 10px;
 }
 .cs-tiling .pres {
   max-height: 250px;
@@ -662,7 +680,7 @@
 }
 .cs-tiling .pr-row .kd {
   width: 50px;
-  font-size: 8.5px;
+  font-size: 10px;
   text-transform: uppercase;
   letter-spacing: 0.08em;
   color: var(--dim);
@@ -703,7 +721,7 @@
 }
 .cs-tiling .pr-row .ht {
   color: var(--dim);
-  font-size: 9px;
+  font-size: 10px;
 }
 .cs-tiling .pr-row .sw {
   width: 9px;
@@ -717,7 +735,7 @@
   align-items: center;
   padding: 4px 10px;
   border-top: 1px solid var(--line);
-  font-size: 9px;
+  font-size: 10px;
   color: var(--dim);
 }
 .cs-tiling .pfoot .cq {
@@ -740,7 +758,7 @@
   padding: 12px 14px;
 }
 .cs-tiling .hgrid h4 {
-  font: 600 9px var(--font-mono);
+  font: 600 10px var(--font-mono);
   color: var(--accent);
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -845,7 +863,7 @@
   padding: 0 6px;
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  font-size: 9px;
+  font-size: 10px;
   color: var(--sub);
   white-space: nowrap;
 }
@@ -858,7 +876,13 @@
   border-color: color-mix(in srgb, var(--accent) 50%, var(--line));
 }
 .cs-tiling button.chip {
-  transition: all var(--t-fast);
+  transition:
+    transform var(--t-fast),
+    opacity var(--t-fast),
+    background-color var(--t-fast),
+    border-color var(--t-fast),
+    color var(--t-fast),
+    box-shadow var(--t-fast);
 }
 .cs-tiling button.chip:hover {
   color: var(--text);
@@ -877,7 +901,13 @@
   border: 1px solid var(--line);
   border-radius: var(--radius);
   color: var(--sub);
-  transition: all var(--t-fast) var(--ease);
+  transition:
+    transform var(--t-fast) var(--ease),
+    opacity var(--t-fast) var(--ease),
+    background-color var(--t-fast) var(--ease),
+    border-color var(--t-fast) var(--ease),
+    color var(--t-fast) var(--ease),
+    box-shadow var(--t-fast) var(--ease);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -944,7 +974,7 @@
 .cs-tiling .tgl .d {
   margin-left: auto;
   color: var(--dim);
-  font-size: 9px;
+  font-size: 10px;
 }
 .cs-tiling .tgl.radio .bx {
   font-weight: 400;
@@ -967,10 +997,16 @@
 .cs-tiling .seg-btn {
   height: 16px;
   padding: 0 7px;
-  font-size: 9px;
+  font-size: 10px;
   color: var(--sub);
   border-right: 1px solid var(--line);
-  transition: all var(--t-fast);
+  transition:
+    transform var(--t-fast),
+    opacity var(--t-fast),
+    background-color var(--t-fast),
+    border-color var(--t-fast),
+    color var(--t-fast),
+    box-shadow var(--t-fast);
 }
 .cs-tiling .seg-btn:last-child {
   border-right: 0;
@@ -1083,7 +1119,7 @@
   height: 100%;
 }
 .cs-tiling .pre {
-  font: 9px / 1.05 var(--font-mono);
+  font: 10px / 1.05 var(--font-mono);
   color: var(--accent);
   white-space: pre;
 }
@@ -1185,7 +1221,7 @@
   text-overflow: ellipsis;
 }
 .cs-tiling .tag {
-  font-size: 8.5px;
+  font-size: 10px;
   letter-spacing: 0.1em;
   padding: 0 5px;
   border: 1px solid var(--line);
@@ -1255,7 +1291,7 @@
   gap: 2px;
 }
 .cs-tiling .cal-g .wd {
-  font-size: 9px;
+  font-size: 10px;
   color: var(--dim);
   display: flex;
   align-items: center;
@@ -1274,7 +1310,13 @@
   border-radius: var(--radius);
   font: 600 12px var(--font-mono);
   position: relative;
-  transition: all var(--t-fast);
+  transition:
+    transform var(--t-fast),
+    opacity var(--t-fast),
+    background-color var(--t-fast),
+    border-color var(--t-fast),
+    color var(--t-fast),
+    box-shadow var(--t-fast);
 }
 .cs-tiling .day:hover {
   border-color: var(--line);
@@ -1333,7 +1375,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 9.5px;
+  font-size: 10px;
   color: var(--sub);
   margin: 5px 0 3px;
 }
@@ -1369,7 +1411,13 @@
   border-radius: var(--radius);
   padding: 2px 0;
   min-width: 0;
-  transition: all var(--t-fast) var(--ease);
+  transition:
+    transform var(--t-fast) var(--ease),
+    opacity var(--t-fast) var(--ease),
+    background-color var(--t-fast) var(--ease),
+    border-color var(--t-fast) var(--ease),
+    color var(--t-fast) var(--ease),
+    box-shadow var(--t-fast) var(--ease);
 }
 .cs-tiling .tile:hover {
   border-color: var(--accent);
@@ -1393,7 +1441,7 @@
   object-fit: contain;
 }
 .cs-tiling .tile .n {
-  font-size: 9px;
+  font-size: 10px;
   color: var(--sub);
   max-width: 100%;
   overflow: hidden;
@@ -1402,7 +1450,7 @@
   padding: 0 2px;
 }
 .cs-tiling .tile .kk {
-  font-size: 8px;
+  font-size: 10px;
   color: var(--dim);
 }
 .cs-tiling .tile.add {
@@ -1428,7 +1476,7 @@
 .cs-tiling .volrow .nm {
   width: 26px;
   color: var(--dim);
-  font-size: 9px;
+  font-size: 10px;
   text-transform: uppercase;
   letter-spacing: 0.1em;
 }
@@ -1488,7 +1536,15 @@
   text-align: left;
   padding: 3px 6px;
   color: var(--dim);
-  transition: all 0.3s var(--ease);
+  transition:
+    transform 0.3s var(--ease),
+    opacity 0.3s var(--ease),
+    background-color 0.3s var(--ease),
+    border-color 0.3s var(--ease),
+    color 0.3s var(--ease),
+    box-shadow 0.3s var(--ease),
+    font-size 0.3s var(--ease),
+    letter-spacing 0.3s var(--ease);
   font-size: 11px;
   cursor: pointer;
   line-height: 1.3;
@@ -1505,7 +1561,7 @@
   content: "▸ ";
 }
 .cs-tiling .ll.sec {
-  font-size: 9px;
+  font-size: 10px;
   letter-spacing: 0.1em;
   text-transform: uppercase;
 }
@@ -1561,7 +1617,7 @@
 .cs-tiling .stat .r {
   margin-left: auto;
   text-align: right;
-  font-size: 9.5px;
+  font-size: 10px;
   color: var(--sub);
   line-height: 1.4;
 }
@@ -1575,7 +1631,7 @@
   display: flex;
   align-items: center;
   gap: 5px;
-  font-size: 9px;
+  font-size: 10px;
   color: var(--dim);
 }
 .cs-tiling .core .meter {
@@ -1594,7 +1650,7 @@
   font-size: 10px;
 }
 .cs-tiling .ptab th {
-  font-size: 8.5px;
+  font-size: 10px;
   letter-spacing: 0.1em;
   color: var(--dim);
   font-weight: 400;
@@ -1657,7 +1713,7 @@
   margin-bottom: 6px;
 }
 .cs-tiling .disk .row {
-  font-size: 9.5px;
+  font-size: 10px;
   margin-bottom: 2px;
 }
 
@@ -1737,7 +1793,7 @@
   text-overflow: ellipsis;
 }
 .cs-tiling .app .ad {
-  font-size: 9px;
+  font-size: 10px;
   color: var(--dim);
   white-space: nowrap;
   overflow: hidden;
@@ -1759,7 +1815,13 @@
 }
 .cs-tiling .app .heart {
   color: var(--dim);
-  transition: all var(--t-fast);
+  transition:
+    transform var(--t-fast),
+    opacity var(--t-fast),
+    background-color var(--t-fast),
+    border-color var(--t-fast),
+    color var(--t-fast),
+    box-shadow var(--t-fast);
 }
 .cs-tiling .app .heart.on {
   color: var(--red);
@@ -1803,7 +1865,7 @@
 .cs-tiling .side-list .li .t {
   color: var(--dim);
   margin-left: auto;
-  font-size: 9px;
+  font-size: 10px;
 }
 
 /* wallpaper */
@@ -1820,7 +1882,13 @@
   border-radius: var(--radius);
   overflow: hidden;
   cursor: pointer;
-  transition: all var(--t) var(--ease);
+  transition:
+    transform var(--t) var(--ease),
+    opacity var(--t) var(--ease),
+    background-color var(--t) var(--ease),
+    border-color var(--t) var(--ease),
+    color var(--t) var(--ease),
+    box-shadow var(--t) var(--ease);
   background: #222 center / cover no-repeat;
   display: block;
   min-height: 0;
@@ -1836,7 +1904,7 @@
   bottom: 0;
   padding: 3px 6px;
   background: linear-gradient(transparent, rgba(0, 0, 0, 0.75));
-  font-size: 9.5px;
+  font-size: 10px;
   color: #fff;
   display: flex;
   justify-content: space-between;
@@ -1884,7 +1952,6 @@
   border: 1px solid var(--accent);
   border-radius: 2px;
   background: rgba(0, 0, 0, 0.35);
-  backdrop-filter: blur(4px);
 }
 .cs-tiling .wprev .mockwin2 {
   position: absolute;
@@ -1955,7 +2022,13 @@
   border: 1px solid var(--line);
   border-radius: var(--radius);
   padding: 4px 2px;
-  transition: all var(--t-fast);
+  transition:
+    transform var(--t-fast),
+    opacity var(--t-fast),
+    background-color var(--t-fast),
+    border-color var(--t-fast),
+    color var(--t-fast),
+    box-shadow var(--t-fast);
 }
 .cs-tiling .fcd:hover {
   border-color: var(--accent);
@@ -2001,7 +2074,7 @@
 
 /* settings */
 .cs-tiling .sec-h {
-  font-size: 9px;
+  font-size: 10px;
   letter-spacing: 0.14em;
   color: var(--accent);
   text-transform: uppercase;
@@ -2033,7 +2106,13 @@
   border-radius: var(--radius);
   cursor: pointer;
   text-align: left;
-  transition: all var(--t-fast) var(--ease);
+  transition:
+    transform var(--t-fast) var(--ease),
+    opacity var(--t-fast) var(--ease),
+    background-color var(--t-fast) var(--ease),
+    border-color var(--t-fast) var(--ease),
+    color var(--t-fast) var(--ease),
+    box-shadow var(--t-fast) var(--ease);
 }
 .cs-tiling .pal:hover {
   border-color: var(--sub);
@@ -2107,7 +2186,7 @@
 }
 .cs-tiling .keys .kv {
   padding: 1px 0;
-  font-size: 9.5px;
+  font-size: 10px;
 }
 .cs-tiling .keys .kv span:first-child {
   color: var(--text);
@@ -2408,7 +2487,7 @@
 .cs-tiling .rm-next .rl {
   flex: none;
   color: var(--accent);
-  font-size: 8.5px;
+  font-size: 10px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
 }
@@ -2432,7 +2511,7 @@
 }
 .cs-tiling .remind .pin .kb {
   height: 20px;
-  font-size: 9px;
+  font-size: 10px;
 }
 .cs-tiling .rm-form {
   display: flex;
@@ -2452,7 +2531,7 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  font-size: 8.5px;
+  font-size: 10px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--dim);
@@ -2515,7 +2594,7 @@
 }
 .cs-tiling .rm-sep {
   margin: 6px 4px 2px;
-  font-size: 8.5px;
+  font-size: 10px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--dim);
@@ -2583,4 +2662,11 @@
 .cs-tiling .apps-bar .cat-cycle {
   min-width: 104px;
   justify-content: center;
+}
+
+/* Keyboard focus ring only; pointer clicks keep the flat look. */
+.cs-tiling button:focus-visible,
+.cs-tiling input:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
 }

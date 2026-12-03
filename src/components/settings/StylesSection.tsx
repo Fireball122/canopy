@@ -138,7 +138,7 @@ export const StylesSection: React.FC = () => {
             <button
               type="button"
               onClick={() => handleApplyStyle('classic')}
-              className="text-[11px] px-2.5 py-1 rounded-full flex items-center gap-1 transition-all hover:brightness-110 cursor-pointer"
+              className="text-[11px] px-2.5 py-1 rounded-full flex items-center gap-1 transition-[color,background-color,border-color,opacity,transform,box-shadow] hover:brightness-110 cursor-pointer"
               style={{
                 background: 'var(--theme-surface-hover, rgba(255, 255, 255, 0.08))',
                 border: '1px solid var(--theme-border, rgba(116, 168, 108, 0.22))',
@@ -161,7 +161,7 @@ export const StylesSection: React.FC = () => {
           return (
             <div
               key={style.id}
-              className={`bento-card p-3.5 flex flex-col justify-between gap-3 transition-all ${
+              className={`bento-card p-3.5 flex flex-col justify-between gap-3 transition-[color,background-color,border-color,opacity,transform,box-shadow] ${
                 isActive ? 'ring-1' : ''
               }`}
               style={{
@@ -189,7 +189,7 @@ export const StylesSection: React.FC = () => {
                         {style.name}
                         {isActive && (
                           <span
-                            className="text-[9px] uppercase tracking-wider font-mono px-1.5 py-0.5 rounded"
+                            className="text-[10px] uppercase tracking-wider font-mono px-1.5 py-0.5 rounded"
                             style={{
                               background: 'var(--theme-accent, #74a86c)',
                               color: 'var(--theme-on-accent, #111913)',
@@ -222,7 +222,7 @@ export const StylesSection: React.FC = () => {
                   {style.highlights.map((h) => (
                     <span
                       key={h}
-                      className="text-[9.5px] px-2 py-0.5 rounded"
+                      className="text-[10px] px-2 py-0.5 rounded"
                       style={{
                         background: 'var(--theme-track, rgba(116, 168, 108, 0.12))',
                         color: 'var(--theme-text-secondary, #9eb09a)',
@@ -244,7 +244,7 @@ export const StylesSection: React.FC = () => {
                   type="button"
                   onClick={() => handleApplyStyle(style.id)}
                   disabled={isActive}
-                  className={`text-[11px] font-medium px-3.5 py-1.5 rounded-md transition-all flex items-center gap-1.5 cursor-pointer ${
+                  className={`text-[11px] font-medium px-3.5 py-1.5 rounded-md transition-[color,background-color,border-color,opacity,transform,box-shadow] flex items-center gap-1.5 cursor-pointer ${
                     isActive ? 'cursor-default opacity-80' : 'hover:brightness-110 active:scale-95'
                   }`}
                   style={{

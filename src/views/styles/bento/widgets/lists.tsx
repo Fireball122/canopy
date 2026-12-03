@@ -104,14 +104,35 @@ const CLIP_ICON: Record<string, IconName | null> = {
 };
 
 export function ClipWidget() {
-  const { items, copy } = useClipboardHistory();
+  const { items, copy, paste } = useClipboardHistory();
   const toast = useToast();
+  const pasteIn = () =>
+    void paste().then((ok) => {
+      if (!ok) toast('Clipboard is unavailable', { icon: 'x', ms: 1600 });
+    });
   return (
     <>
-      <Hd icon="clipboard" label="Clipboard" sp={<Chip>{items.length} items</Chip>} />
+      <Hd
+        icon="clipboard"
+        label="Clipboard"
+        sp={
+          <>
+            <Chip>{items.length} items</Chip>
+            <button
+              type="button"
+              className="btn sq btn-mini"
+              title="Paste from clipboard"
+              aria-label="Paste from clipboard"
+              onClick={pasteIn}
+            >
+              <Icon name="clipboard" />
+            </button>
+          </>
+        }
+      />
       <div className="ls cl">
         {items.length === 0 ? (
-          <div className="ls-empty">Copy something and it will show up here.</div>
+          <div className="ls-empty">Select text and copy it, or paste from the clipboard.</div>
         ) : null}
         {items.map((item) => {
           const glyph = CLIP_ICON[item.kind];

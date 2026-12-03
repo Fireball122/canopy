@@ -311,19 +311,75 @@ public static class Win32
         if (hwnd == IntPtr.Zero)
             return string.Empty;
 
+        _ = GetWindowThreadProcessId(hwnd, out uint pid);
+        if (pid == 0)
+            return string.Empty;
+
+        // The cursor poll probes the foreground window several times per tick; the owner of a given
+        // (hwnd, pid) does not change within a second, so resolve it once and reuse the answer.
+        long now = Environment.TickCount64;
+        ProcessNameEntry? cached = s_processNameCache;
+        if (cached is not null && cached.Hwnd == hwnd && cached.Pid == pid && now - cached.Tick < 1000)
+            return cached.Name;
+
+        string name = TryGetProcessImagePath(pid) is { } path
+            ? System.IO.Path.GetFileNameWithoutExtension(path)
+            : string.Empty;
+        s_processNameCache = new ProcessNameEntry(hwnd, pid, name, now);
+        return name;
+    }
+
+    private sealed record ProcessNameEntry(IntPtr Hwnd, uint Pid, string Name, long Tick);
+
+    private static ProcessNameEntry? s_processNameCache;
+
+    private const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr OpenProcess(uint desiredAccess, [MarshalAs(UnmanagedType.Bool)] bool inheritHandle, uint processId);
+
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool QueryFullProcessImageNameW(IntPtr process, uint flags, StringBuilder exeName, ref uint size);
+
+    /// <summary>
+    /// Full image path of a process via a limited-rights handle (works for most elevated and protected
+    /// processes, unlike <c>Process.MainModule</c>), or null when it cannot be resolved.
+    /// </summary>
+    public static string? TryGetProcessImagePath(uint pid)
+    {
+        if (pid == 0)
+            return null;
+
+        IntPtr handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
+        if (handle == IntPtr.Zero)
+            return null;
+
         try
         {
-            _ = GetWindowThreadProcessId(hwnd, out uint pid);
-            if (pid == 0)
-                return string.Empty;
-
-            using System.Diagnostics.Process process = System.Diagnostics.Process.GetProcessById((int)pid);
-            return process.ProcessName ?? string.Empty;
+            var buffer = new StringBuilder(1024);
+            uint size = (uint)buffer.Capacity;
+            return QueryFullProcessImageNameW(handle, 0, buffer, ref size) ? buffer.ToString(0, (int)size) : null;
         }
-        catch
+        finally
         {
-            return string.Empty;
+            _ = CloseHandle(handle);
         }
+    }
+
+    private static bool? s_isElevated;
+
+    /// <summary>True when this process runs with an elevated (administrator) token.</summary>
+    public static bool IsProcessElevated()
+    {
+        if (s_isElevated is { } known)
+            return known;
+
+        using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
+        bool elevated = new System.Security.Principal.WindowsPrincipal(identity)
+            .IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator);
+        s_isElevated = elevated;
+        return elevated;
     }
 
     /// <summary>Process id owning the window, or 0 when unavailable.</summary>
@@ -416,6 +472,22 @@ public static class Win32
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool SetSuspendState(bool hibernate, bool forceCritical, bool disableWakeEvent);
 
+    private static System.Diagnostics.ProcessStartInfo ShutdownStartInfo(params string[] args)
+    {
+        // Launched by absolute path so a planted shutdown.exe in the working directory is never picked up.
+        var psi = new System.Diagnostics.ProcessStartInfo(System.IO.Path.Combine(Environment.SystemDirectory, "shutdown.exe"))
+        {
+            CreateNoWindow = true,
+            UseShellExecute = false,
+        };
+        foreach (string arg in args)
+        {
+            psi.ArgumentList.Add(arg);
+        }
+
+        return psi;
+    }
+
     public static bool ExecutePowerAction(string action)
     {
         try
@@ -432,17 +504,17 @@ public static class Win32
                     return SetSuspendState(hibernate: true, forceCritical: false, disableWakeEvent: false);
 
                 case "restart":
-                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("shutdown.exe", "/r /t 0") { CreateNoWindow = true, UseShellExecute = false });
+                    System.Diagnostics.Process.Start(ShutdownStartInfo("/r", "/t", "0"));
                     return true;
 
                 case "shutdown":
                 case "poweroff":
-                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("shutdown.exe", "/s /t 0") { CreateNoWindow = true, UseShellExecute = false });
+                    System.Diagnostics.Process.Start(ShutdownStartInfo("/s", "/t", "0"));
                     return true;
 
                 case "signout":
                 case "logoff":
-                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("shutdown.exe", "/l") { CreateNoWindow = true, UseShellExecute = false });
+                    System.Diagnostics.Process.Start(ShutdownStartInfo("/l"));
                     return true;
 
                 default:

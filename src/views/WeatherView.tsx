@@ -124,7 +124,7 @@ export const WeatherView: React.FC<WeatherViewProps> = ({
           type="button"
           onClick={onRefreshWeather}
           disabled={weatherLoading}
-          className="mt-4 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all pointer-events-auto cursor-pointer disabled:opacity-60 disabled:cursor-default"
+          className="mt-4 px-3 py-1.5 rounded-xl text-xs font-semibold transition-[color,background-color,border-color,opacity,transform,box-shadow] pointer-events-auto cursor-pointer disabled:opacity-60 disabled:cursor-default"
           style={{ background: 'var(--theme-accent)', color: 'var(--theme-on-accent, #11111b)' }}
         >
           {weatherLoading ? 'Refreshing…' : 'Retry weather'}
@@ -173,7 +173,7 @@ export const WeatherView: React.FC<WeatherViewProps> = ({
               <button
                 type="button"
                 onClick={onRefreshWeather}
-                className="p-1.5 rounded-xl transition-all pointer-events-auto cursor-pointer"
+                className="p-1.5 rounded-xl transition-[color,background-color,border-color,opacity,transform,box-shadow] pointer-events-auto cursor-pointer"
                 style={{
                   background: 'var(--theme-track)',
                   color: 'var(--theme-text-primary)',
@@ -225,7 +225,7 @@ export const WeatherView: React.FC<WeatherViewProps> = ({
                   style={{ background: 'var(--theme-border)' }}
                 >
                   <div
-                    className="h-full rounded-full transition-all duration-300"
+                    className="h-full rounded-full transition-[width,background-color] duration-300"
                     style={{
                       width: `${progress}%`,
                       backgroundColor: 'var(--theme-accent)',
@@ -250,7 +250,7 @@ export const WeatherView: React.FC<WeatherViewProps> = ({
           <div className="grid grid-cols-2 gap-2">
             <div className="canopy-pill p-2.5 flex flex-col justify-between">
               <span
-                className="text-[9px] font-mono uppercase tracking-wider flex items-center gap-1"
+                className="text-[10px] font-mono uppercase tracking-wider flex items-center gap-1"
                 style={{ color: 'var(--theme-text-secondary)' }}
               >
                 <Thermometer className="w-3 h-3 text-[#fab387]" /> Feels Like
@@ -264,7 +264,7 @@ export const WeatherView: React.FC<WeatherViewProps> = ({
                   {tempUnit}
                 </span>
                 <span
-                  className="text-[9px] font-mono"
+                  className="text-[10px] font-mono"
                   style={{ color: 'var(--theme-text-secondary)' }}
                 >
                   {Math.abs(weather.feelsLike - weather.temp) <= 2
@@ -278,7 +278,7 @@ export const WeatherView: React.FC<WeatherViewProps> = ({
 
             <div className="canopy-pill p-2.5 flex flex-col justify-between">
               <span
-                className="text-[9px] font-mono uppercase tracking-wider flex items-center gap-1"
+                className="text-[10px] font-mono uppercase tracking-wider flex items-center gap-1"
                 style={{ color: 'var(--theme-text-secondary)' }}
               >
                 <Droplets className="w-3 h-3 text-[#89dceb]" /> Humidity
@@ -291,7 +291,7 @@ export const WeatherView: React.FC<WeatherViewProps> = ({
                   {weather.humidity}%
                 </span>
                 <span
-                  className="text-[9px] font-mono"
+                  className="text-[10px] font-mono"
                   style={{ color: 'var(--theme-text-secondary)' }}
                 >
                   {weather.humidity < 35 ? 'Dry' : weather.humidity <= 65 ? 'Comfort' : 'Humid'}
@@ -301,7 +301,7 @@ export const WeatherView: React.FC<WeatherViewProps> = ({
 
             <div className="canopy-pill p-2.5 flex flex-col justify-between">
               <span
-                className="text-[9px] font-mono uppercase tracking-wider flex items-center gap-1"
+                className="text-[10px] font-mono uppercase tracking-wider flex items-center gap-1"
                 style={{ color: 'var(--theme-text-secondary)' }}
               >
                 <Wind className="w-3 h-3 text-[#a6e3a1]" /> Wind Speed
@@ -314,7 +314,7 @@ export const WeatherView: React.FC<WeatherViewProps> = ({
                   {weather.windSpeed} <span className="text-[10px] font-normal">mph</span>
                 </span>
                 <span
-                  className="text-[9px] font-mono"
+                  className="text-[10px] font-mono"
                   style={{ color: 'var(--theme-text-secondary)' }}
                 >
                   {weather.windSpeed < 12 ? 'Calm' : 'Breezy'}
@@ -324,7 +324,7 @@ export const WeatherView: React.FC<WeatherViewProps> = ({
 
             <div className="canopy-pill p-2.5 flex flex-col justify-between">
               <span
-                className="text-[9px] font-mono uppercase tracking-wider flex items-center gap-1"
+                className="text-[10px] font-mono uppercase tracking-wider flex items-center gap-1"
                 style={{ color: 'var(--theme-text-secondary)' }}
               >
                 <Sparkles className="w-3 h-3 text-[#f9e2af]" /> UV Index
@@ -337,7 +337,7 @@ export const WeatherView: React.FC<WeatherViewProps> = ({
                   {uvValue ?? '—'}
                 </span>
                 <span
-                  className="px-1.5 py-0.5 rounded text-[9px] font-mono"
+                  className="px-1.5 py-0.5 rounded text-[10px] font-mono"
                   style={{
                     background: 'var(--theme-track)',
                     color: 'var(--theme-accent)',
@@ -475,7 +475,7 @@ export const WeatherView: React.FC<WeatherViewProps> = ({
                           style={{ background: 'var(--theme-border)' }}
                         >
                           <div
-                            className="h-full rounded-full transition-all duration-300"
+                            className="h-full rounded-full transition-[width,background-color] duration-300"
                             style={{
                               marginLeft: `${leftPercent}%`,
                               width: `${widthPercent}%`,

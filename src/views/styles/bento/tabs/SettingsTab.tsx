@@ -379,9 +379,11 @@ function SystemPanel() {
         <Row
           title={`Canopy v${version}`}
           sub={
-            update?.updateAvailable
-              ? `Update ready: v${update.latestVersion}`
-              : 'You are up to date'
+            update?.error
+              ? `Update check failed: ${update.error}`
+              : update?.updateAvailable
+                ? `Update ready: v${update.latestVersion}`
+                : 'You are up to date'
           }
         >
           {update?.updateAvailable && update.downloadUrl ? (

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSettings } from '../../../context/SettingsContext';
+import { usePanelOpen } from '../../../hooks/usePanelOpen';
 import { mediaCycleRepeat, mediaToggleShuffle } from '../../../services/hostBridge';
 import { useLive } from './live';
 import { activeLine, type LyricLine, useLyrics } from './lyrics';
@@ -83,7 +84,8 @@ export function useMediaState(): MediaState {
 
   const title = media.title?.trim() || 'No media playing';
   const artist = media.artist?.trim() || '';
-  const lyrics = useLyrics(media.title ?? '', media.artist ?? '');
+  const panelOpen = usePanelOpen();
+  const lyrics = useLyrics(media.title ?? '', media.artist ?? '', panelOpen);
   const lyricPos = position - (settings.lyricOffsetMs ?? 0) / 1000;
 
   const [shuffle, setShuffle] = useState(Boolean(media.is_shuffle));

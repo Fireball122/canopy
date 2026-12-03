@@ -1,12 +1,4 @@
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 
 export type ClipKind = 'cmd' | 'url' | 'text' | 'ip' | 'color';
 
@@ -18,6 +10,8 @@ export interface ClipItem {
 export interface ClipboardHistory {
   items: ClipItem[];
   copy: (item: ClipItem) => Promise<boolean>;
+  /** Reads the OS clipboard once; only ever called from an explicit user action. */
+  paste: () => Promise<boolean>;
 }
 
 export const ClipContext = createContext<ClipboardHistory | null>(null);
@@ -45,18 +39,24 @@ function classify(value: string): ClipKind {
   return 'text';
 }
 
+/** A single long token mixing letters, digits and symbols is most likely a password or API key. */
+function looksSecret(value: string): boolean {
+  if (value.length < 16 || /\s/.test(value) || classify(value) !== 'text') return false;
+  const classes = [/[a-z]/, /[A-Z]/, /\d/, /[^A-Za-z0-9]/].filter((re) => re.test(value)).length;
+  return classes >= 3;
+}
+
 /**
  * Session clipboard history. Entries are kept in memory only (never persisted — clipboards carry
- * secrets): text copied inside the panel, plus whatever the OS clipboard holds each time the
- * panel regains focus.
+ * secrets): text selected and copied inside the panel, plus whatever the user pastes in on
+ * request. The OS clipboard is never read in the background; secret-looking values are skipped.
  */
 export function useClipboardState(active: boolean): ClipboardHistory {
   const [items, setItems] = useState<ClipItem[]>([]);
-  const warned = useRef(false);
 
   const remember = useCallback((raw: string) => {
     const value = raw.trim().replace(/\s+/g, ' ').slice(0, 160);
-    if (!value) return;
+    if (!value || looksSecret(value)) return;
     setItems((list) => {
       if (list[0]?.value === value) return list;
       const rest = list.filter((i) => i.value !== value);
@@ -64,32 +64,25 @@ export function useClipboardState(active: boolean): ClipboardHistory {
     });
   }, []);
 
-  const capture = useCallback(async () => {
+  const paste = useCallback(async () => {
     try {
       remember(await navigator.clipboard.readText());
+      return true;
     } catch (error) {
-      if (!warned.current) {
-        warned.current = true;
-        console.warn('[bento] clipboard history cannot read the system clipboard', error);
-      }
+      console.warn('[bento] could not read the system clipboard', error);
+      return false;
     }
   }, [remember]);
 
   useEffect(() => {
     if (!active) return;
-    void capture();
-    const onFocus = () => void capture();
     const onCopy = () => {
       const selected = window.getSelection()?.toString() ?? '';
       if (selected) remember(selected);
     };
-    window.addEventListener('focus', onFocus);
     document.addEventListener('copy', onCopy);
-    return () => {
-      window.removeEventListener('focus', onFocus);
-      document.removeEventListener('copy', onCopy);
-    };
-  }, [active, capture, remember]);
+    return () => document.removeEventListener('copy', onCopy);
+  }, [active, remember]);
 
   const copy = useCallback(async (item: ClipItem) => {
     try {
@@ -101,5 +94,5 @@ export function useClipboardState(active: boolean): ClipboardHistory {
     }
   }, []);
 
-  return useMemo(() => ({ items, copy }), [items, copy]);
+  return useMemo(() => ({ items, copy, paste }), [items, copy, paste]);
 }

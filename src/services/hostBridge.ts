@@ -1,4 +1,4 @@
-export const CANOPY_VERSION = '1.0.9';
+export const CANOPY_VERSION = __APP_VERSION__;
 export interface ProcessEntry {
   name: string;
   pid: number;
@@ -54,11 +54,11 @@ export interface MediaInfo {
 export interface WifiState {
   enabled: boolean;
   connected: boolean;
-  ssid?: string;
+  ssid?: string | null;
   signal?: number; // 0-100
   profiles: string[];
-  bssid?: string;
-  band?: string;
+  bssid?: string | null;
+  band?: string | null;
 }
 
 export interface BluetoothDeviceInfo {
@@ -75,8 +75,8 @@ export interface BluetoothState {
   version?: string;
   lmp?: string;
   connected_count?: number;
-  rx_kbps?: number;
-  tx_kbps?: number;
+  rx_kbps?: number | null;
+  tx_kbps?: number | null;
 }
 
 export interface AudioState {
@@ -108,14 +108,14 @@ interface CanopyNativeBridge {
 declare global {
   interface Window {
     __CANOPY_BRIDGE__?: CanopyNativeBridge;
-    __CAELESTIA_BRIDGE__?: CanopyNativeBridge;
-    __TAURI_INTERNALS__?: unknown;
+    chrome?: { webview?: unknown };
   }
 }
+
+/** True inside the WebView2 host, including the moment before the bridge script has attached. */
 export function isWebViewHost(): boolean {
   return (
-    typeof window !== 'undefined' &&
-    Boolean(window.__CANOPY_BRIDGE__ || window.__CAELESTIA_BRIDGE__ || window.__TAURI_INTERNALS__)
+    typeof window !== 'undefined' && Boolean(window.__CANOPY_BRIDGE__ || window.chrome?.webview)
   );
 }
 
@@ -233,6 +233,15 @@ function buildFallbackSessions(): MediaSessionItem[] {
   }));
 }
 
+function escapeXml(text: string): string {
+  return text
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&apos;');
+}
+
 function makeSvgWallpaperDataUrl(c1: string, c2: string, accent: string, title: string): string {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180">
     <defs>
@@ -249,7 +258,7 @@ function makeSvgWallpaperDataUrl(c1: string, c2: string, accent: string, title: 
     <rect width="320" height="180" fill="url(#glow)"/>
     <path d="M0 138 Q 95 98 185 132 T 320 116 L 320 180 L 0 180 Z" fill="rgba(17,17,27,0.28)"/>
     <circle cx="235" cy="54" r="24" fill="${accent}" opacity="0.65"/>
-    <text x="16" y="164" fill="rgba(255,255,255,0.75)" font-family="Segoe UI, sans-serif" font-size="11" font-weight="600">${title}</text>
+    <text x="16" y="164" fill="rgba(255,255,255,0.75)" font-family="Segoe UI, sans-serif" font-size="11" font-weight="600">${escapeXml(title)}</text>
   </svg>`;
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 }
@@ -299,7 +308,7 @@ async function invokeBridge<T>(
   fallback: () => T | Promise<T>,
 ): Promise<T> {
   if (typeof window !== 'undefined') {
-    const bridge = window.__CANOPY_BRIDGE__ || window.__CAELESTIA_BRIDGE__;
+    const bridge = window.__CANOPY_BRIDGE__;
     if (bridge?.invoke) {
       try {
         return await bridge.invoke<T>(cmd, args);
@@ -308,10 +317,15 @@ async function invokeBridge<T>(
         throw error;
       }
     }
-    // Native host bridge is the primary communication channel
+    // Inside WebView2 the demo fallbacks must never answer for the real machine.
+    if (window.chrome?.webview) {
+      const error = new Error('Canopy native bridge is not available');
+      reportBridgeError(cmd, error);
+      throw error;
+    }
   }
 
-  // Demo fallbacks are for standalone browser preview only. Native host failures must remain visible.
+  // Demo fallbacks are for standalone browser preview only.
   return await fallback();
 }
 
@@ -569,13 +583,14 @@ export async function mediaCycleRepeat(): Promise<number> {
   return invokeBridge<number>('media_cycle_repeat', undefined, () => 0);
 }
 
-export interface HostConfig {
-  // Index signature keeps this assignable to the bridge's plain-object argument type.
-  [key: string]: unknown;
+export type HostConfig = {
   triggerWidth?: number;
   triggerHeight?: number;
   triggerDelayMs?: number;
   hideDebounceMs?: number;
+  topHoverTrigger?: boolean;
+  appWidth?: number;
+  appHeight?: number;
   pauseInFullscreen?: boolean;
   pauseInPresentation?: boolean;
   quietHoursEnabled?: boolean;
@@ -590,7 +605,17 @@ export interface HostConfig {
   showPanelOnLaunch?: boolean;
   hotkey?: string;
   diagnosticLogging?: boolean;
-}
+  /** Host refuses `run_terminal_command` unless this is true (never persisted by the host). */
+  terminalEnabled?: boolean;
+  themeAccent?: string;
+  themeBg?: string;
+  islandPill?: boolean;
+  islandRegion?: { x: number; y: number; w: number; h: number };
+  // Read-only fields returned by `get_host_config` / `set_host_config`.
+  wallpaperDirectory?: string;
+  triggerSuppressed?: boolean;
+  webViewSuspended?: boolean;
+};
 
 export async function setHostConfig(config: HostConfig): Promise<void> {
   await invokeBridge<unknown>('set_host_config', config, () => undefined);
@@ -1062,14 +1087,6 @@ export async function setDropdownOpen(open: boolean): Promise<void> {
   await invokeBridge<unknown>('set_dropdown_open', { open }, () => undefined);
 }
 
-export async function setWindowSize(width: number, height: number): Promise<void> {
-  await invokeBridge<unknown>(
-    'set_window_size',
-    { width: Math.round(width), height: Math.round(height) },
-    () => undefined,
-  );
-}
-
 export async function setResizing(resizing: boolean): Promise<void> {
   await invokeBridge<unknown>('set_resizing', { resizing }, () => undefined);
 }
@@ -1080,11 +1097,10 @@ export async function notifyTabSwitched(): Promise<void> {
 
 export async function openExternalUrl(url: string): Promise<boolean> {
   return invokeBridge<boolean>('open_url', { url }, () => {
-    if (typeof window !== 'undefined') {
-      window.open(url, '_blank');
-      return true;
-    }
-    return false;
+    // Browser preview only; the host validates the URL itself.
+    if (typeof window === 'undefined' || !/^https:\/\//i.test(url)) return false;
+    window.open(url, '_blank', 'noopener,noreferrer');
+    return true;
   });
 }
 
@@ -1099,6 +1115,8 @@ export interface UpdateCheckResult {
   downloadUrl?: string;
   releaseUrl?: string;
   releaseNotes?: string;
+  /** Set when the check itself failed; `updateAvailable` is then false but nothing is known. */
+  error?: string;
 }
 
 interface GitHubReleaseAsset {
@@ -1118,6 +1136,7 @@ const UPDATE_CHECK_TIMEOUT_MS = 10_000;
 export async function checkForUpdates(
   currentVersion: string = CANOPY_VERSION,
 ): Promise<UpdateCheckResult> {
+  const cleanCurrent = currentVersion.replace(/^v/i, '').trim();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), UPDATE_CHECK_TIMEOUT_MS);
   try {
@@ -1127,14 +1146,19 @@ export async function checkForUpdates(
       },
       signal: controller.signal,
     });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    if (res.status === 403 || res.status === 429) {
+      throw new Error('GitHub rate limit reached; try again later');
+    }
+    if (!res.ok) throw new Error(`GitHub returned HTTP ${res.status}`);
     const payload: unknown = await res.json();
     if (typeof payload !== 'object' || payload === null) {
       throw new Error('Unexpected release payload');
     }
     const data = payload as GitHubReleaseResponse;
     const tagName = stringOr(data.tag_name, '').replace(/^v/i, '').trim();
-    const cleanCurrent = currentVersion.replace(/^v/i, '').trim();
+    if (!/^\d+(?:\.\d+){0,3}$/.test(tagName)) {
+      throw new Error('Latest release has an unreadable version tag');
+    }
 
     // Semantic version compare: latest > current
     const latestParts = tagName.split('.').map((n: string) => Number.parseInt(n, 10) || 0);
@@ -1175,11 +1199,18 @@ export async function checkForUpdates(
       releaseNotes: typeof data.body === 'string' ? data.body : undefined,
     };
   } catch (error) {
-    console.warn('[hostBridge] Update check failed; reporting no update:', error);
+    console.warn('[hostBridge] Update check failed:', error);
+    const reason =
+      error instanceof DOMException && error.name === 'AbortError'
+        ? 'GitHub did not answer in time'
+        : error instanceof Error
+          ? error.message
+          : 'Could not reach GitHub';
     return {
-      currentVersion,
-      latestVersion: currentVersion,
+      currentVersion: cleanCurrent,
+      latestVersion: cleanCurrent,
       updateAvailable: false,
+      error: reason,
     };
   } finally {
     clearTimeout(timer);
@@ -1411,7 +1442,7 @@ export interface HotspotState {
   enabled: boolean;
   supported: boolean;
   ssid: string;
-  passphrase: string;
+  passphrase?: string;
   clients: number;
   band: string;
 }

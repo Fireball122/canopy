@@ -2,6 +2,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { useSettings } from '../../../context/SettingsContext';
 import { usePanelOpen } from '../../../hooks/usePanelOpen';
 import { launchApp, setDropdownOpen } from '../../../services/hostBridge';
+import { useMotionEnabled } from '../motion';
 import { Board } from './Board';
 import { type BoardState, useBoardState } from './board-state';
 import { PROFILE_HUE, WIDGETS } from './catalog';
@@ -23,7 +24,7 @@ import { WallpaperTab } from './tabs/WallpaperTab';
 import { WeatherTab } from './tabs/WeatherTab';
 import { Telemetry, TelemetryContext } from './telemetry';
 import { type ThemeChoice, ThemeContext, useThemeState } from './theme';
-import { setTickSuspended, useTick, watchDocumentVisibility } from './ticker';
+import { setTickSuspended, setTickThrottled, useTick, watchDocumentVisibility } from './ticker';
 import { TimerContext, useTimerState } from './timer';
 import { useToast } from './toast';
 import { type BentoTab, type CssVars, TAB_IDS } from './types';
@@ -109,6 +110,7 @@ export const BentoRoot = memo(function BentoRoot({
   const store = useLiveStore();
   const { settings } = useSettings();
   const panelOpen = usePanelOpen();
+  const motion = useMotionEnabled(settings.animationsEnabled);
   const artwork = useLive((p) => p.resolvedArtwork);
   const playing = useLive((p) => p.isMusicPlaying);
   const [prefs, patchPrefs] = usePrefs();
@@ -144,6 +146,11 @@ export const BentoRoot = memo(function BentoRoot({
     setTickSuspended(prefs.sleep ? !panelOpen : false);
     return () => setTickSuspended(false);
   }, [panelOpen, prefs.sleep]);
+
+  useEffect(() => {
+    setTickThrottled(!motion);
+    return () => setTickThrottled(false);
+  }, [motion]);
 
   // Telemetry: host stats every ~1.5 s.
   useEffect(() => {
@@ -374,7 +381,7 @@ export const BentoRoot = memo(function BentoRoot({
               <ClipContext.Provider value={clipboard}>
                 <TimerContext.Provider value={timer}>
                   <div
-                    className={settings.animationsEnabled ? 'cs-bento' : 'cs-bento no-motion'}
+                    className={motion ? 'cs-bento' : 'cs-bento no-motion'}
                     data-theme={theme.info.light ? 'light' : 'dark'}
                     style={theme.vars}
                   >
@@ -438,6 +445,7 @@ export const BentoRoot = memo(function BentoRoot({
                           shown === 'dashboard' ? 'view on v-dashboard' : 'view v-dashboard'
                         }
                         aria-hidden={shown !== 'dashboard'}
+                        {...(shown !== 'dashboard' ? ({ inert: '' } as object) : {})}
                       >
                         <ViewActiveContext.Provider value={shown === 'dashboard'}>
                           <Board
@@ -455,6 +463,7 @@ export const BentoRoot = memo(function BentoRoot({
                           key={id}
                           className={shown === id ? 'view on' : 'view'}
                           aria-hidden={shown !== id}
+                          {...(shown !== id ? ({ inert: '' } as object) : {})}
                         >
                           <ViewActiveContext.Provider value={shown === id}>
                             <TabBody id={id} board={board} />

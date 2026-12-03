@@ -235,7 +235,7 @@ export const WallpaperView: React.FC<WallpaperViewProps> = ({
           <button
             type="button"
             onClick={() => setFilterFavoritesOnly((prev) => !prev)}
-            className={`p-1.5 rounded-full border transition-all active:scale-95 pointer-events-auto cursor-pointer ${
+            className={`p-1.5 rounded-full border transition-[color,background-color,border-color,opacity,transform,box-shadow] active:scale-95 pointer-events-auto cursor-pointer ${
               filterFavoritesOnly ? 'shadow-sm' : 'opacity-70 hover:opacity-100'
             }`}
             style={{
@@ -266,7 +266,7 @@ export const WallpaperView: React.FC<WallpaperViewProps> = ({
             onClick={handleBrowseFolder}
             disabled={browsingFolder}
             title="Change wallpaper folder"
-            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-[11px] font-medium transition-all duration-200 hover:opacity-100 opacity-85 active:scale-95 pointer-events-auto cursor-pointer"
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-[11px] font-medium transition-[color,background-color,border-color,opacity,transform,box-shadow] duration-200 hover:opacity-100 opacity-85 active:scale-95 pointer-events-auto cursor-pointer"
             style={{
               background: 'var(--theme-card, rgba(255, 255, 255, 0.04))',
               border: '1px solid var(--theme-border, rgba(255, 255, 255, 0.07))',
@@ -281,7 +281,7 @@ export const WallpaperView: React.FC<WallpaperViewProps> = ({
             type="button"
             onClick={handleRescan}
             title="Refresh wallpapers"
-            className="p-1.5 rounded-full transition-all duration-200 hover:opacity-100 opacity-80 active:scale-95 pointer-events-auto cursor-pointer"
+            className="p-1.5 rounded-full transition-[color,background-color,border-color,opacity,transform,box-shadow] duration-200 hover:opacity-100 opacity-80 active:scale-95 pointer-events-auto cursor-pointer"
             style={{
               background: 'var(--theme-card, rgba(255, 255, 255, 0.04))',
               border: '1px solid var(--theme-border, rgba(255, 255, 255, 0.07))',
@@ -323,36 +323,26 @@ export const WallpaperView: React.FC<WallpaperViewProps> = ({
             const resBadge = getResolutionBadge(entry.resolution);
             const fallbackBg = FALLBACK_GRADIENTS[idx % FALLBACK_GRADIENTS.length];
             return (
-              // A div (not a button) so the nested favourite button is valid, focusable markup.
+              // Non-interactive card: the apply button and the favourite button are siblings.
               <div
                 key={entry.path}
-                role="button"
-                tabIndex={0}
-                aria-label={`Apply wallpaper ${friendlyTitle}`}
-                onClick={() => void handleSelectWallpaper(entry)}
-                onKeyDown={(e) => {
-                  if (e.target !== e.currentTarget) return;
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    void handleSelectWallpaper(entry);
-                  }
-                }}
-                className="group relative w-full aspect-video rounded-[13px] overflow-hidden focus:outline-none pointer-events-auto cursor-pointer"
+                className={`group relative w-full aspect-video rounded-[13px] overflow-hidden pointer-events-auto ${
+                  isApplying ? 'scale-[0.97]' : 'hover:scale-[1.03]'
+                }`}
                 style={{
                   background: entry.data_url ? undefined : fallbackBg,
-                  transform: isApplying ? 'scale(0.97)' : 'scale(1)',
                   transition: 'transform 200ms ease, box-shadow 250ms ease, opacity 300ms ease',
                   boxShadow: isActive
                     ? '0 0 0 2px var(--theme-accent), 0 4px 16px rgba(0, 0, 0, 0.4)'
                     : '0 4px 12px rgba(0, 0, 0, 0.22)',
                 }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.transform = 'scale(1.03)';
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.transform = 'scale(1)';
-                }}
               >
+                <button
+                  type="button"
+                  aria-label={`Apply wallpaper ${friendlyTitle}`}
+                  onClick={() => void handleSelectWallpaper(entry)}
+                  className="absolute inset-0 z-[5] rounded-[inherit] cursor-pointer focus-visible:outline-offset-[-3px]"
+                />
                 {entry.data_url && (
                   <img
                     ref={(el) => {
@@ -362,7 +352,7 @@ export const WallpaperView: React.FC<WallpaperViewProps> = ({
                     alt={friendlyTitle}
                     crossOrigin="anonymous"
                     loading="lazy"
-                    className="w-full h-full object-cover transition-all duration-300 ease-out brightness-100"
+                    className="w-full h-full object-cover transition-[color,background-color,border-color,opacity,transform,box-shadow] duration-300 ease-out brightness-100"
                   />
                 )}
 
@@ -370,7 +360,7 @@ export const WallpaperView: React.FC<WallpaperViewProps> = ({
                 <div className="absolute top-2 left-2 flex items-center gap-1 z-10 pointer-events-none">
                   {isActive && (
                     <div
-                      className="px-1.5 py-0.5 rounded-md text-[9px] font-mono font-bold tracking-wider backdrop-blur-md shadow-sm flex items-center gap-1"
+                      className="px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold tracking-wider backdrop-blur-md shadow-sm flex items-center gap-1"
                       style={{
                         background: 'var(--theme-accent)',
                         color: 'var(--theme-on-accent, #111)',
@@ -381,7 +371,7 @@ export const WallpaperView: React.FC<WallpaperViewProps> = ({
                     </div>
                   )}
                   <div
-                    className="px-1.5 py-0.5 rounded-md text-[9px] font-mono font-bold tracking-wider backdrop-blur-md shadow-sm"
+                    className="px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold tracking-wider backdrop-blur-md shadow-sm"
                     style={{
                       background: 'rgba(0, 0, 0, 0.65)',
                       color: 'var(--theme-accent)',
@@ -395,7 +385,7 @@ export const WallpaperView: React.FC<WallpaperViewProps> = ({
                 <button
                   type="button"
                   onClick={(e) => toggleFavorite(e, entry.path)}
-                  className={`absolute top-2 right-2 p-1.5 rounded-full backdrop-blur-md transition-all duration-200 z-10 pointer-events-auto cursor-pointer ${
+                  className={`absolute top-2 right-2 p-1.5 rounded-full backdrop-blur-md transition-[color,background-color,border-color,opacity,transform,box-shadow] duration-200 z-10 pointer-events-auto cursor-pointer ${
                     isFav
                       ? 'opacity-100 scale-105'
                       : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100'

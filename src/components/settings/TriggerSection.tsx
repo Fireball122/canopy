@@ -77,7 +77,7 @@ export function TriggerSection() {
               }`}
             >
               <div
-                className="h-2 rounded-b-md transition-all duration-150 shadow-[0_0_8px_var(--theme-accent)]"
+                className="h-2 rounded-b-md transition-[width,height] duration-150 shadow-[0_0_8px_var(--theme-accent)]"
                 style={{
                   width: `${Math.min(100, Math.max(10, (settings.triggerWidth / 1920) * 100))}%`,
                   height: `${Math.max(3, settings.triggerHeight * 0.8)}px`,

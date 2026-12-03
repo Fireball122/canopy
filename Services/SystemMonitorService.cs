@@ -102,7 +102,6 @@ public sealed class SystemMonitorService : IDisposable
     private static string? _staticCpuName;
     private static readonly string? NvidiaSmiPath = FindNvidiaSmi();
     private static readonly TimeSpan WmiQueryTimeout = TimeSpan.FromSeconds(3);
-    private const int MaxTerminalOutputChars = 200_000;
 
     /// <summary>
     /// Shares the host's process-wide logger so suppressed telemetry failures are recorded
@@ -342,7 +341,7 @@ public sealed class SystemMonitorService : IDisposable
             TryStartHeavyRefresh(nowTick);
         }
 
-        double[] coreUsages = SampleCoreUsages(cpuPercent);
+        double[] coreUsages = SampleCoreUsages();
         double? cpuTemp = _cachedCpuTempC is double t ? Math.Round(t, 1) : null;
         long uptimeSecs = Environment.TickCount64 / 1000L;
         long hours = uptimeSecs / 3600L;
@@ -377,7 +376,7 @@ public sealed class SystemMonitorService : IDisposable
         return snapshot;
     }
 
-    private double[] SampleCoreUsages(double overallCpu)
+    private double[] SampleCoreUsages()
     {
         var counters = _coreCounters;
         if (_countersReady && counters is { Length: > 0 })
@@ -398,13 +397,9 @@ public sealed class SystemMonitorService : IDisposable
             }
         }
 
-        int count = _cachedCoreUsages.Length;
-        var fallback = new double[count];
-        for (int i = 0; i < count; i++)
-        {
-            fallback[i] = Math.Round(Math.Clamp(overallCpu, 0.0, 100.0), 1);
-        }
-        return fallback;
+        // Per-core counters are not available yet: report unknown (zeros) rather than copying the
+        // overall figure into every core.
+        return new double[_cachedCoreUsages.Length];
     }
 
     private void RefreshHeavyTelemetry()
@@ -725,31 +720,18 @@ public sealed class SystemMonitorService : IDisposable
 
     private static bool IsBrowserIdentifier(string text)
     {
-        if (string.IsNullOrWhiteSpace(text))
-            return false;
-
-        string lower = text.ToLowerInvariant();
-        return lower.Contains("brave") ||
-               lower.Contains("brave.exe") ||
-               lower.Contains("bravehtml") ||
-               lower.Contains("zen") ||
-               lower.Contains("arc") ||
-               lower.Contains("vivaldi") ||
-               lower.Contains("opera") ||
-               lower.Contains("chrome") ||
-               lower.Contains("firefox") ||
-               lower.Contains("msedge") ||
-               lower.Contains("waterfox") ||
-               lower.Contains("librewolf");
+        return ContainsKeyword(text,
+            "brave", "bravehtml", "zen", "arc", "vivaldi", "opera", "chrome", "firefox", "msedge", "edge",
+            "waterfox", "librewolf");
     }
 
-    private static bool MatchesDefaultBrowserProgId(string appNameOrPath, string progId)
+    private static bool MatchesDefaultBrowserProgId(string appName, string progId)
     {
-        if (string.IsNullOrWhiteSpace(progId) || string.IsNullOrWhiteSpace(appNameOrPath))
+        if (string.IsNullOrWhiteSpace(progId) || string.IsNullOrWhiteSpace(appName))
             return false;
 
         string p = progId.ToLowerInvariant();
-        string a = appNameOrPath.ToLowerInvariant();
+        string a = appName.ToLowerInvariant();
 
         if (p.Contains("brave") && a.Contains("brave")) return true;
         if (p.Contains("chrome") && a.Contains("chrome")) return true;
@@ -757,47 +739,58 @@ public sealed class SystemMonitorService : IDisposable
         if (p.Contains("firefox") && a.Contains("firefox")) return true;
         if (p.Contains("vivaldi") && a.Contains("vivaldi")) return true;
         if (p.Contains("opera") && a.Contains("opera")) return true;
-        if (p.Contains("arc") && a.Contains("arc")) return true;
-        if (p.Contains("zen") && a.Contains("zen")) return true;
+        if (p.Contains("arc") && ContainsKeyword(a, "arc")) return true;
+        if (p.Contains("zen") && ContainsKeyword(a, "zen")) return true;
         return false;
     }
 
-    private static string ClassifyAppCategory(string name, string path, string parentFolder)
+    /// <summary>
+    /// Word-aware keyword match on an app display name: short keywords (up to 4 characters, such as
+    /// "arc" or "git") must be whole words, longer ones must start a word. Plain substring matching
+    /// classified "Marcus Tool" as a browser.
+    /// </summary>
+    private static bool ContainsKeyword(string text, params string[] keywords)
     {
-        string combined = $"{name} {path} {parentFolder}".ToLowerInvariant();
-        if (IsBrowserIdentifier(combined))
+        foreach (string keyword in keywords)
+        {
+            int from = 0;
+            while (from <= text.Length - keyword.Length)
+            {
+                int index = text.IndexOf(keyword, from, StringComparison.OrdinalIgnoreCase);
+                if (index < 0)
+                    break;
+
+                bool startsWord = index == 0 || !char.IsLetterOrDigit(text[index - 1]);
+                int end = index + keyword.Length;
+                bool endsWord = end == text.Length || !char.IsLetterOrDigit(text[end]);
+                if (startsWord && (keyword.Length > 4 || endsWord))
+                    return true;
+
+                from = index + 1;
+            }
+        }
+
+        return false;
+    }
+
+    private static string ClassifyAppCategory(string name, string parentFolder)
+    {
+        if (IsBrowserIdentifier(name))
             return "Browser";
 
-        if (combined.Contains("code") || combined.Contains("visual studio") || combined.Contains("git") ||
-            combined.Contains("wsl") || combined.Contains("terminal") || combined.Contains("powershell") ||
-            combined.Contains("docker") || combined.Contains("python") || combined.Contains("node"))
-        {
+        if (ContainsKeyword(name, "code", "visual studio", "git", "wsl", "terminal", "powershell", "docker", "python", "node"))
             return "Developer";
-        }
 
-        if (combined.Contains("cura") || combined.Contains("prusa") || combined.Contains("dwg") ||
-            combined.Contains("paint") || combined.Contains("blender") || combined.Contains("obs") ||
-            combined.Contains("photoshop") || combined.Contains("gimp") || combined.Contains("vlc") ||
-            combined.Contains("media player"))
-        {
+        if (ContainsKeyword(name, "cura", "prusa", "dwg", "paint", "blender", "obs", "photoshop", "gimp", "vlc", "media player"))
             return "Creative";
-        }
 
-        if (combined.Contains("word") || combined.Contains("excel") || combined.Contains("powerpoint") ||
-            combined.Contains("outlook") || combined.Contains("onenote") || combined.Contains("access") ||
-            combined.Contains("publisher") || combined.Contains("sticky notes") || combined.Contains("notepad") ||
-            combined.Contains("notion") || combined.Contains("obsidian"))
-        {
+        if (ContainsKeyword(name, "word", "excel", "powerpoint", "outlook", "onenote", "access", "publisher",
+                "sticky notes", "notepad", "notion", "obsidian"))
             return "Productivity";
-        }
 
-        if (combined.Contains("angry ip") || combined.Contains("tailscale") || combined.Contains("localsend") ||
-            combined.Contains("nextcloud") || combined.Contains("google drive") || combined.Contains("spacedesk") ||
-            combined.Contains("calc") || combined.Contains("snipping") || combined.Contains("7-zip") ||
-            combined.Contains("powertoys"))
-        {
+        if (ContainsKeyword(name, "angry ip", "tailscale", "localsend", "nextcloud", "google drive", "spacedesk",
+                "calc", "calculator", "snipping", "7-zip", "powertoys"))
             return "Utilities";
-        }
 
         if (string.IsNullOrWhiteSpace(parentFolder) ||
             string.Equals(parentFolder, "Programs", StringComparison.OrdinalIgnoreCase) ||
@@ -878,8 +871,8 @@ public sealed class SystemMonitorService : IDisposable
                         }
 
                         string parentFolder = Path.GetFileName(Path.GetDirectoryName(lnk) ?? string.Empty);
-                        string category = ClassifyAppCategory(name, lnk, parentFolder);
-                        bool isDefaultBrowser = category == "Browser" && MatchesDefaultBrowserProgId($"{name} {lnk}", defaultProgId);
+                        string category = ClassifyAppCategory(name, parentFolder);
+                        bool isDefaultBrowser = category == "Browser" && MatchesDefaultBrowserProgId(name, defaultProgId);
                         string desc = isDefaultBrowser
                             ? $"Default Web Browser ({defaultProgId})"
                             : category == "Browser"
@@ -990,6 +983,14 @@ public sealed class SystemMonitorService : IDisposable
         }
     }
 
+    // Bare executable names are limited to the built-in dock tools (wt.exe, notepad.exe, ...); anything
+    // else must be an absolute local path so a launch can never resolve through the working directory.
+    private static readonly System.Text.RegularExpressions.Regex BareExecutableName =
+        new(@"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}\.exe$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    private static readonly string[] AllowedLaunchSchemes =
+        ["http", "https", "ms-settings", "ms-availablenetworks", "spotify", "discord", "steam"];
+
     public static bool LaunchApp(string? target)
     {
         if (string.IsNullOrWhiteSpace(target))
@@ -997,30 +998,25 @@ public sealed class SystemMonitorService : IDisposable
 
         string trimmed = target.Trim();
 
-        // Security: reject UNC paths to avoid remote NTLM hash leaks
-        if (trimmed.StartsWith(@"\\", StringComparison.Ordinal) || trimmed.StartsWith("//", StringComparison.Ordinal))
+        if (Path.IsPathRooted(trimmed))
         {
-            Log.Write($"[LaunchApp] Blocked UNC path launch: {trimmed}");
-            return false;
-        }
-
-        // Validate URI schemes if absolute URI
-        if (Uri.TryCreate(trimmed, UriKind.Absolute, out Uri? uri))
-        {
-            string scheme = uri.Scheme.ToLowerInvariant();
-            if (scheme is not ("http" or "https" or "ms-settings" or "spotify" or "discord" or "steam"))
+            // Local path (including "C:\...\X.lnk", which Uri would otherwise parse as a file: URI).
+            // UNC / device paths are refused to avoid remote NTLM leaks.
+            string ext = Path.GetExtension(trimmed);
+            if (!PathGuard.IsSafeLocalPath(trimmed) ||
+                !(ext.Equals(".exe", StringComparison.OrdinalIgnoreCase) || ext.Equals(".lnk", StringComparison.OrdinalIgnoreCase)) ||
+                !File.Exists(trimmed))
             {
-                Log.Write($"[LaunchApp] Blocked disallowed URI scheme: {trimmed}");
+                Log.Write("[LaunchApp] Blocked local path launch");
                 return false;
             }
         }
-        else
+        else if (!BareExecutableName.IsMatch(trimmed))
         {
-            // Local paths: block dangerous script/command extensions
-            string ext = Path.GetExtension(trimmed).ToLowerInvariant();
-            if (ext is ".bat" or ".cmd" or ".vbs" or ".ps1" or ".js" or ".wsh" or ".hta" or ".scr")
+            if (!Uri.TryCreate(trimmed, UriKind.Absolute, out Uri? uri) ||
+                Array.IndexOf(AllowedLaunchSchemes, uri.Scheme.ToLowerInvariant()) < 0)
             {
-                Log.Write($"[LaunchApp] Blocked dangerous script extension: {trimmed}");
+                Log.Write("[LaunchApp] Blocked disallowed launch target");
                 return false;
             }
         }
@@ -1137,7 +1133,7 @@ public sealed class SystemMonitorService : IDisposable
             }
         }
         catch (Exception ex) { Log.WriteException(nameof(GetFastCpuName), ex); }
-        return "AMD/Intel x64 Processor";
+        return "Unknown";
     }
 
     private static string GetFastGpuName()
@@ -1200,7 +1196,7 @@ public sealed class SystemMonitorService : IDisposable
         }
         catch (Exception ex) { Log.WriteException(nameof(GetFastGpuName), ex); }
 
-        return "DirectX 3D Video Controller";
+        return "Unknown";
     }
 
     public static string GenerateFastfetchOutput()
@@ -1250,11 +1246,11 @@ public sealed class SystemMonitorService : IDisposable
             return "Error: Command exceeds maximum allowed length (2048 characters).";
         }
 
-        // Use absolute system path to powershell.exe to prevent binary planting
+        // Absolute system path to powershell.exe prevents binary planting.
         string powershellPath = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
         if (!File.Exists(powershellPath))
         {
-            powershellPath = "powershell.exe";
+            return "Error: Windows PowerShell was not found.";
         }
 
         Process? proc = null;
@@ -1267,41 +1263,36 @@ public sealed class SystemMonitorService : IDisposable
             var psi = new ProcessStartInfo
             {
                 FileName = powershellPath,
-                Arguments = $"-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -EncodedCommand {encoded}",
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
                 UseShellExecute = false,
                 CreateNoWindow = true
             };
+            psi.ArgumentList.Add("-NoProfile");
+            psi.ArgumentList.Add("-NonInteractive");
+            psi.ArgumentList.Add("-ExecutionPolicy");
+            psi.ArgumentList.Add("RemoteSigned");
+            psi.ArgumentList.Add("-EncodedCommand");
+            psi.ArgumentList.Add(encoded);
 
             proc = Process.Start(psi);
             if (proc is null)
                 return "Failed to start PowerShell process.";
 
-            Task<string> stdoutTask = proc.StandardOutput.ReadToEndAsync(cts.Token);
-            Task<string> stderrTask = proc.StandardError.ReadToEndAsync(cts.Token);
+            // Output is read with a hard cap and the process is killed the moment a stream exceeds it,
+            // so a runaway command can never buffer more than the cap in memory.
+            Process running = proc;
+            Task<string> stdoutTask = ReadCappedAsync(running.StandardOutput, running, cts.Token);
+            Task<string> stderrTask = ReadCappedAsync(running.StandardError, running, cts.Token);
 
             await Task.WhenAll(stdoutTask, stderrTask);
             await proc.WaitForExitAsync(cts.Token);
 
             string stdout = await stdoutTask;
             string stderr = await stderrTask;
-
-            // Cap output to 64 KB to prevent memory exhaustion
-            const int maxOutput = 64 * 1024;
-            if (stdout.Length > maxOutput) stdout = stdout[..maxOutput] + "\n...[Output truncated]";
-            if (stderr.Length > maxOutput) stderr = stderr[..maxOutput] + "\n...[Output truncated]";
-
             string combined = string.IsNullOrWhiteSpace(stderr)
                 ? stdout.TrimEnd()
                 : $"{stdout.TrimEnd()}\n{stderr.TrimEnd()}".Trim();
-
-            // A chatty command (recursive listings) can emit tens of MB in 8 s; posting all of it to
-            // the WebView freezes the terminal view.
-            if (combined.Length > MaxTerminalOutputChars)
-            {
-                combined = string.Concat(combined.AsSpan(0, MaxTerminalOutputChars), "\n… (output truncated)");
-            }
 
             return string.IsNullOrWhiteSpace(combined) ? "(Command completed with no output)" : combined;
         }
@@ -1318,6 +1309,31 @@ public sealed class SystemMonitorService : IDisposable
         finally
         {
             proc?.Dispose();
+        }
+    }
+
+    private const int MaxTerminalStreamChars = 64 * 1024;
+
+    private static async Task<string> ReadCappedAsync(StreamReader reader, Process process, CancellationToken token)
+    {
+        var sb = new StringBuilder();
+        var buffer = new char[4096];
+        while (true)
+        {
+            int read = await reader.ReadAsync(buffer.AsMemory(), token);
+            if (read == 0)
+                return sb.ToString();
+
+            int room = MaxTerminalStreamChars - sb.Length;
+            if (read > room)
+            {
+                sb.Append(buffer, 0, room);
+                sb.Append("\n...[Output truncated]");
+                try { process.Kill(entireProcessTree: true); } catch (Exception killEx) { Log.WriteException("TerminalCapKill", killEx); }
+                return sb.ToString();
+            }
+
+            sb.Append(buffer, 0, read);
         }
     }
 

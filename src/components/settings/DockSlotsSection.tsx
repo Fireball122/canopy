@@ -93,7 +93,7 @@ export function DockSlotsSection() {
         <button
           type="button"
           onClick={() => updateSettings({ pinnedApps: [...DEFAULT_PINNED_APPS, ''] })}
-          className="px-2 py-0.5 rounded text-[10px] font-mono border hover:bg-[var(--theme-surface-hover)] transition-all pointer-events-auto cursor-pointer"
+          className="px-2 py-0.5 rounded text-[10px] font-mono border hover:bg-[var(--theme-surface-hover)] transition-[color,background-color,border-color,opacity,transform,box-shadow] pointer-events-auto cursor-pointer"
           style={{
             borderColor: 'var(--theme-border)',
             color: 'var(--theme-text-secondary)',
@@ -113,7 +113,7 @@ export function DockSlotsSection() {
             <div
               key={`slot-${slotIdx}`}
               onClick={() => openAppPickerForSlot(slotIdx)}
-              className={`group relative p-1.5 rounded-xl border flex flex-col items-center justify-between min-h-[64px] transition-all hover:scale-[1.03] active:scale-95 pointer-events-auto cursor-pointer ${
+              className={`group relative p-1.5 rounded-xl border flex flex-col items-center justify-between min-h-[64px] transition-[color,background-color,border-color,opacity,transform,box-shadow] hover:scale-[1.03] active:scale-95 pointer-events-auto cursor-pointer ${
                 pickerSlotIndex === slotIdx ? 'ring-2 ring-[var(--theme-accent)] shadow-lg' : ''
               }`}
               style={{
@@ -154,7 +154,7 @@ export function DockSlotsSection() {
                     )}
                   </div>
                   <span
-                    className="text-[9px] font-medium truncate w-full px-0.5"
+                    className="text-[10px] font-medium truncate w-full px-0.5"
                     style={{ color: 'var(--theme-text-primary)' }}
                   >
                     {label}
@@ -163,7 +163,7 @@ export function DockSlotsSection() {
               ) : (
                 <div className="flex flex-col items-center gap-1 my-auto text-[var(--theme-text-muted)] group-hover:text-[var(--theme-accent)] transition-colors">
                   <Plus className="w-3.5 h-3.5" />
-                  <span className="text-[9px]">Slot {slotIdx + 1}</span>
+                  <span className="text-[10px]">Slot {slotIdx + 1}</span>
                 </div>
               )}
             </div>
@@ -225,7 +225,7 @@ export function DockSlotsSection() {
             <button
               type="button"
               onClick={handleBrowseExecutable}
-              className="p-1 rounded text-[var(--theme-text-secondary)] hover:text-[var(--theme-accent)] hover:bg-[var(--theme-surface-hover)] transition-all pointer-events-auto cursor-pointer shrink-0"
+              className="p-1 rounded text-[var(--theme-text-secondary)] hover:text-[var(--theme-accent)] hover:bg-[var(--theme-surface-hover)] transition-[color,background-color,border-color,opacity,transform,box-shadow] pointer-events-auto cursor-pointer shrink-0"
               title="Browse computer for an executable (.exe, .lnk)"
             >
               <FolderOpen className="w-3.5 h-3.5" />
@@ -275,7 +275,7 @@ export function DockSlotsSection() {
                     key={app.id}
                     type="button"
                     onClick={() => assignAppToSlot(pickerSlotIndex, app)}
-                    className="p-1.5 rounded-lg border flex items-center gap-2 text-left hover:bg-[var(--theme-surface-hover)] hover:border-[var(--theme-accent)] transition-all pointer-events-auto cursor-pointer group"
+                    className="p-1.5 rounded-lg border flex items-center gap-2 text-left hover:bg-[var(--theme-surface-hover)] hover:border-[var(--theme-accent)] transition-[color,background-color,border-color,opacity,transform,box-shadow] pointer-events-auto cursor-pointer group"
                     style={{
                       background: 'var(--theme-card)',
                       borderColor: 'var(--theme-border)',
@@ -299,7 +299,7 @@ export function DockSlotsSection() {
                       >
                         {app.name}
                       </div>
-                      <div className="text-[9px] text-[var(--theme-text-muted)] truncate">
+                      <div className="text-[10px] text-[var(--theme-text-muted)] truncate">
                         {app.category || app.path}
                       </div>
                     </div>

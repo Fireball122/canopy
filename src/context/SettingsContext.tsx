@@ -514,7 +514,6 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       topHoverTrigger: settings.topHoverTrigger,
       appWidth: settings.appWidth,
       appHeight: settings.appHeight,
-      appScale: settings.appScale,
       pauseInFullscreen: settings.pauseTriggerInFullscreen,
       pauseInPresentation: settings.pauseTriggerDuringPresentations,
       quietHoursEnabled: settings.quietHoursEnabled,
@@ -538,7 +537,6 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     settings.topHoverTrigger,
     settings.appWidth,
     settings.appHeight,
-    settings.appScale,
     settings.pauseTriggerInFullscreen,
     settings.pauseTriggerDuringPresentations,
     settings.quietHoursEnabled,
@@ -554,6 +552,15 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     settings.globalHotkey,
     settings.diagnosticLogging,
   ]);
+
+  // The host refuses terminal commands unless told otherwise; wait for the host copy of the
+  // settings so a stale localStorage value can never enable it.
+  useEffect(() => {
+    if (!hydratedFromHost) return;
+    void setHostConfig({ terminalEnabled: settings.showTerminalTab }).catch((error: unknown) =>
+      console.error('Failed to push terminal gate to host:', error),
+    );
+  }, [hydratedFromHost, settings.showTerminalTab]);
 
   const updateSettings = useCallback(
     (partial: Partial<CanopySettings>) => {

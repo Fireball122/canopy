@@ -75,9 +75,10 @@ public sealed class FpsService : IDisposable
     private readonly FrameSeries _dxgi = new();
     private readonly FrameSeries _krnl = new();
     private readonly Queue<double> _history = new();
+    private double[] _timesBuffer = [];
+    private double[] _deltaBuffer = [];
 
     private TraceEventSession? _session;
-    private Task? _sessionTask;
     private Timer? _timer;
     private bool _running;
     private string? _failureStatus;
@@ -118,15 +119,18 @@ public sealed class FpsService : IDisposable
             _snapshot = FpsSnapshot.Idle;
             _timer?.Dispose();
             _timer = new Timer(_ => Tick(), null, 500, 500);
-            _sessionTask = Task.Run(RunSession);
+            _ = Task.Run(RunSession);
             _log.Write("[fps] tracking started");
         }
     }
 
-    /// <summary>Stops the ETW session and the sampling timer (idempotent).</summary>
+    /// <summary>
+    /// Stops the ETW session and the sampling timer (idempotent). Never waits for the session thread:
+    /// it unwinds on its own once the session is stopped, so neither the UI thread nor shutdown can
+    /// hang on it.
+    /// </summary>
     public void Stop()
     {
-        Task? task;
         lock (_lifecycle)
         {
             if (!_running)
@@ -145,14 +149,6 @@ public sealed class FpsService : IDisposable
             {
                 _log.WriteException("[fps] session stop", ex);
             }
-
-            task = _sessionTask;
-            _sessionTask = null;
-        }
-
-        if (task is not null && !task.Wait(3000))
-        {
-            _log.Write("[fps] session thread did not finish within 3s");
         }
 
         lock (_gate)
@@ -175,9 +171,10 @@ public sealed class FpsService : IDisposable
 
     private void RunSession()
     {
+        TraceEventSession? session = null;
         try
         {
-            using var session = new TraceEventSession(SessionName);
+            session = new TraceEventSession(SessionName);
             lock (_lifecycle)
             {
                 if (!_running)
@@ -210,8 +207,14 @@ public sealed class FpsService : IDisposable
         {
             lock (_lifecycle)
             {
-                _session = null;
+                // A restart may already own _session; only clear our own.
+                if (ReferenceEquals(_session, session))
+                {
+                    _session = null;
+                }
             }
+
+            session?.Dispose();
         }
     }
 
@@ -407,8 +410,16 @@ public sealed class FpsService : IDisposable
                 return;
             }
 
-            double[] times = series.Times.ToArray();
-            int n = times.Length;
+            // Reused buffers: this runs every 500 ms for the whole game session.
+            int n = series.Times.Count;
+            if (_timesBuffer.Length < n)
+            {
+                _timesBuffer = new double[n * 2];
+                _deltaBuffer = new double[n * 2];
+            }
+
+            double[] times = _timesBuffer;
+            series.Times.CopyTo(times, 0);
             double last = times[n - 1];
 
             // Frames within the final second.
@@ -425,15 +436,15 @@ public sealed class FpsService : IDisposable
             double spanAll = last - times[0];
             double avg = spanAll > 0 ? (n - 1) * 1000.0 / spanAll : 0;
 
-            var deltas = new double[n - 1];
+            double[] deltas = _deltaBuffer;
             for (int i = 1; i < n; i++)
             {
                 deltas[i - 1] = times[i] - times[i - 1];
             }
 
-            Array.Sort(deltas);
-            double low1 = WorstMeanFps(deltas, 0.01);
-            double low01 = WorstMeanFps(deltas, 0.001);
+            Array.Sort(deltas, 0, n - 1);
+            double low1 = WorstMeanFps(deltas, n - 1, 0.01);
+            double low01 = WorstMeanFps(deltas, n - 1, 0.001);
 
             // Sparkline: one real measured value per 500ms tick, last 60 samples (~30s).
             _history.Enqueue(Math.Round(fps, 1));
@@ -456,12 +467,12 @@ public sealed class FpsService : IDisposable
         }
     }
 
-    /// <summary>Mean of the slowest <paramref name="fraction"/> of frames, expressed as FPS. <paramref name="sortedDeltas"/> ascending.</summary>
-    private static double WorstMeanFps(double[] sortedDeltas, double fraction)
+    /// <summary>Mean of the slowest <paramref name="fraction"/> of the first <paramref name="length"/> frames, expressed as FPS. Deltas ascending.</summary>
+    private static double WorstMeanFps(double[] sortedDeltas, int length, double fraction)
     {
-        int count = Math.Max(1, (int)Math.Ceiling(sortedDeltas.Length * fraction));
+        int count = Math.Max(1, (int)Math.Ceiling(length * fraction));
         double sum = 0;
-        for (int i = sortedDeltas.Length - count; i < sortedDeltas.Length; i++)
+        for (int i = length - count; i < length; i++)
         {
             sum += sortedDeltas[i];
         }

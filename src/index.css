@@ -6,6 +6,14 @@
 :root {
   --glass-blur: 24px;
   --glass-opacity: 0.92;
+  /* Destructive/error accent (not part of the wallpaper palette); light mode darkens it for contrast. */
+  --theme-danger: #f38ba8;
+  --theme-danger-soft: rgba(243, 139, 168, 0.15);
+}
+
+html[data-theme="light"] {
+  --theme-danger: #be123c;
+  --theme-danger-soft: rgba(190, 18, 60, 0.1);
 }
 
 /* Colour transitions live only on the theme-coloured surfaces (glass shell, cards, pills).
@@ -270,7 +278,9 @@ html[data-theme="light"] .hover\:text-white\/70:hover {
 }
 
 /* Status colours: the -300/-400/-500 tints are tuned for dark glass and drop to 1.5–2.8:1 on
-   white cards (errors, "Disconnect", success checks). Use the -600/-700 shades in light mode. */
+   white cards (errors, "Disconnect", success checks). Use the -600/-700 shades in light mode.
+   Any NEW status text colour (text-<hue>-300/400/500) must get a mapping here; tinted
+   bg-*-500/10..15 chips and border-*-500/30 are translucent and need none. */
 html[data-theme="light"] .text-red-400,
 html[data-theme="light"] .hover\:text-red-300:hover,
 html[data-theme="light"] .hover\:text-red-400:hover {
@@ -331,7 +341,7 @@ html[data-theme="light"] input[class*="bg-white"] {
 }
 
 html[data-theme="light"] input::placeholder {
-  color: rgba(15, 23, 42, 0.45) !important;
+  color: rgba(15, 23, 42, 0.58) !important;
 }
 
 /* ---------- Scrollbar ---------- */

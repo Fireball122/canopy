@@ -149,7 +149,7 @@ export const CanopyMascot: React.FC<CanopyMascotProps> = ({
         <img
           src={isPlaying ? activeGifUrl : frozenGifDataUrl || activeGifUrl}
           alt="Canopy Mascot"
-          className="max-h-full max-w-full h-full w-auto object-contain rounded-xl drop-shadow-md transition-all duration-300 scale-95"
+          className="max-h-full max-w-full h-full w-auto object-contain rounded-xl drop-shadow-md transition-[color,background-color,border-color,opacity,transform,box-shadow] duration-300 scale-95"
           style={{ opacity: isPlaying ? 1 : 0.85 }}
         />
       </div>

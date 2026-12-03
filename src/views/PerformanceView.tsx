@@ -120,7 +120,7 @@ const ConcentricDualArcGauge: React.FC<ConcentricGaugeProps> = ({
             strokeDasharray={outerCircumference}
             strokeDashoffset={outerOffset}
             strokeLinecap="round"
-            className="transition-all duration-500 ease-out"
+            className="transition-[stroke-dashoffset] duration-500 ease-out"
             style={{
               filter: `drop-shadow(0 0 8px ${outerColor}55)`,
             }}
@@ -146,7 +146,7 @@ const ConcentricDualArcGauge: React.FC<ConcentricGaugeProps> = ({
             strokeDasharray={innerCircumference}
             strokeDashoffset={innerOffset}
             strokeLinecap="round"
-            className="transition-all duration-500 ease-out"
+            className="transition-[stroke-dashoffset] duration-500 ease-out"
             style={{
               filter: `drop-shadow(0 0 6px ${innerColor}44)`,
             }}
@@ -443,7 +443,7 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({ stats, initial
             <button
               type="button"
               onClick={() => toggleNetworkViewMode('bars')}
-              className={`px-2 py-0.5 rounded-full text-[9.5px] font-mono transition-all pointer-events-auto cursor-pointer ${
+              className={`px-2 py-0.5 rounded-full text-[10px] font-mono transition-[color,background-color,border-color,opacity,transform,box-shadow] pointer-events-auto cursor-pointer ${
                 networkViewMode === 'bars'
                   ? 'bg-[var(--theme-card)] font-semibold shadow-sm text-white'
                   : 'opacity-60 hover:opacity-100 text-[var(--theme-text-secondary)]'
@@ -454,7 +454,7 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({ stats, initial
             <button
               type="button"
               onClick={() => toggleNetworkViewMode('graph')}
-              className={`px-2 py-0.5 rounded-full text-[9.5px] font-mono transition-all pointer-events-auto cursor-pointer ${
+              className={`px-2 py-0.5 rounded-full text-[10px] font-mono transition-[color,background-color,border-color,opacity,transform,box-shadow] pointer-events-auto cursor-pointer ${
                 networkViewMode === 'graph'
                   ? 'bg-[var(--theme-card)] font-semibold shadow-sm text-white'
                   : 'opacity-60 hover:opacity-100 text-[var(--theme-text-secondary)]'
@@ -491,7 +491,7 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({ stats, initial
                 style={{ background: 'var(--theme-track, rgba(255, 255, 255, 0.08))' }}
               >
                 <div
-                  className="h-full rounded-full transition-all duration-300"
+                  className="h-full rounded-full transition-[width,background-color] duration-300"
                   style={{
                     width: `${downBarPercent}%`,
                     background:
@@ -525,7 +525,7 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({ stats, initial
                 style={{ background: 'var(--theme-track, rgba(255, 255, 255, 0.08))' }}
               >
                 <div
-                  className="h-full rounded-full transition-all duration-300"
+                  className="h-full rounded-full transition-[width,background-color] duration-300"
                   style={{
                     width: `${upBarPercent}%`,
                     background:
@@ -595,7 +595,7 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({ stats, initial
         <button
           type="button"
           onClick={() => setDetailsOpen((prev) => !prev)}
-          className="px-4 py-1 rounded-full border text-xs font-mono font-medium flex items-center gap-1.5 transition-all hover:scale-[1.02] active:scale-95 pointer-events-auto cursor-pointer"
+          className="px-4 py-1 rounded-full border text-xs font-mono font-medium flex items-center gap-1.5 transition-[color,background-color,border-color,opacity,transform,box-shadow] hover:scale-[1.02] active:scale-95 pointer-events-auto cursor-pointer"
           style={{
             background: 'var(--theme-card, rgba(255, 255, 255, 0.04))',
             borderColor: detailsOpen ? 'var(--theme-accent)' : 'var(--theme-border)',
@@ -618,7 +618,7 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({ stats, initial
 
       {/* Expandable Details Drawer: Per-Core CPU Thread Bars + Top 5 Processes Table */}
       {detailsOpen && (
-        <div className="grid grid-cols-12 gap-2.5 shrink-0 pb-1 transition-all duration-200">
+        <div className="grid grid-cols-12 gap-2.5 shrink-0 pb-1 transition-[color,background-color,border-color,opacity,transform,box-shadow] duration-200">
           {/* Left 6 Cols: Per-Core CPU Thread Utilization Bars */}
           <div
             className="col-span-6 bento-card p-3 flex flex-col justify-between gap-2"
@@ -661,7 +661,7 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({ stats, initial
                     borderColor: 'var(--theme-border, rgba(255, 255, 255, 0.06))',
                   }}
                 >
-                  <div className="flex items-center justify-between text-[9px] font-mono tabular-nums">
+                  <div className="flex items-center justify-between text-[10px] font-mono tabular-nums">
                     <span
                       style={{ color: 'var(--theme-text-secondary, rgba(205, 214, 244, 0.68))' }}
                     >
@@ -679,7 +679,7 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({ stats, initial
                     style={{ background: 'var(--theme-track, rgba(255, 255, 255, 0.08))' }}
                   >
                     <div
-                      className="h-full rounded-full transition-all duration-300"
+                      className="h-full rounded-full transition-[width,background-color] duration-300"
                       style={{
                         width: `${Math.max(4, load)}%`,
                         background:
@@ -736,7 +736,7 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({ stats, initial
 
             {/* Table Header */}
             <div
-              className="grid grid-cols-12 px-2 py-1 rounded-lg text-[9px] font-mono uppercase tracking-wider"
+              className="grid grid-cols-12 px-2 py-1 rounded-lg text-[10px] font-mono uppercase tracking-wider"
               style={{
                 background: 'var(--theme-track, rgba(255, 255, 255, 0.04))',
                 color: 'var(--theme-text-secondary, rgba(205, 214, 244, 0.68))',

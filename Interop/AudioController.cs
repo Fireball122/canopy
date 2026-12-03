@@ -619,9 +619,10 @@ public sealed class AudioController : IDisposable, IMMNotificationClient
     }
 
     // Microphone Controls
+    /// <summary>Mic input level 0-100, or 0 when no microphone is available (never an invented value).</summary>
     public float GetMicVolumePercent()
     {
-        float percent = 75f;
+        float percent = 0f;
         _ = TryWithEndpoint(true, "GetMicVolume", ep => percent = Math.Clamp(ep.MasterVolumeLevelScalar * 100f, 0f, 100f));
         return percent;
     }

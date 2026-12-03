@@ -318,7 +318,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <div className="flex items-start justify-between w-full">
               <div className="min-w-0">
                 <span
-                  className="text-[9px] font-mono uppercase tracking-wider flex items-center gap-1"
+                  className="text-[10px] font-mono uppercase tracking-wider flex items-center gap-1"
                   style={{ color: 'var(--theme-text-secondary)' }}
                 >
                   <MapPin
@@ -366,7 +366,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               </span>
               {weather.isLive && (
                 <span
-                  className="tabular-nums font-mono text-[9px] shrink-0"
+                  className="tabular-nums font-mono text-[10px] shrink-0"
                   style={{ color: 'var(--theme-text-secondary)' }}
                 >
                   {weather.low}°/{weather.high}°
@@ -384,7 +384,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         >
           <div className="flex items-center justify-between">
             <span
-              className="text-[9px] font-mono uppercase tracking-widest flex items-center gap-1"
+              className="text-[10px] font-mono uppercase tracking-widest flex items-center gap-1"
               style={{ color: 'var(--theme-text-secondary)' }}
             >
               <Clock className="w-2.5 h-2.5" style={{ color: 'var(--theme-accent)' }} />
@@ -394,7 +394,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               {settings.showBatteryChip &&
                 (battery?.has_battery ? (
                   <span
-                    className="px-1.5 py-0.5 rounded-md text-[9px] font-mono flex items-center gap-1"
+                    className="px-1.5 py-0.5 rounded-md text-[10px] font-mono flex items-center gap-1"
                     style={{
                       background: 'var(--theme-track)',
                       color: battery.charging
@@ -416,7 +416,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   </span>
                 ) : (
                   <span
-                    className="px-1.5 py-0.5 rounded-md text-[9px] font-mono flex items-center gap-1"
+                    className="px-1.5 py-0.5 rounded-md text-[10px] font-mono flex items-center gap-1"
                     style={{
                       background: 'var(--theme-track)',
                       color: 'var(--theme-accent)',
@@ -429,7 +429,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 ))}
               {!use24Hour && (
                 <span
-                  className="px-1.5 py-0.5 rounded-md text-[9px] font-mono"
+                  className="px-1.5 py-0.5 rounded-md text-[10px] font-mono"
                   style={{
                     background: 'var(--theme-track)',
                     color: 'var(--theme-accent)',
@@ -485,7 +485,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               {dayName}, {monthName} {dateNum}
             </span>
             <span
-              className="text-[9px] font-mono flex items-center gap-1 shrink-0 whitespace-nowrap tabular-nums"
+              className="text-[10px] font-mono flex items-center gap-1 shrink-0 whitespace-nowrap tabular-nums"
               style={{ color: 'var(--theme-text-secondary)' }}
               title={`System Uptime: ${stats.uptime_formatted || compactUptime}`}
             >
@@ -533,7 +533,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     // Host failure is surfaced by the bridge-error toast; keep the real state.
                   }
                 }}
-                className="canopy-pill px-2 py-1 flex items-center gap-1 text-[10px] font-medium transition-all hover:scale-105 active:scale-95 cursor-pointer pointer-events-auto"
+                className="canopy-pill px-2 py-1 flex items-center gap-1 text-[10px] font-medium transition-[color,background-color,border-color,opacity,transform,box-shadow] hover:scale-105 active:scale-95 cursor-pointer pointer-events-auto"
                 style={{
                   background: caffeineActive ? 'var(--theme-accent)' : 'var(--theme-track)',
                   color: caffeineActive
@@ -561,7 +561,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     // Host failure is surfaced by the bridge-error toast; do not fake a toggle.
                   }
                 }}
-                className="canopy-pill px-2 py-1 flex items-center gap-1 text-[10px] font-medium transition-all hover:scale-105 active:scale-95 cursor-pointer pointer-events-auto"
+                className="canopy-pill px-2 py-1 flex items-center gap-1 text-[10px] font-medium transition-[color,background-color,border-color,opacity,transform,box-shadow] hover:scale-105 active:scale-95 cursor-pointer pointer-events-auto"
                 style={{
                   background: dndActive ? 'var(--theme-accent)' : 'var(--theme-track)',
                   color: dndActive
@@ -582,7 +582,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <button
                 type="button"
                 onClick={() => void triggerScreenSnip()}
-                className="canopy-pill px-2 py-1 flex items-center gap-1 text-[10px] font-medium transition-all hover:scale-105 active:scale-95 cursor-pointer pointer-events-auto"
+                className="canopy-pill px-2 py-1 flex items-center gap-1 text-[10px] font-medium transition-[color,background-color,border-color,opacity,transform,box-shadow] hover:scale-105 active:scale-95 cursor-pointer pointer-events-auto"
                 style={{
                   background: 'var(--theme-track)',
                   color: 'var(--theme-text-secondary)',
@@ -607,7 +607,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             }}
           >
             <span
-              className="text-[9px] font-mono uppercase tracking-wider"
+              className="text-[10px] font-mono uppercase tracking-wider"
               style={{ color: 'var(--theme-text-secondary)' }}
             >
               Quick Launch
@@ -627,7 +627,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       key={`empty-${slotIdx}`}
                       type="button"
                       onClick={() => onNavigateTab('settings')}
-                      className="w-6 h-6 rounded-md border border-dashed border-white/20 flex items-center justify-center text-white/30 hover:text-white/70 hover:border-white/40 transition-all pointer-events-auto cursor-pointer"
+                      className="w-6 h-6 rounded-md border border-dashed border-white/20 flex items-center justify-center text-white/30 hover:text-white/70 hover:border-white/40 transition-[color,background-color,border-color,opacity,transform,box-shadow] pointer-events-auto cursor-pointer"
                       title={`Slot ${slotIdx + 1} Empty — Click to configure in Settings`}
                     >
                       <Plus className="w-2.5 h-2.5" />
@@ -653,7 +653,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     key={`${appId}-${slotIdx}`}
                     type="button"
                     onClick={() => void launchApp(app.path)}
-                    className="w-6 h-6 rounded-md flex items-center justify-center transition-all duration-150 hover:scale-110 active:scale-95 pointer-events-auto cursor-pointer"
+                    className="w-6 h-6 rounded-md flex items-center justify-center transition-[color,background-color,border-color,opacity,transform,box-shadow] duration-150 hover:scale-110 active:scale-95 pointer-events-auto cursor-pointer"
                     style={{
                       background: 'var(--theme-track)',
                       border: '1px solid var(--theme-border)',
@@ -699,7 +699,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       <div className="flex-1 min-w-[185px] h-full bento-card p-2.5 flex flex-col justify-between relative overflow-hidden">
         <div className="flex items-center justify-between shrink-0">
           <span
-            className="text-[9px] font-mono uppercase tracking-widest flex items-center gap-1"
+            className="text-[10px] font-mono uppercase tracking-widest flex items-center gap-1"
             style={{ color: 'var(--theme-accent)' }}
           >
             <Disc className={`w-3 h-3 ${isMusicPlaying ? 'animate-spin' : ''}`} />
@@ -710,7 +710,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               type="button"
               onClick={() => setSessionDropdownOpen((prev) => !prev)}
               title="Click to switch audio output device or active media stream"
-              className="text-[9px] font-mono truncate max-w-[125px] px-1.5 py-0.5 rounded border flex items-center gap-1 transition-all cursor-pointer hover:border-[var(--theme-accent)] select-none active:scale-95"
+              className="text-[10px] font-mono truncate max-w-[125px] px-1.5 py-0.5 rounded border flex items-center gap-1 transition-[color,background-color,border-color,opacity,transform,box-shadow] cursor-pointer hover:border-[var(--theme-accent)] select-none active:scale-95"
               style={{
                 color: 'var(--theme-text-primary)',
                 background: 'var(--theme-card, rgba(255, 255, 255, 0.05))',
@@ -739,7 +739,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 {/* Physical Audio Output Devices (Speakers / Headphones / Earbuds) */}
                 {audioOutputs.length > 0 && (
                   <div className="flex flex-col gap-0.5">
-                    <div className="flex items-center justify-between px-2 py-0.5 text-[9px] font-mono uppercase tracking-wider text-[var(--theme-accent)] border-b border-[var(--theme-border)]">
+                    <div className="flex items-center justify-between px-2 py-0.5 text-[10px] font-mono uppercase tracking-wider text-[var(--theme-accent)] border-b border-[var(--theme-border)]">
                       <span>Audio Outputs</span>
                       <Headphones className="w-2.5 h-2.5" />
                     </div>
@@ -749,7 +749,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           key={dev.id}
                           type="button"
                           onClick={() => void handleSelectAudioDevice(dev)}
-                          className="flex items-center justify-between gap-1.5 px-2 py-1 rounded-md text-left text-[9.5px] font-medium transition-colors hover:bg-white/10 cursor-pointer"
+                          className="flex items-center justify-between gap-1.5 px-2 py-1 rounded-md text-left text-[10px] font-medium transition-colors hover:bg-white/10 cursor-pointer"
                           style={{
                             background: dev.is_default ? 'var(--theme-track)' : 'transparent',
                             color: dev.is_default
@@ -770,7 +770,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 {/* Active Media Sessions */}
                 {media.sessions && media.sessions.length > 0 && (
                   <div className="flex flex-col gap-0.5">
-                    <div className="flex items-center justify-between px-2 py-0.5 text-[9px] font-mono uppercase tracking-wider text-[var(--theme-text-secondary)] border-b border-[var(--theme-border)]">
+                    <div className="flex items-center justify-between px-2 py-0.5 text-[10px] font-mono uppercase tracking-wider text-[var(--theme-text-secondary)] border-b border-[var(--theme-border)]">
                       <span>App Streams</span>
                       <span className="tabular-nums">{media.sessions.length}</span>
                     </div>
@@ -790,7 +790,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                               background: isCur ? 'var(--theme-track)' : 'transparent',
                             }}
                           >
-                            <span className="text-[9.5px] truncate text-[var(--theme-text-primary)]">
+                            <span className="text-[10px] truncate text-[var(--theme-text-primary)]">
                               {sess.app_name || 'App'}
                             </span>
                             {isCur && (
@@ -809,7 +809,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     setSessionDropdownOpen(false);
                     onNavigateTab('media');
                   }}
-                  className="w-full mt-0.5 pt-1 border-t border-[var(--theme-border)] px-2 py-1 rounded-md text-[9px] font-mono flex items-center justify-between text-[var(--theme-accent)] hover:bg-white/5 transition-colors cursor-pointer"
+                  className="w-full mt-0.5 pt-1 border-t border-[var(--theme-border)] px-2 py-1 rounded-md text-[10px] font-mono flex items-center justify-between text-[var(--theme-accent)] hover:bg-white/5 transition-colors cursor-pointer"
                 >
                   <span className="flex items-center gap-1">
                     <Sliders className="w-2.5 h-2.5" />
@@ -869,20 +869,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 strokeDashoffset={vinylDashoffset}
                 strokeLinecap="round"
                 fill="transparent"
-                className="transition-all duration-300 ease-out"
+                className="transition-[stroke-dashoffset] duration-300 ease-out"
               />
             </svg>
 
-            <div
-              role="button"
-              tabIndex={0}
+            <button
+              type="button"
+              aria-label={isMusicPlaying ? 'Pause' : 'Play'}
               onClick={() => onMediaControl('play_pause')}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  onMediaControl('play_pause');
-                }
-              }}
               onWheel={(e) => {
                 e.stopPropagation();
                 if (!canSeek || e.deltaY === 0) return;
@@ -916,7 +910,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   </div>
                 </>
               )}
-            </div>
+            </button>
           </div>
         </div>
 
@@ -947,7 +941,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             return (
               <div
                 key={i}
-                className="flex-1 rounded-t-sm transition-all duration-75"
+                className="flex-1 rounded-t-sm transition-[height,background-color] duration-75"
                 style={{
                   height: `${heightPercent}%`,
                   background: 'linear-gradient(180deg, var(--theme-accent), var(--theme-border))',
@@ -963,7 +957,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <button
             type="button"
             onClick={onPrev}
-            className="p-1.5 rounded-full transition-all active:scale-90 pointer-events-auto cursor-pointer"
+            className="p-1.5 rounded-full transition-[color,background-color,border-color,opacity,transform,box-shadow] active:scale-90 pointer-events-auto cursor-pointer"
             style={{ background: 'var(--theme-track)', color: 'var(--theme-text-primary)' }}
             title="Previous Track"
           >
@@ -972,7 +966,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <button
             type="button"
             onClick={onPlayPause}
-            className="p-2 rounded-full transition-all active:scale-95 pointer-events-auto cursor-pointer shadow-md"
+            className="p-2 rounded-full transition-[color,background-color,border-color,opacity,transform,box-shadow] active:scale-95 pointer-events-auto cursor-pointer shadow-md"
             style={{
               background: 'var(--theme-accent)',
               color: 'var(--theme-on-accent, #11111b)',
@@ -988,7 +982,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <button
             type="button"
             onClick={onNext}
-            className="p-1.5 rounded-full transition-all active:scale-90 pointer-events-auto cursor-pointer"
+            className="p-1.5 rounded-full transition-[color,background-color,border-color,opacity,transform,box-shadow] active:scale-90 pointer-events-auto cursor-pointer"
             style={{ background: 'var(--theme-track)', color: 'var(--theme-text-primary)' }}
             title="Next Track"
           >

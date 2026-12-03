@@ -219,7 +219,7 @@ export const TerminalView: React.FC<TerminalViewProps> = ({ stats }) => {
               type="button"
               onClick={() => void executeCommand(preset.cmd)}
               disabled={terminalLoading}
-              className="px-2 py-0.5 rounded-md text-[10px] transition-all pointer-events-auto cursor-pointer disabled:opacity-40 disabled:cursor-default"
+              className="px-2 py-0.5 rounded-md text-[10px] transition-[color,background-color,border-color,opacity,transform,box-shadow] pointer-events-auto cursor-pointer disabled:opacity-40 disabled:cursor-default"
               style={{
                 background: 'var(--theme-track)',
                 border: '1px solid var(--theme-border)',
@@ -243,7 +243,10 @@ export const TerminalView: React.FC<TerminalViewProps> = ({ stats }) => {
               <span className="font-semibold" style={{ color: 'var(--theme-text-primary)' }}>
                 {item.command}
               </span>
-              <span className="text-[9px] ml-auto" style={{ color: 'var(--theme-text-secondary)' }}>
+              <span
+                className="text-[10px] ml-auto"
+                style={{ color: 'var(--theme-text-secondary)' }}
+              >
                 {item.timestamp}
               </span>
             </div>
@@ -252,7 +255,7 @@ export const TerminalView: React.FC<TerminalViewProps> = ({ stats }) => {
               className="p-2.5 rounded-lg whitespace-pre-wrap font-mono text-[11px] leading-snug overflow-x-auto"
               style={{
                 background: 'var(--theme-track, rgba(0, 0, 0, 0.35))',
-                color: item.isError ? '#f38ba8' : 'var(--theme-text-primary)',
+                color: item.isError ? 'var(--theme-danger)' : 'var(--theme-text-primary)',
                 border: '1px solid var(--theme-border)',
               }}
             >
@@ -288,7 +291,7 @@ export const TerminalView: React.FC<TerminalViewProps> = ({ stats }) => {
         <button
           type="submit"
           disabled={terminalLoading || !terminalInput.trim()}
-          className="px-2.5 py-1 rounded-lg flex items-center gap-1.5 text-[11px] font-sans font-medium transition-all disabled:opacity-40 pointer-events-auto cursor-pointer"
+          className="px-2.5 py-1 rounded-lg flex items-center gap-1.5 text-[11px] font-sans font-medium transition-[color,background-color,border-color,opacity,transform,box-shadow] disabled:opacity-40 pointer-events-auto cursor-pointer"
           style={{
             background: 'var(--theme-accent)',
             color: 'var(--theme-on-accent, #11111b)',

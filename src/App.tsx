@@ -64,7 +64,6 @@ import {
   setDropdownOpen,
   setMasterVolume,
   setTopHoverTrigger,
-  setWindowSize,
   type WallpaperEntry,
   setMicMute as writeMicMute,
   setMicVolume as writeMicVolume,
@@ -76,17 +75,8 @@ import {
   initializeSystemThemeWatcher,
 } from './services/palette';
 import { fetchWeather, type WeatherData } from './services/weather';
-import { AppsView } from './views/AppsView';
-import { DashboardView } from './views/DashboardView';
-import { MediaView } from './views/MediaView';
-import { NetworkView } from './views/NetworkView';
-import { PerformanceView } from './views/PerformanceView';
-import { PowerView } from './views/PowerView';
-import { SettingsView } from './views/SettingsView';
+import { ShellBoundary } from './shellBoundary';
 import type { StyleShellProps } from './views/styles/types';
-import { TerminalView } from './views/TerminalView';
-import { WallpaperView } from './views/WallpaperView';
-import { WeatherView } from './views/WeatherView';
 
 const STYLE_SHELLS = {
   island: lazy(() =>
@@ -100,6 +90,24 @@ const STYLE_SHELLS = {
   ),
   bento: lazy(() => import('./views/styles/BentoShell').then((m) => ({ default: m.BentoShell }))),
 };
+
+// One chunk for all classic views: shell styles never download them.
+const loadClassicViews = () => import('./classicViews');
+const AppsView = lazy(() => loadClassicViews().then((m) => ({ default: m.AppsView })));
+const DashboardView = lazy(() => loadClassicViews().then((m) => ({ default: m.DashboardView })));
+const MediaView = lazy(() => loadClassicViews().then((m) => ({ default: m.MediaView })));
+const NetworkView = lazy(() => loadClassicViews().then((m) => ({ default: m.NetworkView })));
+const PerformanceView = lazy(() =>
+  loadClassicViews().then((m) => ({ default: m.PerformanceView })),
+);
+const PowerView = lazy(() => loadClassicViews().then((m) => ({ default: m.PowerView })));
+const SettingsView = lazy(() => loadClassicViews().then((m) => ({ default: m.SettingsView })));
+const TerminalView = lazy(() => loadClassicViews().then((m) => ({ default: m.TerminalView })));
+const WallpaperView = lazy(() => loadClassicViews().then((m) => ({ default: m.WallpaperView })));
+const WeatherView = lazy(() => loadClassicViews().then((m) => ({ default: m.WeatherView })));
+
+/** Shared "no audio" frame: lets state setters bail out without allocating a new array. */
+const SILENT_BANDS: number[] = new Array(40).fill(0);
 
 /**
  * Structural equality for polled bridge payloads. State setters use it to return the previous
@@ -185,6 +193,17 @@ const TopHoverTrigger: React.FC<{ visible: boolean }> = ({ visible }) => {
 
 const CanopyShellContent: React.FC = () => {
   const { settings, updateSettings } = useSettings();
+
+  const devStyleOverride = import.meta.env.DEV
+    ? new URLSearchParams(window.location.search).get('uiStyle')
+    : null;
+  const activeUiStyle: UiStyleId = isUiStyleId(devStyleOverride)
+    ? devStyleOverride
+    : (settings.uiStyle ?? 'classic');
+  const isClassic = activeUiStyle === 'classic';
+  // Aurora, Bento and Tiling ship their own palette (Ctrl+K). Island has none, so it keeps this
+  // one (Ctrl+P) with the commands that do not depend on classic tab state.
+  const hasGlobalPalette = isClassic || activeUiStyle === 'island';
 
   // Panel visibility sourced straight from the host events so every poll can stand down.
   const panelOpen = usePanelOpen();
@@ -277,11 +296,17 @@ const CanopyShellContent: React.FC = () => {
   }, []);
   const isMusicPlaying = Boolean(media.is_playing);
   const resolvedArtwork = useAlbumArt(media.title, media.artist, media.artwork_url);
-  const [spectrumBands, setSpectrumBands] = useState<number[]>(() => new Array(40).fill(0));
+  const [spectrumBands, setSpectrumBands] = useState<number[]>(SILENT_BANDS);
 
+  // The spectrum costs 25 RPCs/s plus a 25 Hz re-render of its consumers: poll only while audio
+  // is playing and visible (classic draws it on the Dashboard only; shells always do).
+  const spectrumWanted = shellActive && isMusicPlaying && (!isClassic || activeTab === 'dashboard');
   const spectrumInFlightRef = useRef<boolean>(false);
   useEffect(() => {
-    if (!shellActive || activeTab !== 'dashboard') return;
+    if (!spectrumWanted) {
+      setSpectrumBands((prev) => (prev === SILENT_BANDS ? prev : SILENT_BANDS));
+      return;
+    }
     let active = true;
     const poll = async () => {
       if (spectrumInFlightRef.current) return;
@@ -289,8 +314,8 @@ const CanopyShellContent: React.FC = () => {
       try {
         const bands = await getAudioSpectrum();
         if (active && Array.isArray(bands) && bands.length > 0) {
-          // Silence arrives as identical zero frames; keep the old array so the shell skips a
-          // 25 Hz re-render while nothing is playing.
+          // Silence arrives as identical zero frames; keep the old array so consumers skip a
+          // re-render while nothing is audible.
           setSpectrumBands((prev) => (samePayload(prev, bands) ? prev : bands));
         }
       } catch (error) {
@@ -305,7 +330,7 @@ const CanopyShellContent: React.FC = () => {
       active = false;
       window.clearInterval(timer);
     };
-  }, [shellActive, activeTab]);
+  }, [spectrumWanted]);
 
   const [paletteOpen, setPaletteOpen] = useState<boolean>(false);
   const [paletteQuery, setPaletteQuery] = useState<string>('');
@@ -506,16 +531,6 @@ const CanopyShellContent: React.FC = () => {
     };
   }, []);
 
-  // Restore custom window dimensions if configured
-  useEffect(() => {
-    const scale = settings.appScale || 1.0;
-    const w = Math.round(850 * scale);
-    const h = Math.round(430 * scale);
-    if (w !== 850 || h !== 430) {
-      setWindowSize(w, h).catch((error: unknown) => console.warn('Window resize failed:', error));
-    }
-  }, [settings.appScale]);
-
   useEffect(() => {
     const onBridgeError = (event: Event) => {
       const detail = (event as CustomEvent<{ cmd?: string; message?: string }>).detail;
@@ -630,39 +645,10 @@ const CanopyShellContent: React.FC = () => {
   // Apply dynamic theme palette whenever wallpapers or settings.themeMode change
   const syncThemeWithActiveWallpaper = useCallback(
     async (entries: WallpaperEntry[], mode = settings.themeMode) => {
-      if (mode === 'canopy') {
+      // Fixed themes need no wallpaper; only 'adaptive' samples the active one.
+      if (mode !== 'adaptive') {
         applyThemeModeFallback(
-          'canopy',
-          settings.glassOpacity,
-          settings.glassBlurStrength,
-          settings.customAccentColor,
-          settings.trueOledMode,
-        );
-        return;
-      }
-      if (mode === 'dark') {
-        applyThemeModeFallback(
-          'dark',
-          settings.glassOpacity,
-          settings.glassBlurStrength,
-          settings.customAccentColor,
-          settings.trueOledMode,
-        );
-        return;
-      }
-      if (mode === 'light') {
-        applyThemeModeFallback(
-          'light',
-          settings.glassOpacity,
-          settings.glassBlurStrength,
-          settings.customAccentColor,
-          settings.trueOledMode,
-        );
-        return;
-      }
-      if (mode === 'auto') {
-        applyThemeModeFallback(
-          'auto',
+          mode,
           settings.glassOpacity,
           settings.glassBlurStrength,
           settings.customAccentColor,
@@ -697,7 +683,7 @@ const CanopyShellContent: React.FC = () => {
     ],
   );
   useEffect(() => {
-    syncThemeWithActiveWallpaper(wallpapers, settings.themeMode);
+    void syncThemeWithActiveWallpaper(wallpapers, settings.themeMode);
   }, [settings.themeMode, wallpapers, syncThemeWithActiveWallpaper]);
   useEffect(() => {
     if (settings.themeMode === 'auto') {
@@ -979,8 +965,7 @@ const CanopyShellContent: React.FC = () => {
         void notifyTabSwitched();
       },
     }));
-    return [
-      ...tabCommands,
+    const subViewCommands: CommandPaletteItem[] = [
       {
         id: 'subview:lyrics',
         label: 'View Synced Lyrics',
@@ -1014,6 +999,10 @@ const CanopyShellContent: React.FC = () => {
           void notifyTabSwitched();
         },
       },
+    ];
+    return [
+      // Shells run their own navigation: tab commands would only change hidden classic state.
+      ...(isClassic ? [...tabCommands, ...subViewCommands] : []),
       {
         id: 'action:wallpaper-folder',
         label: 'Open Wallpaper Folder',
@@ -1069,7 +1058,7 @@ const CanopyShellContent: React.FC = () => {
         },
       })),
     ];
-  }, [visibleTabs, installedApps, refreshWallpapersList, handleToastNotification]);
+  }, [visibleTabs, installedApps, refreshWallpapersList, handleToastNotification, isClassic]);
 
   // Master Volume handler
   const handleVolumeChange = useCallback(async (newVol: number) => {
@@ -1101,7 +1090,7 @@ const CanopyShellContent: React.FC = () => {
   // empty, as the header search button advertises); collapsing the panel dismisses it.
   // Escape / Ctrl-` handling stays in the host-event listener above.
   useEffect(() => {
-    if (!panelOpen) {
+    if (!panelOpen || !hasGlobalPalette) {
       setPaletteOpen(false);
       return;
     }
@@ -1113,7 +1102,8 @@ const CanopyShellContent: React.FC = () => {
         setPaletteOpen(true);
         return;
       }
-      if (e.ctrlKey || e.altKey || e.metaKey || e.key.length !== 1) return;
+      // Type-to-open is classic only: the other shells use bare keys for their own shortcuts.
+      if (!isClassic || e.ctrlKey || e.altKey || e.metaKey || e.key.length !== 1) return;
       const target = e.target;
       if (
         target instanceof Element &&
@@ -1129,7 +1119,7 @@ const CanopyShellContent: React.FC = () => {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [panelOpen]);
+  }, [panelOpen, hasGlobalPalette, isClassic]);
 
   // Weather fetch (reactive to settings.temperatureUnit and settings.weatherLocationMode).
   // Requests are numbered so a slow reply for an outdated unit/location never overwrites a newer one.
@@ -1305,13 +1295,6 @@ const CanopyShellContent: React.FC = () => {
   const effectivePosition = Math.min(effectiveDuration, Math.max(0, scrubPosition));
   const tempUnit = settings.temperatureUnit === 'fahrenheit' ? '°F' : '°C';
 
-  const devStyleOverride = import.meta.env.DEV
-    ? new URLSearchParams(window.location.search).get('uiStyle')
-    : null;
-  const activeUiStyle: UiStyleId = isUiStyleId(devStyleOverride)
-    ? devStyleOverride
-    : (settings.uiStyle ?? 'classic');
-
   const topHoverTrigger = (
     <TopHoverTrigger
       visible={!panelOpen && Boolean(settings.topHoverTrigger) && !isWebViewHost()}
@@ -1373,13 +1356,15 @@ const CanopyShellContent: React.FC = () => {
     return (
       <>
         <div className={`style-frame${settings.animationsEnabled ? '' : ' no-motion'}`}>
-          <Suspense fallback={null}>
-            <ShellComponent {...shellProps} />
-          </Suspense>
+          <ShellBoundary key={activeUiStyle} title="This style hit a problem">
+            <Suspense fallback={null}>
+              <ShellComponent {...shellProps} />
+            </Suspense>
+          </ShellBoundary>
         </div>
         {topHoverTrigger}
         {dropletNotification}
-        {commandPalette}
+        {hasGlobalPalette && commandPalette}
       </>
     );
   }
@@ -1552,246 +1537,248 @@ const CanopyShellContent: React.FC = () => {
           key={activeTab}
           className="canopy-tab-transition flex-1 px-2.5 py-2.5 overflow-hidden"
         >
-          {/* ================================================================================= */}
-          {/* TAB 1: DASHBOARD (4-Zone Bento Grid — Zero Inline Toggles, Zero Slider Overlap)    */}
-          {/* ================================================================================= */}
-          {activeTab === 'dashboard' && (
-            <ErrorBoundary fallbackTitle="Dashboard">
-              <DashboardView
-                stats={stats}
-                weather={weather}
-                currentTime={now}
-                battery={battery}
-                caffeineActive={caffeineActive}
-                setCaffeineActive={setCaffeineActive}
-                dndActive={dndActive}
-                setDndActive={setDndActive}
-                volume={volume}
-                onVolumeChange={handleVolumeChange}
-                brightness={brightness}
-                onBrightnessChange={handleBrightnessChange}
-                micVolume={micVolume}
-                onMicLevelChange={handleMicLevelChange}
-                micMuted={micMuted}
-                onMicMuteToggle={handleMicMuteToggle}
-                media={media}
-                resolvedArtwork={resolvedArtwork}
-                isMusicPlaying={isMusicPlaying}
-                spectrumBands={spectrumBands}
-                effectivePosition={effectivePosition}
-                effectiveDuration={effectiveDuration}
-                onPlayPause={handlePlayPause}
-                onPrev={handlePrev}
-                onNext={handleNext}
-                onSeek={handleSeek}
-                onSelectSession={handleSelectSession}
-                onMediaControl={handleMediaControl}
-                onNavigateTab={(tab) => {
-                  if (!isTabId(tab)) return;
-                  setActiveTab(tab);
-                  void notifyTabSwitched();
-                }}
-                onToastNotification={handleToastNotification}
-              />
-            </ErrorBoundary>
-          )}
+          <Suspense fallback={null}>
+            {/* ================================================================================= */}
+            {/* TAB 1: DASHBOARD (4-Zone Bento Grid — Zero Inline Toggles, Zero Slider Overlap)    */}
+            {/* ================================================================================= */}
+            {activeTab === 'dashboard' && (
+              <ErrorBoundary fallbackTitle="Dashboard">
+                <DashboardView
+                  stats={stats}
+                  weather={weather}
+                  currentTime={now}
+                  battery={battery}
+                  caffeineActive={caffeineActive}
+                  setCaffeineActive={setCaffeineActive}
+                  dndActive={dndActive}
+                  setDndActive={setDndActive}
+                  volume={volume}
+                  onVolumeChange={handleVolumeChange}
+                  brightness={brightness}
+                  onBrightnessChange={handleBrightnessChange}
+                  micVolume={micVolume}
+                  onMicLevelChange={handleMicLevelChange}
+                  micMuted={micMuted}
+                  onMicMuteToggle={handleMicMuteToggle}
+                  media={media}
+                  resolvedArtwork={resolvedArtwork}
+                  isMusicPlaying={isMusicPlaying}
+                  spectrumBands={spectrumBands}
+                  effectivePosition={effectivePosition}
+                  effectiveDuration={effectiveDuration}
+                  onPlayPause={handlePlayPause}
+                  onPrev={handlePrev}
+                  onNext={handleNext}
+                  onSeek={handleSeek}
+                  onSelectSession={handleSelectSession}
+                  onMediaControl={handleMediaControl}
+                  onNavigateTab={(tab) => {
+                    if (!isTabId(tab)) return;
+                    setActiveTab(tab);
+                    void notifyTabSwitched();
+                  }}
+                  onToastNotification={handleToastNotification}
+                />
+              </ErrorBoundary>
+            )}
 
-          {/* ================================================================================= */}
-          {/* TAB 2: MEDIA (Vinyl + Radial Visualizer | Transport or Lyrics | Mascot/GIF)       */}
-          {/* ================================================================================= */}
-          {activeTab === 'media' && (
-            <ErrorBoundary fallbackTitle="Media Player">
-              <MediaView
-                media={{
-                  ...media,
-                  artwork_url: resolvedArtwork ?? media.artwork_url,
-                  position_secs: effectivePosition,
-                  duration_secs: effectiveDuration,
-                }}
-                onPlayPause={handlePlayPause}
-                onPrev={handlePrev}
-                onNext={handleNext}
-                onSeek={handleSeek}
-                onSelectSession={handleSelectSession}
-                initialSubView={mediaSubView}
-              />
-            </ErrorBoundary>
-          )}
+            {/* ================================================================================= */}
+            {/* TAB 2: MEDIA (Vinyl + Radial Visualizer | Transport or Lyrics | Mascot/GIF)       */}
+            {/* ================================================================================= */}
+            {activeTab === 'media' && (
+              <ErrorBoundary fallbackTitle="Media Player">
+                <MediaView
+                  media={{
+                    ...media,
+                    artwork_url: resolvedArtwork ?? media.artwork_url,
+                    position_secs: effectivePosition,
+                    duration_secs: effectiveDuration,
+                  }}
+                  onPlayPause={handlePlayPause}
+                  onPrev={handlePrev}
+                  onNext={handleNext}
+                  onSeek={handleSeek}
+                  onSelectSession={handleSelectSession}
+                  initialSubView={mediaSubView}
+                />
+              </ErrorBoundary>
+            )}
 
-          {/* ================================================================================= */}
-          {/* TAB: CONNECT (Wi-Fi Networks, Bluetooth Devices, Hotspot, Power Saver, Casting)  */}
-          {/* ================================================================================= */}
-          {activeTab === 'network' && (
-            <ErrorBoundary fallbackTitle="Connections Hub">
-              <NetworkView stats={stats} onToastNotification={handleToastNotification} />
-            </ErrorBoundary>
-          )}
+            {/* ================================================================================= */}
+            {/* TAB: CONNECT (Wi-Fi Networks, Bluetooth Devices, Hotspot, Power Saver, Casting)  */}
+            {/* ================================================================================= */}
+            {activeTab === 'network' && (
+              <ErrorBoundary fallbackTitle="Connections Hub">
+                <NetworkView stats={stats} onToastNotification={handleToastNotification} />
+              </ErrorBoundary>
+            )}
 
-          {/* ================================================================================= */}
-          {/* TAB 3: PERFORMANCE (3 Concentric Gauges + Network Traffic + Expandable Drawer)    */}
-          {/* ================================================================================= */}
-          {activeTab === 'performance' && (
-            <ErrorBoundary fallbackTitle="Performance">
-              <PerformanceView stats={stats} initialDetailsOpen={performanceDetails} />
-            </ErrorBoundary>
-          )}
+            {/* ================================================================================= */}
+            {/* TAB 3: PERFORMANCE (3 Concentric Gauges + Network Traffic + Expandable Drawer)    */}
+            {/* ================================================================================= */}
+            {activeTab === 'performance' && (
+              <ErrorBoundary fallbackTitle="Performance">
+                <PerformanceView stats={stats} initialDetailsOpen={performanceDetails} />
+              </ErrorBoundary>
+            )}
 
-          {/* ================================================================================= */}
-          {/* TAB 4 (OPTIONAL): APPS (Searchable Installed Windows Applications & Shortcuts)    */}
-          {/* ================================================================================= */}
-          {activeTab === 'apps' && (settings.showAppsTab || appPickerMode) && (
-            <ErrorBoundary fallbackTitle="Apps View">
-              <AppsView
-                isPickerMode={appPickerMode}
-                onPickApp={(app) => {
-                  const current = settings.pinnedApps || [];
-                  const currentCustom = settings.customApps || {};
+            {/* ================================================================================= */}
+            {/* TAB 4 (OPTIONAL): APPS (Searchable Installed Windows Applications & Shortcuts)    */}
+            {/* ================================================================================= */}
+            {activeTab === 'apps' && (settings.showAppsTab || appPickerMode) && (
+              <ErrorBoundary fallbackTitle="Apps View">
+                <AppsView
+                  isPickerMode={appPickerMode}
+                  onPickApp={(app) => {
+                    const current = settings.pinnedApps || [];
+                    const currentCustom = settings.customApps || {};
 
-                  if (current.includes(app.id)) {
-                    handleToastNotification(`${app.name} is already in Quick Launch!`);
+                    if (current.includes(app.id)) {
+                      handleToastNotification(`${app.name} is already in Quick Launch!`);
+                      setAppPickerMode(false);
+                      setActiveTab('settings');
+                      return;
+                    }
+
+                    const { slots, replacedId } = placeInQuickLaunch(current, app.id);
+                    if (replacedId) {
+                      const replacedLabel = currentCustom[replacedId]?.label || replacedId;
+                      handleToastNotification(`Added ${app.name} (replaced ${replacedLabel})!`);
+                    } else {
+                      handleToastNotification(`Added ${app.name} to Dashboard Quick Launch!`);
+                    }
+
+                    updateSettings({
+                      pinnedApps: slots,
+                      customApps: {
+                        ...currentCustom,
+                        [app.id]: { label: app.name, path: app.path },
+                      },
+                    });
                     setAppPickerMode(false);
                     setActiveTab('settings');
-                    return;
-                  }
+                  }}
+                  onPinApp={(app) => {
+                    const current = settings.pinnedApps || [];
+                    const currentCustom = settings.customApps || {};
 
-                  const { slots, replacedId } = placeInQuickLaunch(current, app.id);
-                  if (replacedId) {
-                    const replacedLabel = currentCustom[replacedId]?.label || replacedId;
-                    handleToastNotification(`Added ${app.name} (replaced ${replacedLabel})!`);
-                  } else {
-                    handleToastNotification(`Added ${app.name} to Dashboard Quick Launch!`);
-                  }
+                    if (current.includes(app.id)) {
+                      handleToastNotification(`${app.name} is already pinned!`);
+                      return;
+                    }
 
-                  updateSettings({
-                    pinnedApps: slots,
-                    customApps: {
-                      ...currentCustom,
-                      [app.id]: { label: app.name, path: app.path },
-                    },
-                  });
-                  setAppPickerMode(false);
-                  setActiveTab('settings');
-                }}
-                onPinApp={(app) => {
-                  const current = settings.pinnedApps || [];
-                  const currentCustom = settings.customApps || {};
+                    const { slots, replacedId } = placeInQuickLaunch(current, app.id);
+                    if (replacedId) {
+                      const replacedLabel = currentCustom[replacedId]?.label || replacedId;
+                      handleToastNotification(`Pinned ${app.name} (replaced ${replacedLabel})!`);
+                    } else {
+                      handleToastNotification(`Pinned ${app.name} to Dashboard Quick Launch!`);
+                    }
 
-                  if (current.includes(app.id)) {
-                    handleToastNotification(`${app.name} is already pinned!`);
-                    return;
-                  }
+                    updateSettings({
+                      pinnedApps: slots,
+                      customApps: {
+                        ...currentCustom,
+                        [app.id]: { label: app.name, path: app.path },
+                      },
+                    });
+                  }}
+                  onCancelPicker={() => {
+                    setAppPickerMode(false);
+                    setActiveTab('settings');
+                  }}
+                  onAppLaunched={() => void setDropdownOpen(false)}
+                />
+              </ErrorBoundary>
+            )}
 
-                  const { slots, replacedId } = placeInQuickLaunch(current, app.id);
-                  if (replacedId) {
-                    const replacedLabel = currentCustom[replacedId]?.label || replacedId;
-                    handleToastNotification(`Pinned ${app.name} (replaced ${replacedLabel})!`);
-                  } else {
-                    handleToastNotification(`Pinned ${app.name} to Dashboard Quick Launch!`);
-                  }
+            {/* ================================================================================= */}
+            {/* TAB 5: WALLPAPER (Featured Active Wallpaper Showcase + Horizontal Carousel)       */}
+            {/* ================================================================================= */}
+            {activeTab === 'wallpaper' && (
+              <ErrorBoundary fallbackTitle="Wallpapers">
+                <WallpaperView
+                  wallpapers={wallpapers}
+                  onApplyWallpaper={handleApplyWallpaper}
+                  onRefreshWallpapers={refreshWallpapersList}
+                  onNavigateToSettings={() => setActiveTab('settings')}
+                  onDirectoryChanged={(_newDir, entries) => {
+                    if (entries && entries.length > 0) {
+                      setWallpapers(entries);
+                    } else {
+                      refreshWallpapersList();
+                    }
+                  }}
+                  statusText={wallpaperStatus}
+                  onToastNotification={handleToastNotification}
+                />
+              </ErrorBoundary>
+            )}
 
-                  updateSettings({
-                    pinnedApps: slots,
-                    customApps: {
-                      ...currentCustom,
-                      [app.id]: { label: app.name, path: app.path },
-                    },
-                  });
-                }}
-                onCancelPicker={() => {
-                  setAppPickerMode(false);
-                  setActiveTab('settings');
-                }}
-                onAppLaunched={() => void setDropdownOpen(false)}
-              />
-            </ErrorBoundary>
-          )}
+            {/* ================================================================================= */}
+            {/* TAB 6: WEATHER (Balanced Left Cohesive Card + Right Hourly & Extended Outlook)    */}
+            {/* ================================================================================= */}
+            {activeTab === 'weather' && (
+              <ErrorBoundary fallbackTitle="Weather">
+                <WeatherView
+                  weather={weather}
+                  tempUnit={tempUnit}
+                  weatherLoading={weatherLoading}
+                  onRefreshWeather={refreshWeather}
+                  locationMode={settings.weatherLocationMode}
+                />
+              </ErrorBoundary>
+            )}
 
-          {/* ================================================================================= */}
-          {/* TAB 5: WALLPAPER (Featured Active Wallpaper Showcase + Horizontal Carousel)       */}
-          {/* ================================================================================= */}
-          {activeTab === 'wallpaper' && (
-            <ErrorBoundary fallbackTitle="Wallpapers">
-              <WallpaperView
-                wallpapers={wallpapers}
-                onApplyWallpaper={handleApplyWallpaper}
-                onRefreshWallpapers={refreshWallpapersList}
-                onNavigateToSettings={() => setActiveTab('settings')}
-                onDirectoryChanged={(_newDir, entries) => {
-                  if (entries && entries.length > 0) {
-                    setWallpapers(entries);
-                  } else {
-                    refreshWallpapersList();
-                  }
-                }}
-                statusText={wallpaperStatus}
-                onToastNotification={handleToastNotification}
-              />
-            </ErrorBoundary>
-          )}
+            {/* ================================================================================= */}
+            {/* TAB 7: TERMINAL (Interactive Canopy PowerShell Console)                           */}
+            {/* ================================================================================= */}
+            {activeTab === 'terminal' && (
+              <ErrorBoundary fallbackTitle="Developer Console">
+                <TerminalView stats={stats} />
+              </ErrorBoundary>
+            )}
 
-          {/* ================================================================================= */}
-          {/* TAB 6: WEATHER (Balanced Left Cohesive Card + Right Hourly & Extended Outlook)    */}
-          {/* ================================================================================= */}
-          {activeTab === 'weather' && (
-            <ErrorBoundary fallbackTitle="Weather">
-              <WeatherView
-                weather={weather}
-                tempUnit={tempUnit}
-                weatherLoading={weatherLoading}
-                onRefreshWeather={refreshWeather}
-                locationMode={settings.weatherLocationMode}
-              />
-            </ErrorBoundary>
-          )}
+            {/* ================================================================================= */}
+            {/* TAB 8: POWER (Sleep, Restart, Shut Down, Lock, Sign Out, Hibernate)               */}
+            {/* ================================================================================= */}
+            {activeTab === 'power' && (
+              <ErrorBoundary fallbackTitle="Power">
+                <PowerView
+                  stats={stats}
+                  onActionTriggered={(act) => {
+                    if (act !== 'lock') {
+                      void setDropdownOpen(false);
+                    }
+                  }}
+                />
+              </ErrorBoundary>
+            )}
 
-          {/* ================================================================================= */}
-          {/* TAB 7: TERMINAL (Interactive Canopy PowerShell Console)                           */}
-          {/* ================================================================================= */}
-          {activeTab === 'terminal' && (
-            <ErrorBoundary fallbackTitle="Developer Console">
-              <TerminalView stats={stats} />
-            </ErrorBoundary>
-          )}
-
-          {/* ================================================================================= */}
-          {/* TAB 8: POWER (Sleep, Restart, Shut Down, Lock, Sign Out, Hibernate)               */}
-          {/* ================================================================================= */}
-          {activeTab === 'power' && (
-            <ErrorBoundary fallbackTitle="Power">
-              <PowerView
-                stats={stats}
-                onActionTriggered={(act) => {
-                  if (act !== 'lock') {
-                    void setDropdownOpen(false);
-                  }
-                }}
-              />
-            </ErrorBoundary>
-          )}
-
-          {/* ================================================================================= */}
-          {/* TAB 8: SETTINGS (Global Settings Engine & Bento Configuration Cards)              */}
-          {/* ================================================================================= */}
-          {activeTab === 'settings' && (
-            <ErrorBoundary fallbackTitle="Settings">
-              <SettingsView
-                onDirectoryChanged={(_newDir, entries) => {
-                  if (entries && entries.length > 0) {
-                    setWallpapers(entries);
-                  } else {
-                    refreshWallpapersList();
-                  }
-                }}
-                onThemeChanged={() => {
-                  syncThemeWithActiveWallpaper(wallpapers, settings.themeMode);
-                }}
-                onStartAddQuickLaunch={() => {
-                  setAppPickerMode(true);
-                  setActiveTab('apps');
-                }}
-              />
-            </ErrorBoundary>
-          )}
+            {/* ================================================================================= */}
+            {/* TAB 8: SETTINGS (Global Settings Engine & Bento Configuration Cards)              */}
+            {/* ================================================================================= */}
+            {activeTab === 'settings' && (
+              <ErrorBoundary fallbackTitle="Settings">
+                <SettingsView
+                  onDirectoryChanged={(_newDir, entries) => {
+                    if (entries && entries.length > 0) {
+                      setWallpapers(entries);
+                    } else {
+                      refreshWallpapersList();
+                    }
+                  }}
+                  onThemeChanged={() => {
+                    void syncThemeWithActiveWallpaper(wallpapers, settings.themeMode);
+                  }}
+                  onStartAddQuickLaunch={() => {
+                    setAppPickerMode(true);
+                    setActiveTab('apps');
+                  }}
+                />
+              </ErrorBoundary>
+            )}
+          </Suspense>
         </main>
       </div>
 
@@ -1802,7 +1789,9 @@ const CanopyShellContent: React.FC = () => {
 
 export const App: React.FC = () => (
   <SettingsProvider>
-    <CanopyShellContent />
+    <ShellBoundary title="Canopy hit a problem">
+      <CanopyShellContent />
+    </ShellBoundary>
   </SettingsProvider>
 );
 

@@ -6,6 +6,7 @@ import {
   mediaCycleRepeat,
   mediaToggleShuffle,
 } from '../../../../services/hostBridge';
+import { useMotionEnabled } from '../../motion';
 import { css } from '../color';
 import { Ic } from '../icons';
 import { useCanvasView, useFrame, useParallax, useValueStore, type ValueStore } from '../runtime';
@@ -41,6 +42,7 @@ const CoverDisc: React.FC<{ artwork: string | null; playing: boolean; trackKey: 
   trackKey,
 }) => {
   const { settings } = useSettings();
+  const motion = useMotionEnabled(settings.animationsEnabled);
   const discRef = useRef<HTMLDivElement>(null);
   const [covers, setCovers] = useState<{ urls: [string | null, string | null]; on: 0 | 1 }>({
     urls: [artwork, null],
@@ -62,7 +64,7 @@ const CoverDisc: React.FC<{ artwork: string | null; playing: boolean; trackKey: 
   useEffect(() => {
     if (seen.current === trackKey) return;
     seen.current = trackKey;
-    if (!settings.animationsEnabled) return;
+    if (!motion) return;
     discRef.current?.animate(
       [
         { transform: 'scale(.9) rotate(-6deg)', opacity: 0.6 },
@@ -70,7 +72,7 @@ const CoverDisc: React.FC<{ artwork: string | null; playing: boolean; trackKey: 
       ],
       { duration: 800, easing: 'cubic-bezier(.22,1,.36,1)' },
     );
-  }, [trackKey, settings.animationsEnabled]);
+  }, [trackKey, motion]);
 
   const glowRef = useRef<HTMLDivElement>(null);
   const ringRef = useRef<HTMLCanvasElement>(null);

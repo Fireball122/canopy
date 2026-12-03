@@ -146,7 +146,7 @@ export const RadialGauge: React.FC<RadialGaugeProps> = ({
               strokeDashoffset={strokeDashoffset}
               strokeLinecap="round"
               fill="transparent"
-              className="transition-all duration-500 ease-out"
+              className="transition-[stroke-dashoffset] duration-500 ease-out"
               style={{
                 filter: `drop-shadow(0 0 6px ${accentColor}66)`,
                 transform: 'rotate(-90deg)',

@@ -13,7 +13,7 @@
   --ink: #f5efe6;
   --ink-2: #cdd6c8;
   --muted: #9eb09a;
-  --dim: #6b7d6d;
+  --dim: #7c8e7e;
 
   --panel: hsl(var(--th) 26% 7% / 0.8);
   --card-bg: rgba(26, 38, 29, 0.56);
@@ -46,8 +46,8 @@
 .cs-bento[data-theme="light"] {
   --ink: #1b281f;
   --ink-2: #35493a;
-  --muted: #5d705f;
-  --dim: #8a9a8b;
+  --muted: #506453;
+  --dim: #5f7061;
   --panel: hsl(var(--th) 28% 93% / 0.74);
   --card-bg: rgba(255, 255, 255, 0.52);
   --card-a: rgba(255, 255, 255, 0.7);
@@ -365,7 +365,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  font: 600 9.5px / 1 var(--mono);
+  font: 600 10px / 1 var(--mono);
   letter-spacing: 0.13em;
   text-transform: uppercase;
   color: var(--wa);
@@ -389,7 +389,7 @@
   height: 17px;
   padding: 0 7px;
   border-radius: 999px;
-  font: 600 9px / 1 var(--mono);
+  font: 600 10px / 1 var(--mono);
   letter-spacing: 0.03em;
   background: var(--f2);
   color: var(--ink-2);
@@ -704,7 +704,7 @@
   padding: 0 9px;
   border-radius: 999px;
   background: rgba(8, 14, 10, 0.6);
-  font: 700 9.5px var(--mono);
+  font: 700 10px var(--mono);
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: #fff;
@@ -723,14 +723,13 @@
   gap: 2px;
   border-radius: 999px;
   background: rgba(10, 16, 12, 0.78);
-  backdrop-filter: blur(8px);
   border: 1px solid var(--line-2);
 }
 .cs-bento .w-sz button {
   width: 22px;
   height: 18px;
   border-radius: 999px;
-  font: 700 9px var(--mono);
+  font: 700 10px var(--mono);
   color: #cfd9cb;
   transition:
     background 0.2s,
@@ -865,7 +864,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  font: 600 9.5px var(--mono);
+  font: 600 10px var(--mono);
   color: var(--muted);
 }
 .cs-bento .md-seek .sl {
@@ -1045,7 +1044,14 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  transition: all 0.35s var(--ease);
+  transition:
+    transform 0.35s var(--ease),
+    opacity 0.35s var(--ease),
+    background-color 0.35s var(--ease),
+    border-color 0.35s var(--ease),
+    color 0.35s var(--ease),
+    box-shadow 0.35s var(--ease),
+    font-size 0.35s var(--ease);
 }
 .cs-bento .md-lines span.cur {
   color: var(--wa);
@@ -1072,7 +1078,7 @@
   min-width: 0;
 }
 .cs-bento .mx-c b {
-  font: 600 9px var(--mono);
+  font: 600 10px var(--mono);
   color: var(--muted);
 }
 .cs-bento .mx-c .sl {
@@ -1170,7 +1176,7 @@
 }
 .cs-bento .st-ring small {
   display: block;
-  font: 600 8px var(--mono);
+  font: 600 10px var(--mono);
   color: var(--muted);
   margin-top: 2px;
 }
@@ -1203,7 +1209,7 @@
   border: 1px solid var(--line);
 }
 .cs-bento .st-det span {
-  font: 600 8.5px var(--mono);
+  font: 600 10px var(--mono);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--muted);
@@ -1293,7 +1299,7 @@
   min-width: 0;
 }
 .cs-bento .fp-det span {
-  font: 600 8.5px var(--mono);
+  font: 600 10px var(--mono);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--muted);
@@ -1374,7 +1380,7 @@
   color: var(--wa);
 }
 .cs-bento .nt-i small {
-  font: 600 9px var(--mono);
+  font: 600 10px var(--mono);
   color: var(--muted);
 }
 .cs-bento .nt-i.u .i {
@@ -1445,7 +1451,7 @@
 .cs-bento .cal em {
   font-style: normal;
   color: var(--dim);
-  font-size: 8.5px;
+  font-size: 10px;
   letter-spacing: 0.06em;
   align-self: center;
 }
@@ -1486,7 +1492,7 @@
   background: var(--on-accent);
 }
 .cs-bento .w[data-size="S"] .cal {
-  font-size: 9px;
+  font-size: 10px;
 }
 .cs-bento .w[data-size="S"] .cal span {
   width: 100%;
@@ -1524,7 +1530,7 @@
 }
 .cs-bento .ag small {
   color: var(--muted);
-  font: 500 9.5px var(--mono);
+  font: 500 10px var(--mono);
 }
 .cs-bento .wx {
   display: flex;
@@ -1575,7 +1581,7 @@
   flex-direction: column;
   align-items: center;
   gap: 3px;
-  font: 600 8.5px var(--mono);
+  font: 600 10px var(--mono);
   color: var(--muted);
 }
 .cs-bento .wx-hr i {
@@ -1600,7 +1606,7 @@
   border-radius: 14px;
   background: var(--f1);
   border: 1px solid var(--line);
-  font: 600 9px var(--mono);
+  font: 600 10px var(--mono);
   color: var(--muted);
 }
 .cs-bento .wx-days .i {
@@ -1647,7 +1653,13 @@
   color: var(--ink-2);
   font-size: 10.5px;
   font-weight: 600;
-  transition: all 0.25s var(--ease);
+  transition:
+    transform 0.25s var(--ease),
+    opacity 0.25s var(--ease),
+    background-color 0.25s var(--ease),
+    border-color 0.25s var(--ease),
+    color 0.25s var(--ease),
+    box-shadow 0.25s var(--ease);
   position: relative;
   overflow: hidden;
   text-align: left;
@@ -1660,7 +1672,7 @@
   display: none;
   font-style: normal;
   color: var(--dim);
-  font: 500 9px var(--mono);
+  font: 500 10px var(--mono);
 }
 .cs-bento .tile:hover {
   background: var(--f2);
@@ -1697,7 +1709,7 @@
   justify-content: center;
   gap: 5px;
   padding: 0 4px;
-  font-size: 9.5px;
+  font-size: 10px;
   text-align: center;
 }
 .cs-bento .w[data-size="M"] .tile .i {
@@ -1717,7 +1729,7 @@
   align-items: center;
 }
 .cs-bento .lc-l {
-  font: 600 9px var(--mono);
+  font: 600 10px var(--mono);
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--wa);
@@ -1736,7 +1748,13 @@
   place-items: center;
   font-size: 15px;
   color: var(--ink-2);
-  transition: all 0.25s var(--ease-spring);
+  transition:
+    transform 0.25s var(--ease-spring),
+    opacity 0.25s var(--ease-spring),
+    background-color 0.25s var(--ease-spring),
+    border-color 0.25s var(--ease-spring),
+    color 0.25s var(--ease-spring),
+    box-shadow 0.25s var(--ease-spring);
   flex: none;
   position: relative;
 }
@@ -1783,7 +1801,7 @@
   border-radius: 14px;
 }
 .cs-bento .lch span {
-  font: 600 9px var(--font);
+  font: 600 10px var(--font);
   color: var(--muted);
 }
 .cs-bento .ls {
@@ -1827,9 +1845,15 @@
   display: grid;
   place-items: center;
   color: var(--on-accent);
-  font-size: 9px;
+  font-size: 10px;
   flex: none;
-  transition: all 0.25s var(--ease-spring);
+  transition:
+    transform 0.25s var(--ease-spring),
+    opacity 0.25s var(--ease-spring),
+    background-color 0.25s var(--ease-spring),
+    border-color 0.25s var(--ease-spring),
+    color 0.25s var(--ease-spring),
+    box-shadow 0.25s var(--ease-spring);
 }
 .cs-bento .li.done .ck {
   background: var(--wa);
@@ -1838,7 +1862,15 @@
 .cs-bento .li .ck .i {
   opacity: 0;
   transform: scale(0.4);
-  transition: all 0.25s var(--ease-spring);
+  transition:
+    transform 0.25s var(--ease-spring),
+    opacity 0.25s var(--ease-spring),
+    background-color 0.25s var(--ease-spring),
+    border-color 0.25s var(--ease-spring),
+    color 0.25s var(--ease-spring),
+    box-shadow 0.25s var(--ease-spring),
+    fill 0.25s var(--ease-spring),
+    stroke 0.25s var(--ease-spring);
 }
 .cs-bento .li.done .ck .i {
   opacity: 1;
@@ -1867,7 +1899,7 @@
   color: var(--ink-2);
 }
 .cs-bento .li small {
-  font: 600 8.5px var(--mono);
+  font: 600 10px var(--mono);
   color: var(--dim);
 }
 .cs-bento .li .sw {
@@ -1918,7 +1950,7 @@
 }
 .cs-bento .tm-ring small {
   display: block;
-  font: 600 8.5px var(--mono);
+  font: 600 10px var(--mono);
   letter-spacing: 0.14em;
   color: var(--wa);
   margin-top: 3px;
@@ -1989,7 +2021,7 @@
   font-variant-numeric: tabular-nums;
 }
 .cs-bento .z small {
-  font: 600 9px var(--mono);
+  font: 600 10px var(--mono);
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--muted);
@@ -2131,7 +2163,7 @@
   flex: 1;
 }
 .cs-bento .dc-vol b {
-  font: 600 9.5px var(--mono);
+  font: 600 10px var(--mono);
   color: var(--muted);
   width: 26px;
   text-align: right;
@@ -2213,7 +2245,14 @@
   opacity: 0.5;
   transform-origin: left center;
   transform: scale(0.86);
-  transition: all 0.45s var(--ease);
+  transition:
+    transform 0.45s var(--ease),
+    opacity 0.45s var(--ease),
+    background-color 0.45s var(--ease),
+    border-color 0.45s var(--ease),
+    color 0.45s var(--ease),
+    box-shadow 0.45s var(--ease),
+    text-shadow 0.45s var(--ease);
   cursor: pointer;
 }
 .cs-bento .lyr-in p:hover {
@@ -2249,7 +2288,13 @@
   background: var(--f1);
   border: 1px solid var(--line);
   font-size: 10.5px;
-  transition: all 0.2s;
+  transition:
+    transform 0.2s,
+    opacity 0.2s,
+    background-color 0.2s,
+    border-color 0.2s,
+    color 0.2s,
+    box-shadow 0.2s;
   flex: 1;
   min-width: 0;
   text-align: left;
@@ -2278,7 +2323,7 @@
 }
 .cs-bento .q-i small {
   color: var(--muted);
-  font-size: 9.5px;
+  font-size: 10px;
   white-space: nowrap;
 }
 .cs-bento .q-i div {
@@ -2464,11 +2509,17 @@
   border-radius: 999px;
   background: var(--f1);
   border: 1px solid var(--line);
-  font: 600 9.5px var(--mono);
+  font: 600 10px var(--mono);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--muted);
-  transition: all 0.2s;
+  transition:
+    transform 0.2s,
+    opacity 0.2s,
+    background-color 0.2s,
+    border-color 0.2s,
+    color 0.2s,
+    box-shadow 0.2s;
 }
 .cs-bento .cat:hover {
   color: var(--ink);
@@ -2536,7 +2587,7 @@
   position: absolute;
   right: 10px;
   top: 12px;
-  font: 600 8.5px var(--mono);
+  font: 600 10px var(--mono);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--dim);
@@ -2547,7 +2598,13 @@
   top: 28px;
   font-size: 13px;
   color: var(--dim);
-  transition: all 0.25s var(--ease-spring);
+  transition:
+    transform 0.25s var(--ease-spring),
+    opacity 0.25s var(--ease-spring),
+    background-color 0.25s var(--ease-spring),
+    border-color 0.25s var(--ease-spring),
+    color 0.25s var(--ease-spring),
+    box-shadow 0.25s var(--ease-spring);
 }
 .cs-bento .app .hb.on {
   color: var(--warm);
@@ -2993,7 +3050,7 @@
 }
 .cs-bento .wall span em {
   margin-left: auto;
-  font: 600 9px var(--mono);
+  font: 600 10px var(--mono);
   font-style: normal;
   letter-spacing: 0.1em;
   opacity: 0.8;
@@ -3018,7 +3075,13 @@
   font-size: 12px;
   opacity: 0;
   transform: scale(0.4);
-  transition: all 0.3s var(--ease-spring);
+  transition:
+    transform 0.3s var(--ease-spring),
+    opacity 0.3s var(--ease-spring),
+    background-color 0.3s var(--ease-spring),
+    border-color 0.3s var(--ease-spring),
+    color 0.3s var(--ease-spring),
+    box-shadow 0.3s var(--ease-spring);
 }
 .cs-bento .wall.on .sel {
   opacity: 1;
@@ -3062,7 +3125,7 @@
 .cs-bento .wxv .wx-days div {
   flex-direction: column;
   gap: 2px;
-  font-size: 9px;
+  font-size: 10px;
 }
 .cs-bento .wxv .wx-days .i {
   font-size: 20px;
@@ -3210,7 +3273,6 @@
   z-index: 40;
   border-radius: 26px;
   background: hsl(var(--th) 26% 9% / 0.88);
-  backdrop-filter: blur(30px) saturate(1.5);
   border: 1px solid var(--line-2);
   box-shadow: 0 30px 60px -20px #000;
   transform: translateX(112%);
@@ -3264,7 +3326,13 @@
   display: flex;
   flex-direction: column;
   gap: 3px;
-  transition: all 0.3s var(--ease-spring);
+  transition:
+    transform 0.3s var(--ease-spring),
+    opacity 0.3s var(--ease-spring),
+    background-color 0.3s var(--ease-spring),
+    border-color 0.3s var(--ease-spring),
+    color 0.3s var(--ease-spring),
+    box-shadow 0.3s var(--ease-spring);
   min-height: 78px;
 }
 .cs-bento .dt .ic {
@@ -3283,7 +3351,7 @@
 }
 .cs-bento .dt small {
   color: var(--muted);
-  font-size: 9.5px;
+  font-size: 10px;
   line-height: 1.25;
 }
 .cs-bento .dt:hover {
@@ -3325,14 +3393,19 @@
   padding: 10px;
   border-radius: 24px;
   background: hsl(var(--th) 26% 9% / 0.92);
-  backdrop-filter: blur(30px) saturate(1.5);
   border: 1px solid var(--line-2);
   box-shadow: 0 30px 60px -20px #000;
   opacity: 0;
   transform: translateY(-8px) scale(0.96);
   transform-origin: 90% 0;
   pointer-events: none;
-  transition: all 0.35s var(--ease);
+  transition:
+    transform 0.35s var(--ease),
+    opacity 0.35s var(--ease),
+    background-color 0.35s var(--ease),
+    border-color 0.35s var(--ease),
+    color 0.35s var(--ease),
+    box-shadow 0.35s var(--ease);
 }
 .cs-bento .pm.on {
   opacity: 1;
@@ -3525,7 +3598,7 @@
 }
 .cs-bento .pal-i small {
   margin-left: auto;
-  font: 600 9px var(--mono);
+  font: 600 10px var(--mono);
   color: var(--dim);
 }
 .cs-bento .pal-i.sel {
@@ -3664,8 +3737,30 @@
     background 0.2s;
 }
 .cs-bento .li-wrap:hover .li-x,
+.cs-bento .li-wrap:focus-within .li-x,
 .cs-bento .li-x:focus-visible {
   opacity: 1;
+}
+@media (hover: none) {
+  .cs-bento .li-x {
+    opacity: 1;
+  }
+}
+/* Tiny controls keep their look but get a 24px+ hit area. */
+.cs-bento .wt .rem-add,
+.cs-bento .cal-h .rem-add,
+.cs-bento .cal-h .rb,
+.cs-bento .rem-list .rb {
+  position: relative;
+}
+.cs-bento .li-x::after,
+.cs-bento .wt .rem-add::after,
+.cs-bento .cal-h .rem-add::after,
+.cs-bento .cal-h .rb::after,
+.cs-bento .rem-list .rb::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
 }
 .cs-bento .li-x:hover {
   background: var(--f3);
@@ -3862,7 +3957,12 @@
 .cs-bento .pm:not(.on) {
   visibility: hidden;
   transition:
-    all 0.35s var(--ease),
+    transform 0.35s var(--ease),
+    opacity 0.35s var(--ease),
+    background-color 0.35s var(--ease),
+    border-color 0.35s var(--ease),
+    color 0.35s var(--ease),
+    box-shadow 0.35s var(--ease),
     visibility 0s 0.35s;
 }
 .cs-bento .pal:not(.on) {
@@ -3936,7 +4036,6 @@
   gap: 8px;
   border-radius: 22px;
   background: hsl(var(--th) 26% 9% / 0.94);
-  backdrop-filter: blur(30px) saturate(1.5);
   border: 1px solid var(--line-2);
   box-shadow: 0 30px 60px -20px #000;
   color-scheme: dark;
@@ -3957,7 +4056,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  font: 600 9.5px / 1 var(--mono);
+  font: 600 10px / 1 var(--mono);
   letter-spacing: 0.13em;
   text-transform: uppercase;
   color: var(--accent);
@@ -4018,7 +4117,7 @@
   pointer-events: none;
 }
 .cs-bento .rem-sep {
-  font: 600 9px / 1 var(--mono);
+  font: 600 10px / 1 var(--mono);
   letter-spacing: 0.13em;
   text-transform: uppercase;
   color: var(--muted);
@@ -4074,7 +4173,7 @@
 }
 .cs-bento .rem-list small {
   color: var(--muted);
-  font: 500 9.5px var(--mono);
+  font: 500 10px var(--mono);
 }
 .cs-bento .rem-list .rb {
   width: 22px;

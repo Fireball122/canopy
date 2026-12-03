@@ -12,6 +12,9 @@ public sealed record MediaSessionSnapshot(
     bool is_current
 );
 
+/// <summary>Encoded artwork image (PNG/JPEG/...) as provided by the media session.</summary>
+public sealed record ArtworkImage(byte[] Bytes, string Mime);
+
 public sealed record SmtcMediaSnapshot(
     string Title,
     string Artist,
@@ -19,7 +22,7 @@ public sealed record SmtcMediaSnapshot(
     bool IsPlaying,
     double PositionSecs,
     double DurationSecs,
-    string? ArtworkUrl,
+    long ArtworkVersion,
     string SourceApp,
     IReadOnlyList<MediaSessionSnapshot> Sessions,
     bool? IsShuffleActive = null,
@@ -63,7 +66,12 @@ public sealed class SmtcMediaController : IDisposable
     private GlobalSystemMediaTransportControlsSessionManager? _manager;
     private string? _selectedSessionId;
     private string? _lastArtworkKey;
-    private string? _cachedArtworkDataUrl;
+    private ArtworkImage? _artwork;
+    private long _artworkVersion;
+    private long _artworkCounter;
+
+    /// <summary>Current track artwork bytes, served to the web layer as a small same-origin image instead of a data URL.</summary>
+    public ArtworkImage? CurrentArtwork => Volatile.Read(ref _artwork);
 
     // Timeline anchoring state: SMTC reports snapshots, so the shell projects them forward.
     private DateTimeOffset _timelineInstant = default;
@@ -95,20 +103,6 @@ public sealed class SmtcMediaController : IDisposable
         return rawId.Contains("Canopy", StringComparison.OrdinalIgnoreCase) ||
                rawId.Contains("Caelestia", StringComparison.OrdinalIgnoreCase) ||
                rawId.Contains("msedgewebview2", StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static bool IsChromiumSession(string? rawId)
-    {
-        if (string.IsNullOrWhiteSpace(rawId))
-            return false;
-
-        return rawId.Contains("Brave", StringComparison.OrdinalIgnoreCase) ||
-               rawId.Contains("Chrome", StringComparison.OrdinalIgnoreCase) ||
-               rawId.Contains("msedge", StringComparison.OrdinalIgnoreCase) ||
-               rawId.Contains("Vivaldi", StringComparison.OrdinalIgnoreCase) ||
-               rawId.Contains("Opera", StringComparison.OrdinalIgnoreCase) ||
-               rawId.Contains("Arc", StringComparison.OrdinalIgnoreCase) ||
-               rawId.Contains("Zen", StringComparison.OrdinalIgnoreCase);
     }
 
     private static string FormatAppName(string? sourceAppUserModelId)
@@ -252,14 +246,14 @@ public sealed class SmtcMediaController : IDisposable
             var manager = await GetManagerAsync();
             if (manager is null)
             {
-                return new SmtcMediaSnapshot("No media", "Idle", string.Empty, false, 0.0, 1.0, null, "System Audio", []);
+                return new SmtcMediaSnapshot("No media", "Idle", string.Empty, false, 0.0, 1.0, 0, "System Audio", []);
             }
 
             IReadOnlyList<MediaSessionSnapshot> sessions = await GetSessionsAsync();
             var session = ResolveTargetSession(manager);
             if (session is null)
             {
-                return new SmtcMediaSnapshot("No media", "Idle", string.Empty, false, 0.0, 1.0, null, "System Audio", sessions);
+                return new SmtcMediaSnapshot("No media", "Idle", string.Empty, false, 0.0, 1.0, 0, "System Audio", sessions);
             }
 
             string sourceApp = FormatAppName(session.SourceAppUserModelId);
@@ -295,21 +289,22 @@ public sealed class SmtcMediaController : IDisposable
                 playbackRate = 1.0;
 
             string artworkKey = $"{sourceApp}|{title}|{artist}|{album}";
-            string? artworkUrl = _cachedArtworkDataUrl;
 
             if (!string.Equals(artworkKey, _lastArtworkKey, StringComparison.Ordinal))
             {
                 _lastArtworkKey = artworkKey;
-                artworkUrl = await TryReadThumbnailDataUrlAsync(props?.Thumbnail);
-                _cachedArtworkDataUrl = artworkUrl;
+                ArtworkImage? image = await TryReadThumbnailAsync(props?.Thumbnail);
+                Volatile.Write(ref _artwork, image);
+                // Zero means "no artwork"; every new image gets a fresh id so the browser refetches it.
+                Volatile.Write(ref _artworkVersion, image is null ? 0 : Interlocked.Increment(ref _artworkCounter));
             }
 
-            return new SmtcMediaSnapshot(title, artist, album, isPlaying, positionSecs, durationSecs, artworkUrl, sourceApp, sessions, isShuffle, repeatMode, anchorAgeSecs, playbackRate);
+            return new SmtcMediaSnapshot(title, artist, album, isPlaying, positionSecs, durationSecs, Volatile.Read(ref _artworkVersion), sourceApp, sessions, isShuffle, repeatMode, anchorAgeSecs, playbackRate);
         }
         catch (Exception ex)
         {
             LogPollFailure("[SmtcMediaController] GetMediaInfoAsync failed", ex);
-            return new SmtcMediaSnapshot("No media", "Idle", string.Empty, false, 0.0, 1.0, null, "System Audio", [], false, 0);
+            return new SmtcMediaSnapshot("No media", "Idle", string.Empty, false, 0.0, 1.0, 0, "System Audio", [], false, 0);
         }
     }
 
@@ -385,7 +380,7 @@ public sealed class SmtcMediaController : IDisposable
         return null;
     }
 
-    private static async Task<string?> TryReadThumbnailDataUrlAsync(IRandomAccessStreamReference? thumbRef)
+    private static async Task<ArtworkImage?> TryReadThumbnailAsync(IRandomAccessStreamReference? thumbRef)
     {
         if (thumbRef is null)
             return null;
@@ -419,7 +414,7 @@ public sealed class SmtcMediaController : IDisposable
             reader.ReadBytes(bytes);
 
             string mime = string.IsNullOrWhiteSpace(stream.ContentType) ? "image/png" : stream.ContentType;
-            return $"data:{mime};base64,{Convert.ToBase64String(bytes)}";
+            return new ArtworkImage(bytes, mime);
         }
         catch (Exception ex)
         {
@@ -428,6 +423,9 @@ public sealed class SmtcMediaController : IDisposable
         }
     }
 
+    // Each transport action tries SMTC first and sends the global media key ONLY when SMTC could not
+    // do it (no session, call failed or threw). Sending the key after a successful call made the
+    // target app skip twice / flip pause back on.
     public Task PlayPauseAsync()
     {
         return Task.Run(async () =>
@@ -438,9 +436,7 @@ public sealed class SmtcMediaController : IDisposable
                 var session = manager is not null ? ResolveTargetSession(manager) : null;
                 if (session is not null)
                 {
-                    string appId = session.SourceAppUserModelId ?? string.Empty;
-                    var beforeStatus = session.GetPlaybackInfo()?.PlaybackStatus;
-                    bool wasPlaying = beforeStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
+                    bool wasPlaying = session.GetPlaybackInfo()?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
 
                     // Chromium's system_media_controls_win.cc explicitly handles Play & Pause buttons;
                     // try explicit Play/Pause first, then TogglePlayPause.
@@ -453,17 +449,8 @@ public sealed class SmtcMediaController : IDisposable
                         ok = await session.TryTogglePlayPauseAsync();
                     }
 
-                    if (ok && IsChromiumSession(appId))
-                    {
-                        await Task.Delay(140);
-                        var afterStatus = session.GetPlaybackInfo()?.PlaybackStatus;
-                        if (afterStatus != beforeStatus)
-                            return;
-                    }
-                    else if (ok)
-                    {
+                    if (ok)
                         return;
-                    }
                 }
             }
             catch (Exception ex)
@@ -484,29 +471,8 @@ public sealed class SmtcMediaController : IDisposable
             {
                 var manager = await GetManagerAsync();
                 var session = manager is not null ? ResolveTargetSession(manager) : null;
-                if (session is not null)
-                {
-                    string appId = session.SourceAppUserModelId ?? string.Empty;
-                    var controls = session.GetPlaybackInfo()?.Controls;
-                    bool isNextEnabled = controls?.IsNextEnabled == true;
-                    string? beforeTitle = (await session.TryGetMediaPropertiesAsync())?.Title;
-
-                    bool ok = await session.TrySkipNextAsync();
-                    if (ok && (!IsChromiumSession(appId) || isNextEnabled))
-                    {
-                        if (IsChromiumSession(appId))
-                        {
-                            await Task.Delay(150);
-                            string? afterTitle = (await session.TryGetMediaPropertiesAsync())?.Title;
-                            if (!string.Equals(beforeTitle, afterTitle, StringComparison.Ordinal))
-                                return;
-                        }
-                        else
-                        {
-                            return;
-                        }
-                    }
-                }
+                if (session is not null && await session.TrySkipNextAsync())
+                    return;
             }
             catch (Exception ex)
             {
@@ -526,29 +492,8 @@ public sealed class SmtcMediaController : IDisposable
             {
                 var manager = await GetManagerAsync();
                 var session = manager is not null ? ResolveTargetSession(manager) : null;
-                if (session is not null)
-                {
-                    string appId = session.SourceAppUserModelId ?? string.Empty;
-                    var controls = session.GetPlaybackInfo()?.Controls;
-                    bool isPrevEnabled = controls?.IsPreviousEnabled == true;
-                    string? beforeTitle = (await session.TryGetMediaPropertiesAsync())?.Title;
-
-                    bool ok = await session.TrySkipPreviousAsync();
-                    if (ok && (!IsChromiumSession(appId) || isPrevEnabled))
-                    {
-                        if (IsChromiumSession(appId))
-                        {
-                            await Task.Delay(150);
-                            string? afterTitle = (await session.TryGetMediaPropertiesAsync())?.Title;
-                            if (!string.Equals(beforeTitle, afterTitle, StringComparison.Ordinal))
-                                return;
-                        }
-                        else
-                        {
-                            return;
-                        }
-                    }
-                }
+                if (session is not null && await session.TrySkipPreviousAsync())
+                    return;
             }
             catch (Exception ex)
             {

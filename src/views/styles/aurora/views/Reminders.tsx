@@ -76,7 +76,12 @@ export const Reminders: React.FC<RemindersProps> = ({
   const textRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
+    const opener = document.activeElement;
     textRef.current?.focus({ preventScroll: true });
+    return () => {
+      if (opener instanceof HTMLElement && opener.isConnected)
+        opener.focus({ preventScroll: true });
+    };
   }, []);
 
   // The shell blurs a focused field on Escape; this runs alongside it and closes the sheet.
@@ -114,7 +119,7 @@ export const Reminders: React.FC<RemindersProps> = ({
   };
 
   return (
-    <section className="au-card au-rm" role="dialog" aria-label="Reminders">
+    <section className="au-card au-rm" role="dialog" aria-modal="true" aria-label="Reminders">
       <header className="au-rm-h">
         <div className="au-eyebrow">
           <Ic n="bell" />

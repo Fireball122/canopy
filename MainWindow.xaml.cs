@@ -105,14 +105,14 @@ public partial class MainWindow : Window
     // calendar alerts have to be timed natively to slide the panel down on their own.
     private readonly DispatcherTimer _reminderTimer;
     private readonly DispatcherTimer _notificationCollapseTimer;
-    private readonly DispatcherTimer _slideshowTimer;
     private bool _slideshowShuffle;
-    private int _slideshowWallpaperIndex;
     private readonly List<HostReminder> _reminders = new();
     private readonly Dictionary<string, DateTime> _pendingReminders = new(StringComparer.OrdinalIgnoreCase);
-    private readonly HashSet<string> _firedReminders = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, DateTime> _firedReminders = new(StringComparer.OrdinalIgnoreCase);
     private bool _notificationVisible;
     private bool _caffeineEnabled;
+    private long _lastNotificationTick;
+    private bool _terminalEnabled;
     private static readonly char[] ChecksumLineSeparators = ['\r', '\n'];
     private static readonly char[] ChecksumSpaceSeparators = [' ', '\t'];
     private static readonly string[] BluetoothDeviceProperties = ["System.Devices.Aep.IsConnected", "System.Devices.Aep.Bluetooth.Le.IsConnectable"];
@@ -121,6 +121,11 @@ public partial class MainWindow : Window
     /// <summary>Deferred reminders are dropped once they are this stale, so a long game session never
     /// dumps a burst of overdue alerts the moment gameplay ends.</summary>
     private static readonly TimeSpan ReminderDeferWindow = TimeSpan.FromMinutes(10);
+    /// <summary>An alert that came due while the machine slept or was locked still fires this long after.</summary>
+    private static readonly TimeSpan ReminderCatchUpWindow = TimeSpan.FromMinutes(10);
+    private const int MaxHostReminders = 500;
+    private const int MaxReminderTextLength = 512;
+    private static readonly string[] ReminderDateTimeFormats = ["yyyy-MM-dd HH:mm", "yyyy-MM-dd H:mm"];
 
     /// <summary>
     /// Process names that must never be treated as a full-screen game. Chromium-family browsers
@@ -144,7 +149,7 @@ public partial class MainWindow : Window
     /// <summary>
     /// A reminder that the native host times itself, mirroring the calendar entries the UI owns.
     /// </summary>
-    private sealed record HostReminder(string Id, string Text, string Date, string Time);
+    private sealed record HostReminder(string Id, string Text, string Date, string Time, DateTime Due);
 
     // VSync-locked physical pixel slide animation state
     private readonly Stopwatch _slideStopwatch = new();
@@ -215,8 +220,6 @@ public partial class MainWindow : Window
             _notificationCollapseTimer.Stop();
             _notificationVisible = false;
         };
-        _slideshowTimer = new DispatcherTimer(DispatcherPriority.Background);
-        _slideshowTimer.Tick += OnSlideshowTimerTick;
 
 
 
@@ -406,7 +409,8 @@ public partial class MainWindow : Window
             string userDataFolder = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "Canopy",
-                "WebView2Data");
+                // WebView2 cannot reliably share a user-data folder between elevated and normal processes.
+                Win32.IsProcessElevated() ? "WebView2Data-admin" : "WebView2Data");
 
             var envOptions = new CoreWebView2EnvironmentOptions("--disable-features=HardwareMediaKeyHandling,MediaSessionService");
             CoreWebView2Environment env = await CoreWebView2Environment.CreateAsync(null, userDataFolder, envOptions);
@@ -427,6 +431,9 @@ public partial class MainWindow : Window
             core.Settings.IsZoomControlEnabled = false;
             core.Settings.IsStatusBarEnabled = false;
 #endif
+            core.Settings.AreHostObjectsAllowed = false;
+            core.Settings.IsGeneralAutofillEnabled = false;
+            core.Settings.IsPasswordAutosaveEnabled = false;
             // Inject native bridge before React bundle executes
             const string bridgeInitScript = """
                 (() => {
@@ -471,7 +478,7 @@ public partial class MainWindow : Window
             core.SetVirtualHostNameToFolderMapping(
                 "canopy.local",
                 distDir,
-                CoreWebView2HostResourceAccessKind.Allow);
+                CoreWebView2HostResourceAccessKind.DenyCors);
             string mascotDir = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "Canopy",
@@ -479,12 +486,31 @@ public partial class MainWindow : Window
             try { Directory.CreateDirectory(mascotDir); } catch (Exception ex) { _ = ex; }
 
             core.AddWebResourceRequestedFilter("https://canopy.local/mascot/*", CoreWebView2WebResourceContext.All);
+            core.AddWebResourceRequestedFilter("https://canopy.local/art/*", CoreWebView2WebResourceContext.All);
             core.WebResourceRequested += (sender, args) =>
             {
                 try
                 {
                     var uri = new Uri(args.Request.Uri);
-                    if (uri.AbsolutePath.StartsWith("/mascot/", StringComparison.OrdinalIgnoreCase))
+                    if (uri.AbsolutePath.Equals("/art/current", StringComparison.OrdinalIgnoreCase))
+                    {
+                        // Album art is served by URL instead of being inlined as a multi-megabyte data URL
+                        // in every media poll; the ?v= version makes it cacheable until the track changes.
+                        ArtworkImage? art = _mediaController.CurrentArtwork;
+                        if (art is not null)
+                        {
+                            args.Response = core.Environment.CreateWebResourceResponse(
+                                new MemoryStream(art.Bytes, writable: false),
+                                200,
+                                "OK",
+                                $"Content-Type: {art.Mime}\r\nCache-Control: private, max-age=31536000, immutable\r\nX-Content-Type-Options: nosniff");
+                        }
+                        else
+                        {
+                            args.Response = core.Environment.CreateWebResourceResponse(null, 404, "Not Found", "Cache-Control: no-store");
+                        }
+                    }
+                    else if (uri.AbsolutePath.StartsWith("/mascot/", StringComparison.OrdinalIgnoreCase))
                     {
                         string filename = Path.GetFileName(uri.LocalPath);
                         string mascotPath = Path.Combine(mascotDir, filename);
@@ -505,13 +531,13 @@ public partial class MainWindow : Window
                                 ms,
                                 200,
                                 "OK",
-                                $"Content-Type: {contentType}\r\nCache-Control: no-store, no-cache, must-revalidate\r\nAccess-Control-Allow-Origin: *");
+                                $"Content-Type: {contentType}\r\nCache-Control: no-store, no-cache, must-revalidate\r\nX-Content-Type-Options: nosniff");
                         }
                     }
                 }
                 catch (Exception ex)
                 {
-                    _log.WriteException("WebResourceRequested_Mascot", ex);
+                    _log.WriteException("WebResourceRequested", ex);
                 }
             };
 
@@ -523,11 +549,47 @@ public partial class MainWindow : Window
                     _log.Write($"rejected WebView navigation to untrusted URI '{args.Uri}'");
                 }
             };
+            core.FrameNavigationStarting += (_, args) =>
+            {
+                if (!IsTrustedCanopyUri(args.Uri))
+                {
+                    args.Cancel = true;
+                    _log.Write($"rejected WebView frame navigation to untrusted URI '{args.Uri}'");
+                }
+            };
             core.NewWindowRequested += (_, args) => args.Handled = true;
+            // The page needs no camera, microphone, geolocation (weather uses IP lookup) or clipboard
+            // prompts, and nothing should ever be downloaded through the shell.
+            core.PermissionRequested += (_, args) => args.State = CoreWebView2PermissionState.Deny;
+            core.DownloadStarting += (_, args) => args.Cancel = true;
 
+            int renderFailures = 0;
+            DateTime renderFailureWindowStart = DateTime.UtcNow;
             core.ProcessFailed += (_, args) =>
             {
                 _log.Write($"WebView2 ProcessFailed: kind={args.ProcessFailedKind}, reason={args.Reason}");
+                // Only a dead or hung renderer can be recovered by reloading; a browser-process exit
+                // invalidates the whole control, and reloading it would just throw.
+                if (args.ProcessFailedKind is not (CoreWebView2ProcessFailedKind.RenderProcessExited
+                    or CoreWebView2ProcessFailedKind.RenderProcessUnresponsive))
+                {
+                    return;
+                }
+
+                // Crash-loop guard: at most 3 reloads per minute.
+                DateTime nowUtc = DateTime.UtcNow;
+                if (nowUtc - renderFailureWindowStart > TimeSpan.FromMinutes(1))
+                {
+                    renderFailureWindowStart = nowUtc;
+                    renderFailures = 0;
+                }
+
+                if (++renderFailures > 3)
+                {
+                    _log.Write("WebView2 renderer keeps failing; not reloading again this minute");
+                    return;
+                }
+
                 _ = Dispatcher.InvokeAsync(async () =>
                 {
                     await Task.Delay(300);
@@ -598,12 +660,46 @@ public partial class MainWindow : Window
     private static string ResolveDistDirectory()
     {
         string localDist = Path.Combine(AppContext.BaseDirectory, "dist");
-        if (Directory.Exists(localDist))
+        if (!File.Exists(Path.Combine(localDist, "index.html")))
         {
-            return localDist;
+            // Never fall back to mapping the exe folder: the page could then read Canopy.exe, DLLs and logs.
+            throw new DirectoryNotFoundException("The UI bundle (dist\\index.html) is missing next to Canopy.exe. Reinstall Canopy.");
         }
 
-        return AppContext.BaseDirectory;
+        return localDist;
+    }
+
+    private const long MaxUpdateDownloadBytes = 150L * 1024 * 1024;
+
+    /// <summary>
+    /// True only for an https github.com URL whose normalized path lies under this project's release
+    /// downloads. A raw prefix check is bypassable with "../" or encoded dot segments, which the Uri
+    /// parser (and the HTTP stack) later collapse into a different repository.
+    /// </summary>
+    private static bool TryParseOfficialReleaseUrl(string? url, out Uri? releaseUri)
+    {
+        releaseUri = null;
+        if (string.IsNullOrWhiteSpace(url) || url.Contains('\\') ||
+            url.Contains("..", StringComparison.Ordinal) ||
+            url.Contains("%2e", StringComparison.OrdinalIgnoreCase) ||
+            url.Contains("%2f", StringComparison.OrdinalIgnoreCase) ||
+            url.Contains("%5c", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        if (!Uri.TryCreate(url, UriKind.Absolute, out Uri? uri) ||
+            uri.Scheme != Uri.UriSchemeHttps ||
+            !string.Equals(uri.Host, "github.com", StringComparison.OrdinalIgnoreCase) ||
+            !uri.IsDefaultPort ||
+            !string.IsNullOrEmpty(uri.UserInfo) ||
+            !uri.AbsolutePath.StartsWith("/Fireball122/canopy/releases/download/", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        releaseUri = uri;
+        return true;
     }
 
     private async void OnWebMessageReceived(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
@@ -632,7 +728,8 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             _log.WriteException($"command '{cmd}'", ex);
-            SendRpcResponse(id, null, ex.Message);
+            // Exception text can carry local paths and user names; only the command name goes to the page.
+            SendRpcResponse(id, null, ex is NotSupportedException ? ex.Message : $"Host command '{cmd}' failed");
         }
     }
 
@@ -650,6 +747,8 @@ public partial class MainWindow : Window
             return true;
         }
 
+#if DEBUG
+        // Vite dev server; release builds only ever trust the packaged https://canopy.local origin.
         if (string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) &&
             (string.Equals(uri.Host, "localhost", StringComparison.OrdinalIgnoreCase) ||
              string.Equals(uri.Host, "127.0.0.1", StringComparison.OrdinalIgnoreCase)) &&
@@ -657,6 +756,7 @@ public partial class MainWindow : Window
         {
             return true;
         }
+#endif
 
         return false;
     }
@@ -746,7 +846,9 @@ public partial class MainWindow : Window
                     is_playing = media.IsPlaying,
                     position_secs = (float)Math.Round(livePositionSecs, 1),
                     duration_secs = (float)Math.Round(media.DurationSecs, 1),
-                    artwork_url = media.ArtworkUrl,
+                    artwork_url = _mediaController.CurrentArtwork is null
+                        ? null
+                        : $"https://canopy.local/art/current?v={media.ArtworkVersion}",
                     source_app = media.SourceApp,
                     sessions = media.Sessions,
                     is_shuffle = media.IsShuffleActive,
@@ -842,6 +944,14 @@ public partial class MainWindow : Window
             case "test_notification":
             case "show_notification":
             {
+                // A page must not be able to stack always-on-top alerts: one per second, bounded text.
+                long nowTick = Environment.TickCount64;
+                if (nowTick - _lastNotificationTick < 1000)
+                {
+                    return false;
+                }
+                _lastNotificationTick = nowTick;
+
                 string msg = "Canopy Notification: Raindrop -> Pill Capsule Alert";
                 string title = "Canopy Alert";
                 string? accent = null;
@@ -853,6 +963,8 @@ public partial class MainWindow : Window
                     if (args.TryGetProperty("accentColorHex", out JsonElement a)) accent = a.GetString();
                     if (args.TryGetProperty("bgColorHex", out JsonElement b)) bg = b.GetString();
                 }
+                if (title.Length > 64) title = title[..64];
+                if (msg.Length > 300) msg = msg[..300];
                 NotificationWindow.ShowNotification(msg, title, accent ?? _currentThemeAccent, bg ?? _currentThemeBg);
                 return true;
             }
@@ -918,16 +1030,6 @@ public partial class MainWindow : Window
                     args.TryGetProperty("data_base64", out JsonElement b64El) &&
                     args.TryGetProperty("filename", out JsonElement nameEl))
                 {
-                    string filename = nameEl.GetString() ?? "custom_mascot.gif";
-                    filename = Path.GetFileName(filename);
-                    string ext = Path.GetExtension(filename).ToLowerInvariant();
-                    string[] allowedExts = [".gif", ".png", ".webp", ".jpg", ".jpeg"];
-                    if (string.IsNullOrWhiteSpace(ext) || !Array.Exists(allowedExts, e => e == ext))
-                    {
-                        filename = Path.GetFileNameWithoutExtension(filename) + ".gif";
-                        ext = ".gif";
-                    }
-
                     string b64 = b64El.GetString() ?? string.Empty;
                     if (b64.Contains(','))
                     {
@@ -952,19 +1054,19 @@ public partial class MainWindow : Window
                         return null;
                     }
 
-                    // Validate image magic bytes
-                    bool validHeader = false;
+                    // Validate image magic bytes and derive the real type from them.
+                    string? detectedExt = null;
                     if (fileBytes.Length >= 6 && fileBytes[0] == 0x47 && fileBytes[1] == 0x49 && fileBytes[2] == 0x46) // GIF
-                        validHeader = true;
+                        detectedExt = ".gif";
                     else if (fileBytes.Length >= 8 && fileBytes[0] == 0x89 && fileBytes[1] == 0x50 && fileBytes[2] == 0x4E && fileBytes[3] == 0x47) // PNG
-                        validHeader = true;
+                        detectedExt = ".png";
                     else if (fileBytes.Length >= 3 && fileBytes[0] == 0xFF && fileBytes[1] == 0xD8 && fileBytes[2] == 0xFF) // JPEG
-                        validHeader = true;
+                        detectedExt = ".jpg";
                     else if (fileBytes.Length >= 12 && fileBytes[0] == 0x52 && fileBytes[1] == 0x49 && fileBytes[2] == 0x46 && fileBytes[3] == 0x46 &&
                              fileBytes[8] == 0x57 && fileBytes[9] == 0x45 && fileBytes[10] == 0x42 && fileBytes[11] == 0x50) // WEBP
-                        validHeader = true;
+                        detectedExt = ".webp";
 
-                    if (!validHeader)
+                    if (detectedExt is null)
                     {
                         _log.Write("[upload_mascot] Rejected file with non-image magic header bytes");
                         return null;
@@ -975,10 +1077,12 @@ public partial class MainWindow : Window
                         "Canopy",
                         "mascot");
                     Directory.CreateDirectory(targetDir);
-                    string targetPath = Path.Combine(targetDir, filename);
+                    // The stored name and extension come from the detected image type, never the client's name.
+                    string storedName = $"mascot_{Guid.NewGuid():N}{detectedExt}";
+                    string targetPath = Path.Combine(targetDir, storedName);
                     await File.WriteAllBytesAsync(targetPath, fileBytes);
                     long ver = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-                    return new { url = $"https://canopy.local/mascot/{Uri.EscapeDataString(filename)}?v={ver}", path = targetPath };
+                    return new { url = $"https://canopy.local/mascot/{storedName}?v={ver}", path = targetPath };
                 }
                 return null;
             }
@@ -1120,7 +1224,10 @@ public partial class MainWindow : Window
                 var dataFlow = string.Equals(flow, "capture", StringComparison.OrdinalIgnoreCase)
                     ? NAudio.CoreAudioApi.DataFlow.Capture
                     : NAudio.CoreAudioApi.DataFlow.Render;
-                return _audioController.GetAudioDevices(dataFlow);
+                // COM endpoint enumeration stays off the UI thread; keys are snake_case like every other DTO.
+                return await Task.Run(() => _audioController.GetAudioDevices(dataFlow)
+                    .Select(d => new { id = d.Id, name = d.Name, is_default = d.IsDefault, flow = d.Flow })
+                    .ToList());
             }
 
             case "set_default_audio_device":
@@ -1128,7 +1235,7 @@ public partial class MainWindow : Window
                 if (args.ValueKind == JsonValueKind.Object && args.TryGetProperty("device_id", out var idEl))
                 {
                     string devId = idEl.GetString() ?? string.Empty;
-                    return _audioController.SetDefaultAudioDevice(devId);
+                    return await Task.Run(() => _audioController.SetDefaultAudioDevice(devId));
                 }
                 return false;
             }
@@ -1238,14 +1345,12 @@ public partial class MainWindow : Window
                         monitors.Add(new { id = monitor.Id, label = monitor.Label, path = monitor.Path });
                     }
                 }
-                uint intervalMs = _slideshowTimer.IsEnabled
-                    ? (uint)_slideshowTimer.Interval.TotalMilliseconds
-                    : (_desktopWallpaper.IsSupported ? _desktopWallpaper.GetSlideShowIntervalMs() : 0);
+                uint intervalMs = _desktopWallpaper.IsSupported ? _desktopWallpaper.GetSlideShowIntervalMs() : 0;
                 return new
                 {
                     per_monitor_supported = _desktopWallpaper.IsSupported,
                     monitors,
-                    slideshow_enabled = _slideshowTimer.IsEnabled || intervalMs > 0,
+                    slideshow_enabled = intervalMs > 0,
                     slideshow_minutes = (int)Math.Max(1, Math.Round(intervalMs / 60000.0)),
                     shuffle = _slideshowShuffle || (_desktopWallpaper.IsSupported && _desktopWallpaper.GetShuffle()),
                 };
@@ -1266,21 +1371,18 @@ public partial class MainWindow : Window
                     bool shuffle = TryGetBool(args, "shuffle", out bool requestedShuffle) && requestedShuffle;
                     _slideshowShuffle = shuffle;
                     _desktopWallpaper.SetSlideShow(_wallpaperService.WallpapersDirectory, (uint)minutes * 60000u, shuffle);
-                    _slideshowTimer.Interval = TimeSpan.FromMinutes(minutes);
-                    _slideshowTimer.Stop();
-                    _slideshowTimer.Start();
-                    _ = AdvanceSlideshowAsync();
                     return true;
                 }
 
-                _slideshowTimer.Stop();
                 _desktopWallpaper.StopSlideShow();
                 return true;
             }
 
             case "set_monitor_wallpaper":
             {
-                if (TryGetString(args, "monitor_id", out string monitorId) && TryGetString(args, "path", out string monitorPath))
+                if (TryGetString(args, "monitor_id", out string monitorId) &&
+                    TryGetString(args, "path", out string monitorPath) &&
+                    WallpaperService.IsSupportedImagePath(monitorPath))
                 {
                     if (_desktopWallpaper.IsSupported)
                     {
@@ -1322,7 +1424,6 @@ public partial class MainWindow : Window
 
             case "apply_update":
             {
-                const string allowedPrefix = "https://github.com/Fireball122/canopy/releases/download/";
                 string? downloadUrl = null;
                 if (args.ValueKind == JsonValueKind.Object &&
                     args.TryGetProperty("downloadUrl", out JsonElement urlEl))
@@ -1330,14 +1431,14 @@ public partial class MainWindow : Window
                     downloadUrl = urlEl.GetString();
                 }
 
-                if (!string.IsNullOrWhiteSpace(downloadUrl) &&
-                    downloadUrl.StartsWith(allowedPrefix, StringComparison.OrdinalIgnoreCase))
+                if (TryParseOfficialReleaseUrl(downloadUrl, out Uri? releaseUri))
                 {
-                    string rawFileName = Path.GetFileName(new Uri(downloadUrl).AbsolutePath);
-                    if (!rawFileName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) &&
-                        !rawFileName.EndsWith(".msi", StringComparison.OrdinalIgnoreCase))
+                    downloadUrl = releaseUri!.AbsoluteUri;
+                    string rawFileName = Path.GetFileName(releaseUri.AbsolutePath);
+                    // Only .exe: the download is saved and launched as an .exe installer.
+                    if (!rawFileName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
                     {
-                        _log.Write($"[apply_update] Rejected download URL with disallowed file extension: {downloadUrl}");
+                        _log.Write("[apply_update] Rejected download URL with disallowed file extension");
                         return false;
                     }
 
@@ -1374,7 +1475,20 @@ public partial class MainWindow : Window
 
                             await using (var fs = new FileStream(installerPath, FileMode.Create, FileAccess.Write, FileShare.None))
                             {
-                                await response.Content.CopyToAsync(fs);
+                                // Count bytes while copying: a chunked response has no Content-Length to trust.
+                                await using Stream body = await response.Content.ReadAsStreamAsync();
+                                byte[] buffer = new byte[81920];
+                                long total = 0;
+                                int read;
+                                while ((read = await body.ReadAsync(buffer)) > 0)
+                                {
+                                    total += read;
+                                    if (total > MaxUpdateDownloadBytes)
+                                    {
+                                        throw new InvalidOperationException("Update download exceeds the size limit");
+                                    }
+                                    await fs.WriteAsync(buffer.AsMemory(0, read));
+                                }
                             }
 
                             // Fail-closed SHA-256 verification against official release checksums
@@ -1496,9 +1610,9 @@ public partial class MainWindow : Window
                     if (!string.IsNullOrWhiteSpace(dir))
                     {
                         string trimmedDir = dir.Trim();
-                        if (trimmedDir.StartsWith(@"\\", StringComparison.Ordinal) || trimmedDir.StartsWith("//", StringComparison.Ordinal))
+                        if (!PathGuard.IsSafeLocalPath(trimmedDir))
                         {
-                            _log.Write($"[set_wallpaper_directory] Blocked UNC wallpaper path: {trimmedDir}");
+                            _log.Write("[set_wallpaper_directory] Blocked non-local wallpaper path");
                         }
                         else if (Directory.Exists(trimmedDir))
                         {
@@ -1506,7 +1620,7 @@ public partial class MainWindow : Window
                         }
                         else
                         {
-                            _log.Write($"[set_wallpaper_directory] Directory does not exist: {trimmedDir}");
+                            _log.Write("[set_wallpaper_directory] Directory does not exist");
                         }
                     }
                 }
@@ -1572,6 +1686,16 @@ public partial class MainWindow : Window
                                 return false;
                             }
 
+                            // A portable copy run from a temp or network folder must not persist a Run entry.
+                            string installDir = Path.GetFullPath(AppContext.BaseDirectory);
+                            if (!PathGuard.IsSafeLocalPath(exePath) ||
+                                !Path.GetFullPath(exePath).StartsWith(installDir, StringComparison.OrdinalIgnoreCase) ||
+                                installDir.StartsWith(Path.GetFullPath(Path.GetTempPath()), StringComparison.OrdinalIgnoreCase))
+                            {
+                                _log.Write("autostart refused: executable is not in a stable local install folder");
+                                return false;
+                            }
+
                             key.SetValue("Canopy", $"\"{exePath}\" --hidden");
                         }
                         else
@@ -1594,6 +1718,14 @@ public partial class MainWindow : Window
 
             case "run_terminal_command":
             {
+                // Arbitrary PowerShell behind the bridge: only when the user turned the Terminal tab on
+                // in Settings (the page pushes `terminalEnabled`), and never in an elevated instance.
+                if (!_terminalEnabled || Win32.IsProcessElevated())
+                {
+                    _log.Write("run_terminal_command refused (terminal disabled or process elevated)");
+                    return "Terminal is disabled. Enable it in Settings (not available when running as administrator).";
+                }
+
                 string commandText = "fastfetch";
                 if (args.ValueKind == JsonValueKind.Object && args.TryGetProperty("cmd", out JsonElement cmdEl))
                 {
@@ -1692,7 +1824,7 @@ public partial class MainWindow : Window
                         await p.WaitForExitAsync();
                         if (p.ExitCode != 0)
                         {
-                            _log.Write($"connect_wifi: netsh exited {p.ExitCode} for ssid '{ssid}'");
+                            _log.Write($"connect_wifi: netsh exited {p.ExitCode}");
                             return false;
                         }
                         return true;
@@ -1740,7 +1872,7 @@ public partial class MainWindow : Window
                 {
                     profileName = nEl.GetString() ?? string.Empty;
                 }
-                if (IsValidWifiSsid(profileName))
+                if (IsValidWifiSsid(profileName, 64))
                 {
                     try
                     {
@@ -1821,19 +1953,21 @@ public partial class MainWindow : Window
             case "get_desktop_monitor_thumbnail":
             {
                 Win32.RECT mon = _expandedMonitor.Width > 0 ? _expandedMonitor : GetPanelMonitor();
-                string? dataUrl = CaptureDesktopThumbnail(mon);
+                // GDI StretchBlt of the whole desktop + PNG encode: off the UI thread.
+                string? dataUrl = await Task.Run(() => CaptureDesktopThumbnail(mon));
                 return new { data_url = dataUrl };
             }
 
             case "get_network_adapters":
-                return QueryNetworkAdapters();
+                return await Task.Run(QueryNetworkAdapters);
 
             case "get_wifi_throughput":
-                return WifiThroughputSampler.Sample();
+                return await Task.Run(WifiThroughputSampler.Sample);
 
             default:
+                // Logged for diagnostics, then surfaced to the caller as an RPC error instead of a silent null.
                 _log.Write($"Unknown IPC bridge command: '{cmd}'");
-                return null;
+                throw new NotSupportedException($"Unknown bridge command '{cmd}'");
         }
     }
 
@@ -2096,6 +2230,11 @@ public partial class MainWindow : Window
     /// </summary>
     private void ApplyHostConfig(JsonElement args)
     {
+        if (TryGetBool(args, "terminalEnabled", out bool terminalEnabled))
+        {
+            _terminalEnabled = terminalEnabled;
+        }
+
         if (TryGetBool(args, "topHoverTrigger", out bool topHover))
         {
             _topHoverTriggerEnabled = topHover;
@@ -2851,14 +2990,18 @@ public partial class MainWindow : Window
         }
 
         string processName = Win32.GetWindowProcessName(fg);
-        string windowTitle = Win32.GetWindowText(fg);
-        if (processName.Contains("Discord", StringComparison.OrdinalIgnoreCase) ||
-            windowTitle.Contains("Discord", StringComparison.OrdinalIgnoreCase))
+        if (processName.Contains("Discord", StringComparison.OrdinalIgnoreCase))
         {
             return true;
         }
 
-        return processName.Length > 0 && NonGameProcessNames.Contains(processName);
+        if (processName.Length > 0 && NonGameProcessNames.Contains(processName))
+        {
+            return true;
+        }
+
+        // Title lookup is a cross-process window message; only pay for it when the process name was inconclusive.
+        return Win32.GetWindowText(fg).Contains("Discord", StringComparison.OrdinalIgnoreCase);
     }
     /// <summary>
     /// True while the automatic hover trigger must stay silent: quiet hours, a full-screen game
@@ -2918,6 +3061,9 @@ public partial class MainWindow : Window
             if (item.ValueKind != JsonValueKind.Object)
                 continue;
 
+            if (_reminders.Count >= MaxHostReminders)
+                break;
+
             string id = item.TryGetProperty("id", out JsonElement idEl) ? idEl.GetString() ?? string.Empty : string.Empty;
             string text = item.TryGetProperty("text", out JsonElement textEl) ? textEl.GetString() ?? string.Empty : string.Empty;
             string date = item.TryGetProperty("date", out JsonElement dateEl) ? dateEl.GetString() ?? string.Empty : string.Empty;
@@ -2926,7 +3072,16 @@ public partial class MainWindow : Window
             if (id.Length == 0 || date.Length == 0 || time.Length == 0)
                 continue;
 
-            _reminders.Add(new HostReminder(id, text, date, time));
+            // Invariant culture: the calendar always sends Gregorian yyyy-MM-dd / HH:mm, and a th-TH or
+            // ar-SA current culture would otherwise parse and format those with a different calendar.
+            if (!DateTime.TryParseExact($"{date} {time}", ReminderDateTimeFormats, System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.None, out DateTime due))
+                continue;
+
+            if (text.Length > MaxReminderTextLength)
+                text = text[..MaxReminderTextLength];
+
+            _reminders.Add(new HostReminder(id, text, date, time, due));
         }
 
         _log.Write($"reminders synced ({_reminders.Count})");
@@ -2934,9 +3089,11 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
-    /// Fires reminders whose local date/time matches now. This runs even while the panel is parked,
-    /// in which case the panel is slid down first so the droplet is actually visible. Reminders are
-    /// held back while a full-screen game owns the foreground.
+    /// Fires every reminder that is due (due &lt;= now) and not yet fired, so an alert that came due
+    /// while the machine slept or was locked still shows when it wakes, unless it is more than
+    /// <see cref="ReminderCatchUpWindow"/> old. This runs even while the panel is parked, in which case
+    /// the panel is slid down first so the droplet is actually visible. Reminders are held back while
+    /// a full-screen game owns the foreground.
     /// </summary>
     private void CheckDueReminders()
     {
@@ -2944,17 +3101,17 @@ public partial class MainWindow : Window
             return;
 
         DateTime now = DateTime.Now;
-        string today = now.ToString("yyyy-MM-dd");
-        string hhmm = now.ToString("HH:mm");
+        DateTime cutoff = now.AddDays(-1);
+        PruneOlderThan(_firedReminders, cutoff);
+        PruneOlderThan(_pendingReminders, cutoff);
 
         foreach (HostReminder reminder in _reminders)
         {
             string fireKey = $"{reminder.Id}:{reminder.Date}:{reminder.Time}";
-            if (_firedReminders.Contains(fireKey))
+            if (_firedReminders.ContainsKey(fireKey))
                 continue;
 
-            bool due = string.Equals(reminder.Date, today, StringComparison.Ordinal) &&
-                       string.Equals(reminder.Time, hhmm, StringComparison.Ordinal);
+            bool due = reminder.Due <= now && now - reminder.Due <= ReminderCatchUpWindow;
             bool deferred = _pendingReminders.TryGetValue(fireKey, out DateTime deferredAt);
 
             if (!due && !deferred)
@@ -2967,21 +3124,40 @@ public partial class MainWindow : Window
                 if (!deferred)
                 {
                     _pendingReminders[fireKey] = now;
-                    _log.Write($"reminder deferred (fullscreen app active): {reminder.Text}");
+                    _log.Write("reminder deferred (fullscreen app active)");
                 }
                 else if (now - deferredAt > ReminderDeferWindow)
                 {
                     _pendingReminders.Remove(fireKey);
-                    _firedReminders.Add(fireKey);
-                    _log.Write($"reminder dropped after defer window: {reminder.Text}");
+                    _firedReminders[fireKey] = reminder.Due;
+                    _log.Write("reminder dropped after defer window");
                 }
                 continue;
             }
 
             _pendingReminders.Remove(fireKey);
-            _firedReminders.Add(fireKey);
+            _firedReminders[fireKey] = reminder.Due;
             ShowReminder(reminder);
         }
+    }
+
+    private static void PruneOlderThan(Dictionary<string, DateTime> map, DateTime cutoff)
+    {
+        if (map.Count == 0)
+            return;
+
+        List<string>? stale = null;
+        foreach (KeyValuePair<string, DateTime> entry in map)
+        {
+            if (entry.Value < cutoff)
+                (stale ??= []).Add(entry.Key);
+        }
+
+        if (stale is null)
+            return;
+
+        foreach (string key in stale)
+            map.Remove(key);
     }
 
     /// <summary>
@@ -2990,7 +3166,7 @@ public partial class MainWindow : Window
     /// </summary>
     private void ShowReminder(HostReminder reminder)
     {
-        _log.Write($"reminder fired: {reminder.Text}");
+        _log.Write("reminder fired");
         NotificationWindow.ShowNotification(reminder.Text, "Canopy Reminder", _currentThemeAccent, _currentThemeBg);
         if (_isExpanded)
         {
@@ -3005,8 +3181,8 @@ public partial class MainWindow : Window
 
     private bool IsWithinQuietHours()
     {
-        if (!TimeOnly.TryParse(_quietHoursStart, out TimeOnly start) ||
-            !TimeOnly.TryParse(_quietHoursEnd, out TimeOnly end))
+        if (!TimeOnly.TryParse(_quietHoursStart, System.Globalization.CultureInfo.InvariantCulture, out TimeOnly start) ||
+            !TimeOnly.TryParse(_quietHoursEnd, System.Globalization.CultureInfo.InvariantCulture, out TimeOnly end))
         {
             return false;
         }
@@ -3015,6 +3191,25 @@ public partial class MainWindow : Window
         return start <= end
             ? now >= start && now < end
             : now >= start || now < end;
+    }
+
+    private bool _primarySuppressed;
+    private long _primarySuppressedProbeTick;
+
+    /// <summary>
+    /// Full suppression probe (foreground window, shell notification state) for the primary monitor,
+    /// re-evaluated at most every 250 ms instead of on every 25 ms cursor tick.
+    /// </summary>
+    private bool IsPrimaryMonitorSuppressed(Win32.RECT primaryMonitor)
+    {
+        long now = Environment.TickCount64;
+        if (now - _primarySuppressedProbeTick >= 250)
+        {
+            _primarySuppressed = ShouldSuppressTrigger(primaryMonitor);
+            _primarySuppressedProbeTick = now;
+        }
+
+        return _primarySuppressed;
     }
 
     private void OnCursorPollTick(object? sender, EventArgs e)
@@ -3055,7 +3250,7 @@ public partial class MainWindow : Window
         // If user set panelMonitorMode to "primary" but the primary monitor has a fullscreen game running,
         // automatically fall back to cursorMonitor so the panel can open on the non-gaming screen.
         Win32.RECT panelTarget = string.Equals(_panelMonitorMode, "primary", StringComparison.OrdinalIgnoreCase)
-            ? (ShouldSuppressTrigger(primaryMonitor) ? cursorMonitor : primaryMonitor)
+            ? (IsPrimaryMonitorSuppressed(primaryMonitor) ? cursorMonitor : primaryMonitor)
             : cursorMonitor;
 
         if (!_isExpanded)
@@ -3382,16 +3577,16 @@ public partial class MainWindow : Window
     {
         try
         {
-            if (Directory.Exists(_wallpaperService.WallpapersDirectory))
+            string directory = _wallpaperService.WallpapersDirectory;
+            // Folder enumeration is disk I/O: keep it off the UI thread (called from the control pipe).
+            string[] files = await Task.Run(() => Directory.Exists(directory)
+                ? Directory.EnumerateFiles(directory)
+                    .Where(f => WallpaperService.SupportedExtensions.Contains(Path.GetExtension(f)))
+                    .ToArray()
+                : []);
+            if (files.Length > 0)
             {
-                var files = Directory.EnumerateFiles(_wallpaperService.WallpapersDirectory)
-                    .Where(f => WallpaperService.SupportedExtensions.Contains(System.IO.Path.GetExtension(f)))
-                    .ToList();
-                if (files.Count > 0)
-                {
-                    int index = new Random().Next(files.Count);
-                    await _wallpaperService.ApplyWallpaperAsync(files[index]);
-                }
+                await _wallpaperService.ApplyWallpaperAsync(files[Random.Shared.Next(files.Length)]);
             }
         }
         catch (Exception ex)
@@ -3471,6 +3666,10 @@ public partial class MainWindow : Window
         StopSlideAnimation();
         _reminderTimer.Stop();
         _notificationCollapseTimer.Stop();
+        _pillRegionTimer.Stop();
+        _suspendCts?.Cancel();
+        _suspendCts?.Dispose();
+        _suspendCts = null;
         _brightnessCts?.Cancel();
         _brightnessCts?.Dispose();
         _brightnessCts = null;
@@ -3756,12 +3955,8 @@ public partial class MainWindow : Window
 
         try
         {
-            var psi = new ProcessStartInfo("netsh", "wlan show interfaces")
-            {
-                CreateNoWindow = true,
-                UseShellExecute = false,
-                RedirectStandardOutput = true
-            };
+            var psi = NetshStartInfo("wlan", "show", "interfaces");
+            psi.RedirectStandardOutput = true;
             using var proc = Process.Start(psi);
             if (proc != null)
             {
@@ -3826,12 +4021,8 @@ public partial class MainWindow : Window
             profiles = new List<string>();
             try
             {
-                var psi = new ProcessStartInfo("netsh", "wlan show profiles")
-                {
-                    CreateNoWindow = true,
-                    UseShellExecute = false,
-                    RedirectStandardOutput = true
-                };
+                var psi = NetshStartInfo("wlan", "show", "profiles");
+                psi.RedirectStandardOutput = true;
                 using var proc = Process.Start(psi);
                 if (proc != null)
                 {
@@ -3892,15 +4083,15 @@ public partial class MainWindow : Window
             3 => "Bluetooth 2.0 + EDR",
             2 => "Bluetooth 1.2",
             1 => "Bluetooth 1.1",
-            _ => "Bluetooth 5.0+"
+            _ => string.Empty
         };
     }
 
     private static (string name, string version, string lmp) GetBluetoothAdapterInfo()
     {
         string adapterName = "Bluetooth Radio";
-        string versionStr = "Bluetooth 5.0+";
-        string lmpStr = "LMP 11";
+        string versionStr = string.Empty;
+        string lmpStr = string.Empty;
 
         try
         {
@@ -3985,7 +4176,7 @@ public partial class MainWindow : Window
         var activeAudioNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         try
         {
-            var audioDevs = _audioController.GetAudioDevices(NAudio.CoreAudioApi.DataFlow.Render);
+            var audioDevs = await Task.Run(() => _audioController.GetAudioDevices(NAudio.CoreAudioApi.DataFlow.Render));
             foreach (var ad in audioDevs)
             {
                 if (!string.IsNullOrWhiteSpace(ad.Name))
@@ -4050,7 +4241,8 @@ public partial class MainWindow : Window
 
         if (_cachedBtAdapterName == null)
         {
-            var info = GetBluetoothAdapterInfo();
+            // WMI + a radio IOCTL: far too slow for the UI thread.
+            var info = await Task.Run(GetBluetoothAdapterInfo);
             _cachedBtAdapterName = info.name;
             _cachedBtVersion = info.version;
             _cachedBtLmp = info.lmp;
@@ -4062,44 +4254,18 @@ public partial class MainWindow : Window
             return prop != null && (bool)prop.GetValue(d)!;
         });
 
-        bool isAudioPlaying = false;
-        try
-        {
-            isAudioPlaying = _audioController.LastFrameRms > 0.005f;
-        }
-        catch {}
-
-        float rxKbps = 0f;
-        float txKbps = 0f;
-        if (connectedCount > 0)
-        {
-            if (isAudioPlaying && deviceList.Any(d =>
-            {
-                var p = d.GetType().GetProperty("connected");
-                var pa = d.GetType().GetProperty("is_audio");
-                return (bool)p?.GetValue(d)! && (bool)pa?.GetValue(d)!;
-            }))
-            {
-                txKbps = 328.4f;
-                rxKbps = 14.2f;
-            }
-            else
-            {
-                txKbps = 1.8f;
-                rxKbps = 1.1f;
-            }
-        }
-
+        // Per-device Bluetooth throughput is not observable from user mode; report "unknown" (null)
+        // rather than invented numbers.
         return new
         {
             enabled = isEnabled,
             devices = deviceList,
             adapter_name = _cachedBtAdapterName ?? "Bluetooth Radio",
-            version = _cachedBtVersion ?? "Bluetooth 5.0+",
-            lmp = _cachedBtLmp ?? "LMP 11",
+            version = _cachedBtVersion ?? string.Empty,
+            lmp = _cachedBtLmp ?? string.Empty,
             connected_count = connectedCount,
-            rx_kbps = rxKbps,
-            tx_kbps = txKbps
+            rx_kbps = (float?)null,
+            tx_kbps = (float?)null
         };
     }
 
@@ -4124,7 +4290,8 @@ public partial class MainWindow : Window
                 }
             }
             Process.Start(new ProcessStartInfo("ms-settings:bluetooth") { UseShellExecute = true });
-            return new { success = true };
+            // Canopy cannot complete the pairing/connection itself: report the hand-off honestly instead of success.
+            return new { success = false, handoff = true, message = "Opened Windows Bluetooth settings to finish connecting" };
         }
         catch (Exception ex)
         {
@@ -4137,7 +4304,7 @@ public partial class MainWindow : Window
         try
         {
             Process.Start(new ProcessStartInfo("ms-settings:bluetooth") { UseShellExecute = true });
-            return Task.FromResult<object>(new { success = true });
+            return Task.FromResult<object>(new { success = false, handoff = true, message = "Opened Windows Bluetooth settings to finish disconnecting" });
         }
         catch (Exception ex)
         {
@@ -4253,31 +4420,50 @@ public partial class MainWindow : Window
 
     private static string _savedActivePowerScheme = "904d4403-7d62-4952-baeb-38640036c448";
 
+    private static readonly System.Text.RegularExpressions.Regex PowerSchemeGuidRegex = new(
+        @"[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>Runs powercfg by absolute path with a hard timeout; returns its exit code and stdout.</summary>
+    private static async Task<(int ExitCode, string Output)> RunPowercfgAsync(params string[] args)
+    {
+        var psi = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "powercfg.exe"))
+        {
+            CreateNoWindow = true,
+            UseShellExecute = false,
+            RedirectStandardOutput = true
+        };
+        foreach (string arg in args) psi.ArgumentList.Add(arg);
+
+        using Process p = Process.Start(psi) ?? throw new InvalidOperationException("powercfg did not start");
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        try
+        {
+            string text = await p.StandardOutput.ReadToEndAsync(cts.Token);
+            await p.WaitForExitAsync(cts.Token);
+            return (p.ExitCode, text);
+        }
+        catch (OperationCanceledException)
+        {
+            try { p.Kill(entireProcessTree: true); } catch { }
+            throw;
+        }
+    }
+
     private static async Task<object> QueryPowerModeAsync()
     {
         bool isPowerSaver = false;
         string activeGuid = string.Empty;
         try
         {
-            var psi = new ProcessStartInfo("powercfg", "/getactivescheme")
+            (int exitCode, string text) = await RunPowercfgAsync("/getactivescheme");
+            if (exitCode == 0)
             {
-                CreateNoWindow = true,
-                UseShellExecute = false,
-                RedirectStandardOutput = true
-            };
-            using var p = Process.Start(psi);
-            if (p != null)
-            {
-                string text = await p.StandardOutput.ReadToEndAsync();
-                await p.WaitForExitAsync();
-                if (text.Contains("a1841308-3541-4fab-bc81-f71556f20b4a", StringComparison.OrdinalIgnoreCase))
-                {
-                    isPowerSaver = true;
-                }
-                var m = System.Text.RegularExpressions.Regex.Match(text, @"[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                var m = PowerSchemeGuidRegex.Match(text);
                 if (m.Success)
                 {
                     activeGuid = m.Value.ToLowerInvariant();
+                    isPowerSaver = activeGuid == "a1841308-3541-4fab-bc81-f71556f20b4a";
                     if (!isPowerSaver)
                     {
                         _savedActivePowerScheme = activeGuid;
@@ -4285,8 +4471,9 @@ public partial class MainWindow : Window
                 }
             }
         }
-        catch
+        catch (Exception ex)
         {
+            DiagnosticsLog.Log($"[Power] getactivescheme failed: {ex.Message}");
         }
 
         bool hasBattery = Windows.System.Power.PowerManager.BatteryStatus != Windows.System.Power.BatteryStatus.NotPresent;
@@ -4302,33 +4489,27 @@ public partial class MainWindow : Window
     {
         try
         {
-            var psi = new ProcessStartInfo("powercfg", "/getactivescheme")
+            (int exitCode, string text) = await RunPowercfgAsync("/getactivescheme");
+            if (exitCode == 0)
             {
-                CreateNoWindow = true,
-                UseShellExecute = false,
-                RedirectStandardOutput = true
-            };
-            using var p = Process.Start(psi);
-            if (p != null)
-            {
-                string text = await p.StandardOutput.ReadToEndAsync();
-                await p.WaitForExitAsync();
-                var m = System.Text.RegularExpressions.Regex.Match(text, @"[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                var m = PowerSchemeGuidRegex.Match(text);
                 if (m.Success) return m.Value.ToLowerInvariant();
             }
         }
-        catch
+        catch (Exception ex)
         {
+            DiagnosticsLog.Log($"[Power] getactivescheme failed: {ex.Message}");
         }
         return null;
     }
 
     private static async Task<object> TogglePowerSaverAsync()
     {
+        bool currentlySaver = false;
         try
         {
             string? activeGuid = await GetActivePowerSchemeGuidAsync();
-            bool currentlySaver = activeGuid is not null && activeGuid == "a1841308-3541-4fab-bc81-f71556f20b4a";
+            currentlySaver = activeGuid is not null && activeGuid == "a1841308-3541-4fab-bc81-f71556f20b4a";
             if (activeGuid is not null && !currentlySaver)
             {
                 _savedActivePowerScheme = activeGuid;
@@ -4338,73 +4519,19 @@ public partial class MainWindow : Window
                 ? (_savedActivePowerScheme ?? "381b4222-f694-41f0-9685-ff5bb260df2e")
                 : "a1841308-3541-4fab-bc81-f71556f20b4a";
 
-            using var p = Process.Start(new ProcessStartInfo("powercfg", $"/s {targetScheme}")
+            (int exitCode, _) = await RunPowercfgAsync("/s", targetScheme);
+            if (exitCode != 0)
             {
-                CreateNoWindow = true,
-                UseShellExecute = false
-            });
-            if (p != null) await p.WaitForExitAsync();
+                DiagnosticsLog.Log($"[Power] powercfg /s exited {exitCode}");
+                return new { is_power_saver = currentlySaver, success = false };
+            }
 
             return new { is_power_saver = !currentlySaver, success = true };
         }
-        catch
-        {
-            return new { is_power_saver = false, success = false };
-        }
-    }
-
-    private async void OnSlideshowTimerTick(object? sender, EventArgs e)
-    {
-        await AdvanceSlideshowAsync();
-    }
-
-    public async Task<bool> AdvanceSlideshowAsync()
-    {
-        try
-        {
-            if (_desktopWallpaper.IsSupported && _desktopWallpaper.AdvanceSlideshow())
-            {
-                _log.Write("Slideshow advanced via IDesktopWallpaper COM");
-                return true;
-            }
-
-            var wallpapers = await _wallpaperService.GetWallpaperFilesAsync();
-            if (wallpapers.Count == 0)
-                return false;
-
-            if (_slideshowShuffle)
-            {
-                _slideshowWallpaperIndex = Random.Shared.Next(0, wallpapers.Count);
-            }
-            else
-            {
-                _slideshowWallpaperIndex = (_slideshowWallpaperIndex + 1) % wallpapers.Count;
-            }
-
-            string wallpaperPath = wallpapers[_slideshowWallpaperIndex];
-            bool applied = await _wallpaperService.ApplyWallpaperAsync(wallpaperPath);
-            _log.Write($"Slideshow actively applied {wallpaperPath}: success={applied}");
-
-            _ = Dispatcher.InvokeAsync(() =>
-            {
-                if (ShellWebView.CoreWebView2 is not null)
-                {
-                    string json = JsonSerializer.Serialize(new
-                    {
-                        type = "event",
-                        name = "canopy:wallpaper-changed",
-                        payload = new { path = wallpaperPath, name = Path.GetFileNameWithoutExtension(wallpaperPath) }
-                    });
-                    ShellWebView.CoreWebView2.PostWebMessageAsJson(json);
-                }
-            }, DispatcherPriority.Background);
-
-            return applied;
-        }
         catch (Exception ex)
         {
-            _log.WriteException("AdvanceSlideshowAsync", ex);
-            return false;
+            DiagnosticsLog.Log($"[Power] toggle failed: {ex.Message}");
+            return new { is_power_saver = currentlySaver, success = false };
         }
     }
 
@@ -4526,13 +4653,14 @@ public partial class MainWindow : Window
         return list;
     }
 
-    private static bool IsValidWifiSsid(string? ssid) =>
-        !string.IsNullOrWhiteSpace(ssid) && ssid.Length <= 32 && ssid.IndexOf('"') < 0
-        && !System.Linq.Enumerable.Any(ssid, char.IsControl);
+    private static bool IsValidWifiSsid(string? name, int maxLength = 32) =>
+        !string.IsNullOrWhiteSpace(name) && name.Length <= maxLength && name.IndexOf('"') < 0
+        && !name.EndsWith('\\') && !name.Any(char.IsControl);
 
     private static ProcessStartInfo NetshStartInfo(params string[] args)
     {
-        var psi = new ProcessStartInfo("netsh") { CreateNoWindow = true, UseShellExecute = false };
+        // Absolute system path: a bare "netsh" would resolve through the working directory / PATH.
+        var psi = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "netsh.exe")) { CreateNoWindow = true, UseShellExecute = false };
         foreach (string arg in args) psi.ArgumentList.Add(arg);
         return psi;
     }
@@ -4543,6 +4671,10 @@ public partial class MainWindow : Window
         {
             if (string.IsNullOrWhiteSpace(ssid)) return new { success = false, message = "SSID is required" };
             if (!IsValidWifiSsid(ssid)) return new { success = false, message = "SSID is invalid" };
+            // The key lands in an XML profile and a command line: reject line breaks / NUL / control
+            // characters, and enforce the WPA2 passphrase length instead of letting netsh fail opaquely.
+            if (password.Any(char.IsControl)) return new { success = false, message = "Password contains invalid characters" };
+            if (password.Length != 0 && password.Length is < 8 or > 63) return new { success = false, message = "Password must be 8-63 characters" };
             string xmlSsid = System.Security.SecurityElement.Escape(ssid) ?? string.Empty;
             string xmlPassword = System.Security.SecurityElement.Escape(password) ?? string.Empty;
 
@@ -4591,10 +4723,35 @@ public partial class MainWindow : Window
     </MSM>
 </WLANProfile>";
 
-            string tempFile = Path.Combine(Path.GetTempPath(), $"wifi_profile_{Guid.NewGuid():N}.xml");
-            await File.WriteAllTextAsync(tempFile, profileXml);
+            // Plaintext key material: written to a per-user folder with an ACL that grants only this
+            // user, never to the shared %TEMP%, and deleted as soon as netsh has read it.
+            string tempDir = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Canopy", "tmp");
+            Directory.CreateDirectory(tempDir);
+            string tempFile = Path.Combine(tempDir, $"wifi_profile_{Guid.NewGuid():N}.xml");
+            var fileSecurity = new System.Security.AccessControl.FileSecurity();
+            fileSecurity.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+            if (System.Security.Principal.WindowsIdentity.GetCurrent().User is { } userSid)
+            {
+                fileSecurity.AddAccessRule(new System.Security.AccessControl.FileSystemAccessRule(
+                    userSid,
+                    System.Security.AccessControl.FileSystemRights.FullControl,
+                    System.Security.AccessControl.AccessControlType.Allow));
+            }
+
             try
             {
+                await using (FileStream profileStream = new FileInfo(tempFile).Create(
+                    FileMode.CreateNew,
+                    System.Security.AccessControl.FileSystemRights.FullControl,
+                    FileShare.None,
+                    4096,
+                    FileOptions.Asynchronous,
+                    fileSecurity))
+                {
+                    await profileStream.WriteAsync(System.Text.Encoding.UTF8.GetBytes(profileXml));
+                }
+
                 using var pAdd = Process.Start(NetshStartInfo("wlan", "add", "profile", $"filename={tempFile}", "user=current"));
                 if (pAdd != null) await pAdd.WaitForExitAsync();
                 if (pAdd == null || pAdd.ExitCode != 0)

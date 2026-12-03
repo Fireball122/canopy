@@ -59,7 +59,9 @@ function parse(track: LrclibTrack | null | undefined): LyricsState | null {
 
 async function fetchJson<T>(url: string, signal: AbortSignal): Promise<T | null> {
   const response = await fetch(url, { signal });
-  return response.ok ? ((await response.json()) as T) : null;
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error(`LRCLIB ${response.status}`);
+  return (await response.json()) as T;
 }
 
 async function lookup(
@@ -105,11 +107,12 @@ async function lookup(
 }
 
 /** Time-synced lyrics for the current track (LRCLIB), cached per title/artist. */
-export function useLyrics(title: string, artist: string): LyricsState {
+export function useLyrics(title: string, artist: string, enabled: boolean): LyricsState {
   const key = `${title.trim().toLowerCase()}__${artist.trim().toLowerCase()}`;
   const [state, setState] = useState<LyricsState>(() => cache.get(key) ?? NONE);
 
   useEffect(() => {
+    if (!enabled) return;
     const rawTitle = title.trim();
     const rawArtist = artist.trim();
     if (!rawTitle || rawTitle === 'No Media Playing') {
@@ -134,7 +137,7 @@ export function useLyrics(title: string, artist: string): LyricsState {
         setState(NONE);
       });
     return () => controller.abort();
-  }, [key, title, artist]);
+  }, [key, title, artist, enabled]);
 
   return state;
 }

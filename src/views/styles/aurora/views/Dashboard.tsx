@@ -297,20 +297,13 @@ export const Dashboard: React.FC<DashboardProps> = ({
       )}
 
       <div className="au-dr">
-        <div
-          className="au-card au-c-now hov au-rise"
-          style={rise(1)}
-          role="button"
-          tabIndex={0}
-          aria-label="Open media"
-          onClick={() => go('media')}
-          onKeyDown={(e) => {
-            if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
-              e.preventDefault();
-              go('media');
-            }
-          }}
-        >
+        <div className="au-card au-c-now hov au-rise" style={rise(1)}>
+          <button
+            type="button"
+            className="au-hit"
+            aria-label="Open media"
+            onClick={() => go('media')}
+          />
           <div className="cv" style={cover}>
             {artwork ? <img src={artwork} alt="" /> : <div className="ph" />}
           </div>

@@ -484,21 +484,16 @@ public sealed class AudioSessionController : IDisposable
             return extractedName;
         }
 
-        // 4. Query process name from PID
-        try
+        // 4. Query the process name from its image path (limited-rights handle; no Process object)
+        if (ResolveExePath(pid) is { } imagePath)
         {
-            using var process = Process.GetProcessById((int)pid);
-            if (!string.IsNullOrWhiteSpace(process.ProcessName))
+            string pName = Path.GetFileNameWithoutExtension(imagePath);
+            if (!string.IsNullOrWhiteSpace(pName))
             {
-                string pName = process.ProcessName;
                 if (char.IsLower(pName[0]))
                     pName = char.ToUpper(pName[0]) + pName.Substring(1);
                 return pName;
             }
-        }
-        catch (Exception ex)
-        {
-            DiagnosticsLog.Log($"[AudioSessionController] GetProcessById warning: {ex.Message}");
         }
 
         return pid > 0 ? $"Process ({pid})" : "Audio Stream";
@@ -506,40 +501,65 @@ public sealed class AudioSessionController : IDisposable
 
     private static readonly Dictionary<string, string> s_iconCache = new(StringComparer.OrdinalIgnoreCase);
 
+    // pid -> image path, including failures (null), so a protected process is not re-opened on every
+    // poll. Entries expire so a recycled pid is eventually resolved again.
+    private static readonly Dictionary<uint, (string? Path, long Tick)> s_pidPathCache = new();
+    private const long PidPathCacheMs = 60_000;
+
+    private static string? ResolveExePath(uint pid)
+    {
+        long now = Environment.TickCount64;
+        lock (s_pidPathCache)
+        {
+            if (s_pidPathCache.TryGetValue(pid, out var entry) && now - entry.Tick < PidPathCacheMs)
+                return entry.Path;
+        }
+
+        string? path = Win32.TryGetProcessImagePath(pid);
+        lock (s_pidPathCache)
+        {
+            if (s_pidPathCache.Count > 256)
+                s_pidPathCache.Clear();
+            s_pidPathCache[pid] = (path, now);
+        }
+
+        return path;
+    }
+
     private static string? ExtractProcessIconDataUrl(uint pid)
     {
         if (pid == 0) return null;
         try
         {
-            using var process = Process.GetProcessById((int)pid);
-            string? exePath = process.MainModule?.FileName;
-            if (string.IsNullOrWhiteSpace(exePath) || !File.Exists(exePath))
+            string? exePath = ResolveExePath(pid);
+            if (string.IsNullOrWhiteSpace(exePath))
                 return null;
 
             lock (s_iconCache)
             {
+                // An empty entry records a failed extraction so it is not retried every poll.
                 if (s_iconCache.TryGetValue(exePath, out string? cached))
-                    return cached;
+                    return cached.Length == 0 ? null : cached;
             }
 
-            using System.Drawing.Icon? icon = System.Drawing.Icon.ExtractAssociatedIcon(exePath);
-            if (icon is null) return null;
-
-            using var bmp = icon.ToBitmap();
-            using var ms = new MemoryStream();
-            bmp.Save(ms, System.Drawing.Imaging.ImageFormat.Png);
-            string dataUrl = "data:image/png;base64," + Convert.ToBase64String(ms.ToArray());
+            string dataUrl = string.Empty;
+            if (File.Exists(exePath))
+            {
+                using System.Drawing.Icon? icon = System.Drawing.Icon.ExtractAssociatedIcon(exePath);
+                if (icon is not null)
+                {
+                    using var bmp = icon.ToBitmap();
+                    using var ms = new MemoryStream();
+                    bmp.Save(ms, System.Drawing.Imaging.ImageFormat.Png);
+                    dataUrl = "data:image/png;base64," + Convert.ToBase64String(ms.ToArray());
+                }
+            }
 
             lock (s_iconCache)
             {
                 s_iconCache[exePath] = dataUrl;
             }
-            return dataUrl;
-        }
-        catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 5)
-        {
-            // ERROR_ACCESS_DENIED: protected or elevated process. Hit on every poll, so not logged.
-            return null;
+            return dataUrl.Length == 0 ? null : dataUrl;
         }
         catch (Exception ex)
         {

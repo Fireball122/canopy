@@ -1,6 +1,6 @@
 import { Calculator, Calendar as CalendarIcon, Search, Sun, Volume2 } from 'lucide-react';
 import type React from 'react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { setReminders } from '../services/hostBridge';
 import { CALENDAR_STORAGE_KEY, type CalendarEvent, readStoredCalendarEvents } from './CalendarCard';
 
@@ -24,20 +24,84 @@ export interface CommandPaletteProps {
 
 type CalculationResult = { ok: true; value: number } | { ok: false };
 
-/** Evaluates a math expression; syntax errors and non-finite results return `{ ok: false }`. */
+const CALC_TOKEN = /\s*(\d+\.?\d*|\.\d+|\*\*|[-+*/%^()])/y;
+
+/**
+ * Evaluates + - * / % ^ (or **) and parentheses over decimals with a small recursive-descent
+ * parser (no `Function`/eval). Syntax errors and non-finite results return `{ ok: false }`.
+ */
 function evaluateCalculation(expr: string): CalculationResult {
-  if (!/^[0-9+\-*/().\s%^]+$/.test(expr)) return { ok: false };
+  if (expr.length > 200) return { ok: false };
+  const tokens: string[] = [];
+  CALC_TOKEN.lastIndex = 0;
+  while (CALC_TOKEN.lastIndex < expr.length) {
+    const m = CALC_TOKEN.exec(expr);
+    if (!m) {
+      // Trailing whitespace is fine; anything else is not a calculation.
+      if (expr.slice(CALC_TOKEN.lastIndex).trim() !== '') return { ok: false };
+      break;
+    }
+    tokens.push(m[1] === '^' ? '**' : m[1]);
+  }
+  let pos = 0;
+  const fail = Symbol('syntax');
+  const peek = () => tokens[pos];
+
+  const atom = (): number => {
+    const t = tokens[pos++];
+    if (t === '(') {
+      const v = sum();
+      if (tokens[pos++] !== ')') throw fail;
+      return v;
+    }
+    if (t === undefined || !/^[\d.]/.test(t)) throw fail;
+    return Number(t);
+  };
+  const unary = (): number => {
+    if (peek() === '-') {
+      pos++;
+      return -unary();
+    }
+    if (peek() === '+') {
+      pos++;
+      return unary();
+    }
+    const base = atom();
+    if (peek() === '**') {
+      pos++;
+      return base ** unary();
+    }
+    return base;
+  };
+  const product = (): number => {
+    let v = unary();
+    for (let op = peek(); op === '*' || op === '/' || op === '%'; op = peek()) {
+      pos++;
+      const r = unary();
+      v = op === '*' ? v * r : op === '/' ? v / r : v % r;
+    }
+    return v;
+  };
+  const sum = (): number => {
+    let v = product();
+    for (let op = peek(); op === '+' || op === '-'; op = peek()) {
+      pos++;
+      const r = product();
+      v = op === '+' ? v + r : v - r;
+    }
+    return v;
+  };
+
   try {
-    // `^` reads as exponent to users; in JS it is bitwise XOR (2^3 would print 1).
-    const jsExpr = expr.replace(/\^/g, '**');
-    const raw: unknown = Function(`'use strict'; return (${jsExpr})`)();
+    const raw = sum();
+    if (pos !== tokens.length) return { ok: false };
     // Trim binary float noise (0.1 + 0.2 = 0.30000000000000004).
-    const result = typeof raw === 'number' ? Number(raw.toPrecision(12)) : raw;
-    if (typeof result === 'number' && Number.isFinite(result)) return { ok: true, value: result };
-    return { ok: false };
-  } catch {
+    const result = Number(raw.toPrecision(12));
+    return Number.isFinite(result) ? { ok: true, value: result } : { ok: false };
+  } catch (error) {
     // Incomplete input while typing is expected; the caller falls back to normal search.
-    return { ok: false };
+    if (error === fail) return { ok: false };
+    throw error;
   }
 }
 
@@ -68,6 +132,16 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   const [query, setQuery] = useState<string>(initialQuery);
   const [selectedIndex, setSelectedIndex] = useState<number>(0);
   const listRef = useRef<HTMLDivElement | null>(null);
+  const listId = useId();
+
+  // Return focus to whatever opened the palette once it closes.
+  useEffect(() => {
+    if (!open) return;
+    const opener = document.activeElement;
+    return () => {
+      if (opener instanceof HTMLElement) opener.focus();
+    };
+  }, [open]);
 
   useEffect(() => {
     if (open) {
@@ -205,6 +279,10 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           boxShadow: '0 24px 60px rgba(0, 0, 0, 0.6)',
         }}
         onMouseDown={(e) => e.stopPropagation()}
+        onKeyDown={(e) => {
+          // The input is the only tab stop; keep focus inside the modal.
+          if (e.key === 'Tab') e.preventDefault();
+        }}
       >
         <div
           className="flex items-center gap-2 px-3 py-2"
@@ -214,7 +292,12 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           <input
             autoFocus
             type="text"
+            role="combobox"
             aria-label="Search commands"
+            aria-expanded="true"
+            aria-controls={listId}
+            aria-autocomplete="list"
+            aria-activedescendant={matches.length > 0 ? `${listId}-${activeIndex}` : undefined}
             value={query}
             placeholder="Type a command…"
             onChange={(e) => {
@@ -247,14 +330,20 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             style={{ color: 'var(--theme-text-primary)' }}
           />
           <span
-            className="px-1.5 py-0.5 rounded-md text-[9px] font-mono shrink-0"
+            className="px-1.5 py-0.5 rounded-md text-[10px] font-mono shrink-0"
             style={{ background: 'var(--theme-track)', color: 'var(--theme-text-secondary)' }}
           >
             Esc
           </span>
         </div>
 
-        <div ref={listRef} className="max-h-[230px] overflow-y-auto py-1">
+        <div
+          ref={listRef}
+          id={listId}
+          role="listbox"
+          aria-label="Commands"
+          className="max-h-[230px] overflow-y-auto py-1"
+        >
           {matches.length === 0 ? (
             <div className="px-3 py-3 text-[11px]" style={{ color: 'var(--theme-text-secondary)' }}>
               No matching commands
@@ -263,15 +352,20 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             matches.map((command, index) => {
               const highlighted = index === activeIndex;
               return (
-                <button
+                <div
                   key={command.id}
-                  type="button"
-                  onMouseEnter={() => setSelectedIndex(index)}
+                  id={`${listId}-${index}`}
+                  role="option"
+                  aria-selected={highlighted}
+                  tabIndex={-1}
+                  onMouseMove={() => {
+                    if (!highlighted) setSelectedIndex(index);
+                  }}
                   onClick={() => {
                     onClose();
                     command.run();
                   }}
-                  className="w-full flex items-center gap-2 px-3 py-1.5 text-left text-[11px] transition-colors duration-150 pointer-events-auto cursor-pointer"
+                  className="w-full flex items-center gap-2 px-3 py-1.5 text-left text-[11px] transition-colors duration-150 pointer-events-auto cursor-pointer outline-none"
                   style={{
                     background: highlighted ? 'var(--theme-track)' : 'transparent',
                     color: 'var(--theme-text-primary)',
@@ -287,12 +381,12 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                   </span>
                   <span className="flex-1 truncate">{command.label}</span>
                   <span
-                    className="text-[9px] font-mono shrink-0"
+                    className="text-[10px] font-mono shrink-0"
                     style={{ color: 'var(--theme-text-secondary)' }}
                   >
                     {command.hint}
                   </span>
-                </button>
+                </div>
               );
             })
           )}

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { warn } from './model';
 
 export interface LyricLine {
@@ -75,7 +75,9 @@ function cleanMetadata(title: string, artist: string): { title: string; artist: 
 
 async function fetchJson<T>(url: string, signal: AbortSignal): Promise<T | null> {
   const res = await fetch(url, { signal });
-  return res.ok ? ((await res.json()) as T) : null;
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`LRCLIB ${res.status}`);
+  return (await res.json()) as T;
 }
 
 async function lookup(
@@ -122,10 +124,21 @@ async function lookup(
 }
 
 /** Time-synced lyrics for the current track (LRCLIB), cached per title + artist. */
-export function useLyrics(title: string, artist: string, duration: number): LyricsState {
+export function useLyrics(
+  title: string,
+  artist: string,
+  duration: number,
+  enabled: boolean,
+): LyricsState {
   const [state, setState] = useState<LyricsState>(EMPTY);
+  // Duration only seeds the spread of unsynced lyrics; it must not restart the lookup.
+  const durationRef = useRef(duration);
+  useLayoutEffect(() => {
+    durationRef.current = duration;
+  });
 
   useEffect(() => {
+    if (!enabled) return;
     const t = title.trim();
     const a = artist.trim();
     if (!t || /^(no media playing|system audio)$/i.test(t)) {
@@ -140,7 +153,7 @@ export function useLyrics(title: string, artist: string, duration: number): Lyri
     }
     const controller = new AbortController();
     setState({ lines: [], label: 'Searching lyrics…', synced: false, loading: true });
-    lookup(t, a, duration, controller.signal)
+    lookup(t, a, durationRef.current, controller.signal)
       .then((found) => {
         cache.set(key, found);
         if (!controller.signal.aborted) setState(found);
@@ -151,7 +164,7 @@ export function useLyrics(title: string, artist: string, duration: number): Lyri
         setState({ lines: [], label: 'Lyrics unavailable', synced: false, loading: false });
       });
     return () => controller.abort();
-  }, [title, artist, duration]);
+  }, [title, artist, enabled]);
 
   return state;
 }

@@ -59,14 +59,15 @@ Canopy is a high-performance Windows 11 desktop overlay application built with a
 
 ### Frontend View Layer (React 18 + TypeScript)
 - `src/services/hostBridge.ts`:
-  - Single source of truth for all IPC bridge calls, typed request/response RPC, and event subscriptions.
-  - Exposes typed functions (`hostBridge.invoke(action, payload)`) and listeners (`hostBridge.on(event, handler)`).
-  - Must provide deterministic mock data fallbacks when `window.chrome?.webview` is absent so views can be developed and previewed standalone in browser / Cursor / Antigravity.
+  - Single source of truth for all IPC bridge calls: one typed async function per host command (e.g. `getSystemStats()`, `setMasterVolume(level)`), all funnelled through an internal `invokeBridge(cmd, args, fallback)`. Host-pushed events arrive as `CustomEvent`s on `window` (`canopy:set-open`, `volume-changed`, ...) and are consumed with `addEventListener`.
+  - A failed or unknown host command rejects and raises a `canopy:bridge-error` window event, which the app surfaces as a toast.
+  - Provides demo data fallbacks only when running outside WebView2 (no `window.__CANOPY_BRIDGE__` and no `window.chrome?.webview`) so views can be previewed in a plain browser. Inside WebView2 a missing bridge rejects; mocks never answer for the real machine.
+  - `CANOPY_VERSION` comes from `package.json` through the Vite `__APP_VERSION__` define.
 - `src/context/SettingsContext.tsx`:
   - Centralized settings schema and state store.
   - Backed by native host persistence at `%LOCALAPPDATA%\Canopy\settings.json`.
 - `src/views/`:
-  - Domain-specific views: `DashboardView`, `MediaView`, `PerformanceView`, `AppsView`, `WallpapersView`, `SettingsView`, `PowerView`.
+  - Classic views: `DashboardView`, `MediaView`, `PerformanceView`, `AppsView`, `WallpaperView`, `SettingsView`, `PowerView`, `NetworkView`, `WeatherView`, `TerminalView`. They load as one lazy chunk (`src/classicViews.ts`). The Aurora, Bento, Island and Tiling styles live in `src/views/styles/` and load lazily as well.
   - Views must consume data strictly via context providers or `hostBridge.ts`.
 - `src/components/`:
   - Reusable presentation components: `CanopyMascot`, `RadialGauge`, `VerticalSliders`, `ErrorBoundary`.
@@ -85,21 +86,20 @@ Canopy is a high-performance Windows 11 desktop overlay application built with a
    - Throttle or pause `SystemMonitorService` polling timers while Canopy is collapsed.
 3. **Zero Unhandled Exceptions**:
    - Native host: Background threads, async tasks, and event callbacks must catch exceptions, log to `DiagnosticsLog`, and prevent application crashes. Fatal errors must present clean diagnostics.
-   - Frontend: Root and view boundaries must be protected by `ErrorBoundary` with fallback error cards instead of white-screening.
+   - Frontend: the app root and the active style shell are wrapped by `ShellBoundary` (`src/shellBoundary.tsx`; reload, or switch to the classic style), and each classic view by `ErrorBoundary`, so a crash shows a fallback card instead of a white screen.
 
 ---
 
 ## 4. Banned Anti-Patterns
 
-1. **BANNED: Silent Error Swallowing**:
-   - `catch {}` or `catch (Exception) {}` without logging to `DiagnosticsLog` or presenting UI feedback is strictly prohibited.
-2. **BANNED: `any` in TypeScript**:
-   - `any` is disallowed. Use `unknown` with narrowing type guards, discriminated unions, or strict interface declarations.
-3. **BANNED: Inline Styles for Layout**:
-   - Layout geometry, flex, grid, spacing, and positioning must use Tailwind CSS utility classes.
-   - Inline styles (`style={{ ... }}`) are permitted *only* for dynamic CSS variable bindings (e.g., extracted wallpaper accent colors) and calculated progress gauge transforms.
-4. **BANNED: Bloated Components**:
-   - Components or helper functions exceeding 60 lines should be decomposed into modular subcomponents or custom hooks.
+1. **Silent Error Swallowing** (convention, not tool-enforced):
+   - An ignored error needs a short comment saying why it is safe, or a `console.warn` / UI message. Native host: log to `DiagnosticsLog`. Empty `catch {}` without a reason is not acceptable.
+2. **BANNED: `any` in TypeScript** (enforced: Biome `noExplicitAny` is an error):
+   - Use `unknown` with narrowing type guards, discriminated unions, or strict interface declarations.
+3. **Inline Styles** (convention):
+   - Layout geometry, flex, grid, spacing, and positioning should use Tailwind CSS utility classes. Inline styles are used for theme-variable bindings (`var(--theme-*)`), extracted wallpaper accents, and calculated values such as gauge transforms.
+4. **Bloated Components** (convention, not tool-enforced):
+   - Prefer small components and custom hooks. Several files (`App.tsx`, the large views) still exceed this; split them when you touch them rather than adding to them.
 5. **BANNED: Unbounded Intervals & Uncleaned Listeners**:
    - Every `setInterval`, `setTimeout`, `window.addEventListener`, and IPC event subscription must return an explicit cleanup function in React `useEffect`.
    - Every WPF event subscription or COM/WASAPI resource must implement proper lifecycle disposal (`IDisposable` or window closing hooks).

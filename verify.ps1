@@ -149,8 +149,14 @@ if ($sdkList.Count -gt 0) {
   }
 }
 else {
-  Write-WarnNotice ".NET SDK not installed on host machine (runtime only)."
-  Write-WarnNotice "Skipping native host compilation; all frontend gates passed."
+  if ($Fast) {
+    Write-WarnNotice ".NET SDK not installed; -Fast given, skipping native host compilation."
+  }
+  else {
+    Write-Fail ".NET 8 SDK not found. Install it, or pass -Fast to verify the frontend only."
+    Write-Fail "VERIFICATION FAILED"
+    exit 1
+  }
 }
 
 Write-Host "==================================================" -ForegroundColor Green

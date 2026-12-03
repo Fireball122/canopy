@@ -197,7 +197,7 @@ export function AppearanceSection({
                       opt.id as 'canopy' | 'adaptive' | 'dark' | 'light' | 'auto',
                     )
                   }
-                  className="py-1 px-1 rounded-lg text-[11px] font-mono transition-all flex items-center justify-center gap-1 pointer-events-auto cursor-pointer"
+                  className="py-1 px-1 rounded-lg text-[11px] font-mono transition-[color,background-color,border-color,opacity,transform,box-shadow] flex items-center justify-center gap-1 pointer-events-auto cursor-pointer"
                   style={{
                     background: selected ? 'var(--theme-accent)' : 'transparent',
                     color: selected
@@ -256,7 +256,7 @@ export function AppearanceSection({
                   type="button"
                   onClick={() => handleAccentColorSelect(c.hex)}
                   title={c.label}
-                  className="w-6 h-6 rounded-full border transition-all flex items-center justify-center cursor-pointer hover:scale-105 active:scale-95"
+                  className="w-6 h-6 rounded-full border transition-[color,background-color,border-color,opacity,transform,box-shadow] flex items-center justify-center cursor-pointer hover:scale-105 active:scale-95"
                   style={{
                     background: c.bg,
                     borderColor: isSelected
@@ -315,7 +315,7 @@ export function AppearanceSection({
           type="button"
           onClick={onBrowseWallpaperFolder}
           disabled={browsingFolder}
-          className="px-3 py-1.5 rounded-xl border text-xs font-mono transition-all flex items-center gap-1.5 hover:border-[var(--theme-accent)] pointer-events-auto cursor-pointer"
+          className="px-3 py-1.5 rounded-xl border text-xs font-mono transition-[color,background-color,border-color,opacity,transform,box-shadow] flex items-center gap-1.5 hover:border-[var(--theme-accent)] pointer-events-auto cursor-pointer"
           style={{
             background: 'var(--theme-track)',
             borderColor: 'var(--theme-border)',
@@ -477,7 +477,7 @@ export function AppearanceSection({
               <button
                 type="button"
                 onClick={() => gifInputRef.current?.click()}
-                className="px-3 py-1.5 rounded-lg border text-xs font-mono flex items-center justify-center gap-1.5 hover:border-[var(--theme-accent)] transition-all pointer-events-auto cursor-pointer"
+                className="px-3 py-1.5 rounded-lg border text-xs font-mono flex items-center justify-center gap-1.5 hover:border-[var(--theme-accent)] transition-[color,background-color,border-color,opacity,transform,box-shadow] pointer-events-auto cursor-pointer"
                 style={{
                   background: 'var(--theme-card)',
                   borderColor: 'var(--theme-border)',

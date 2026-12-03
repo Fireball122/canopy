@@ -218,7 +218,6 @@ public sealed class WallpaperService : IDisposable
         WallpapersDirectory = string.IsNullOrWhiteSpace(initialDir) || !Directory.Exists(initialDir)
             ? _defaultWallpapersDirectory
             : initialDir;
-        EnsureDirectoryAndSeedSamples(WallpapersDirectory);
     }
 
     private static string TryLoadPersistedDirectory()
@@ -227,7 +226,7 @@ public sealed class WallpaperService : IDisposable
         {
             using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Canopy");
             string? regPath = key?.GetValue("WallpaperDirectory")?.ToString();
-            if (!string.IsNullOrWhiteSpace(regPath) && Directory.Exists(regPath))
+            if (PathGuard.IsSafeLocalPath(regPath) && Directory.Exists(regPath))
             {
                 return regPath;
             }
@@ -242,7 +241,7 @@ public sealed class WallpaperService : IDisposable
             if (File.Exists(PersistFilePath))
             {
                 string text = File.ReadAllText(PersistFilePath).Trim();
-                if (!string.IsNullOrWhiteSpace(text) && Directory.Exists(text))
+                if (PathGuard.IsSafeLocalPath(text) && Directory.Exists(text))
                 {
                     return text;
                 }
@@ -258,7 +257,7 @@ public sealed class WallpaperService : IDisposable
 
     public void SetWallpapersDirectory(string directoryPath)
     {
-        if (string.IsNullOrWhiteSpace(directoryPath))
+        if (!PathGuard.IsSafeLocalPath(directoryPath))
             return;
 
         try
@@ -328,6 +327,23 @@ public sealed class WallpaperService : IDisposable
         catch (Exception ex)
         {
             DiagnosticsLog.Log($"[WallpaperService] EnsureDirectoryAndSeedSamples error: {ex.Message}");
+        }
+    }
+
+    private bool NeedsSeeding(string directory)
+    {
+        if (!IsSameDirectory(directory, _defaultWallpapersDirectory))
+            return false;
+
+        try
+        {
+            return !Directory.Exists(directory) ||
+                   !Directory.EnumerateFiles(directory).Any(f => SupportedExtensions.Contains(Path.GetExtension(f)));
+        }
+        catch (Exception ex)
+        {
+            DiagnosticsLog.Log($"[WallpaperService] NeedsSeeding error: {ex.Message}");
+            return false;
         }
     }
 
@@ -528,6 +544,12 @@ public sealed class WallpaperService : IDisposable
         }
     }
 
+    /// <summary>True for an existing, drive-rooted local file with a supported image extension.</summary>
+    public static bool IsSupportedImagePath(string? path) =>
+        PathGuard.IsSafeLocalPath(path) &&
+        SupportedExtensions.Contains(Path.GetExtension(path!)) &&
+        File.Exists(path);
+
     /// <summary>
     /// Instantly applies the selected image as the Windows desktop wallpaper via Win32 SystemParametersInfo.
     /// Returns immediately (no SPI_SETDESKWALLPAPER, no iris wipe, no WM_SETTINGCHANGE reload flicker)
@@ -535,7 +557,7 @@ public sealed class WallpaperService : IDisposable
     /// </summary>
     public Task<bool> ApplyWallpaperAsync(string fullPath)
     {
-        if (string.IsNullOrWhiteSpace(fullPath) || !File.Exists(fullPath))
+        if (!IsSupportedImagePath(fullPath))
             return Task.FromResult(false);
 
         // Rapid picks used to run overlapping applies whose SystemParametersInfo calls could land out
@@ -874,8 +896,13 @@ public sealed class WallpaperService : IDisposable
     public async Task<List<object>> GetWallpaperBridgeEntriesAsync()
     {
         string directory = WallpapersDirectory;
-        // Seeding renders WPF visuals and must stay on the UI thread. Enumeration runs on the pool.
-        await Application.Current.Dispatcher.InvokeAsync(() => EnsureDirectoryAndSeedSamples(directory));
+        // The existence/emptiness probe is disk I/O and stays on the pool; only the one-time seeding
+        // (which renders WPF visuals) hops to the UI thread, and only when the default folder is empty.
+        if (await Task.Run(() => NeedsSeeding(directory)))
+        {
+            await Application.Current.Dispatcher.InvokeAsync(() => EnsureDirectoryAndSeedSamples(directory));
+        }
+
         return await Task.Run(() =>
         {
             string current = Win32.GetCurrentDesktopWallpaper();

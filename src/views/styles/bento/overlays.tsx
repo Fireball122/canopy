@@ -40,7 +40,12 @@ interface DrawerProps {
 export function Drawer({ open, items, onToggle }: DrawerProps) {
   const theme = useBentoTheme();
   return (
-    <aside className={open ? 'drawer on' : 'drawer'} aria-label="Widget drawer" aria-hidden={!open}>
+    <aside
+      className={open ? 'drawer on' : 'drawer'}
+      aria-label="Widget drawer"
+      aria-hidden={!open}
+      {...(open ? {} : ({ inert: '' } as object))}
+    >
       <div className="dr-h">
         <Icon name="layout" />
         <b>Widget drawer</b>
@@ -97,7 +102,12 @@ export function ProfileMenu(props: ProfileMenuProps) {
     setName('');
   };
   return (
-    <div className={open ? 'pm on' : 'pm'} id="bento-profile-menu" aria-hidden={!open}>
+    <div
+      className={open ? 'pm on' : 'pm'}
+      id="bento-profile-menu"
+      aria-hidden={!open}
+      {...(open ? {} : ({ inert: '' } as object))}
+    >
       {Object.keys(profiles).map((n) => {
         const list = n === active ? items : profiles[n];
         const blurb = PROFILE_BLURB[n] ?? '';
@@ -183,13 +193,19 @@ export function Palette({ open, commands, onClose }: PaletteProps) {
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) return;
     setQuery('');
     setSelected(0);
+    const opener = document.activeElement;
     const id = window.setTimeout(() => inputRef.current?.focus(), 30);
-    return () => window.clearTimeout(id);
+    return () => {
+      window.clearTimeout(id);
+      if (opener instanceof HTMLElement && opener.isConnected)
+        opener.focus({ preventScroll: true });
+    };
   }, [open]);
 
   const results = useMemo(() => {
@@ -198,6 +214,12 @@ export function Palette({ open, commands, onClose }: PaletteProps) {
   }, [commands, query]);
 
   const index = Math.min(selected, results.length - 1);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: scroll again whenever the selection moves
+  useEffect(() => {
+    if (!open) return;
+    listRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
+  }, [open, index]);
 
   const choose = (command: PaletteCommand | undefined) => {
     onClose();
@@ -208,11 +230,12 @@ export function Palette({ open, commands, onClose }: PaletteProps) {
     <div
       className={open ? 'pal on' : 'pal'}
       aria-hidden={!open}
+      {...(open ? {} : ({ inert: '' } as object))}
       onPointerDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="pal-b" role="dialog" aria-label="Command palette">
+      <div className="pal-b" role="dialog" aria-modal="true" aria-label="Command palette">
         <label className="search">
           <Icon name="search" />
           <input
@@ -221,6 +244,10 @@ export function Palette({ open, commands, onClose }: PaletteProps) {
             placeholder="Jump to a tab, switch profile, toggle something…"
             autoComplete="off"
             aria-label="Search commands"
+            role="combobox"
+            aria-expanded="true"
+            aria-controls="bento-palette-list"
+            aria-activedescendant={results.length > 0 ? `bento-palette-opt-${index}` : undefined}
             onChange={(e) => {
               setQuery(e.target.value);
               setSelected(0);
@@ -242,11 +269,21 @@ export function Palette({ open, commands, onClose }: PaletteProps) {
             }}
           />
         </label>
-        <div className="pal-l">
+        <div
+          className="pal-l"
+          role="listbox"
+          id="bento-palette-list"
+          aria-label="Commands"
+          ref={listRef}
+        >
           {results.map((command, i) => (
             <button
               key={command.title}
               type="button"
+              role="option"
+              id={`bento-palette-opt-${i}`}
+              aria-selected={i === index}
+              tabIndex={-1}
               className={i === index ? 'pal-i sel' : 'pal-i'}
               onClick={() => choose(command)}
             >

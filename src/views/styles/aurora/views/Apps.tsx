@@ -159,19 +159,15 @@ export const Apps: React.FC<AppsProps> = ({ apps, searchRef, toast }) => {
             return (
               <div
                 key={app.id}
-                role="button"
-                tabIndex={0}
                 className="au-app"
                 style={{ animationDelay: `${Math.min(k, 16) * 28}ms` } as CSSProperties}
-                aria-label={`Launch ${app.name}`}
-                onClick={() => void launch(app)}
-                onKeyDown={(e) => {
-                  if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
-                    e.preventDefault();
-                    void launch(app);
-                  }
-                }}
               >
+                <button
+                  type="button"
+                  className="au-hit"
+                  aria-label={`Launch ${app.name}`}
+                  onClick={() => void launch(app)}
+                />
                 <span
                   className="ico"
                   style={{

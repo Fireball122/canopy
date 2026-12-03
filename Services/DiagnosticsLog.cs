@@ -5,7 +5,8 @@ namespace Canopy.Services;
 /// <summary>
 /// Append-only diagnostic log for the windowed host, which has no console.
 /// Writes are no-ops until <see cref="Enabled"/> is switched on from the settings surface,
-/// so an idle install never touches the disk.
+/// so an idle install never touches the disk. Callers must not pass user content (reminder text,
+/// launch targets, paths): the file is plain text and is meant to be shareable.
 /// </summary>
 public sealed class DiagnosticsLog
 {
@@ -14,10 +15,6 @@ public sealed class DiagnosticsLog
     // Process-wide lock: every logger instance appends to the same file, so a per-instance
     // gate would let two writers interleave mid-line.
     private static readonly object _gate = new();
-    private const int MaxInMemoryEntries = 500;
-    private static readonly System.Collections.Concurrent.ConcurrentQueue<string> s_inMemoryBuffer = new();
-
-    public static IReadOnlyList<string> GetRecentEntries() => s_inMemoryBuffer.ToArray();
 
     private readonly string _filePath;
 
@@ -59,7 +56,7 @@ public sealed class DiagnosticsLog
 
     public string FilePath => _filePath;
 
-    private static bool _enabled;
+    private static volatile bool _enabled;
 
     /// <summary>
     /// Process-wide switch so every logger instance agrees on whether logging is on.
@@ -78,10 +75,6 @@ public sealed class DiagnosticsLog
 
     public void Write(string message)
     {
-        string formatted = $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}] {message}";
-        s_inMemoryBuffer.Enqueue(formatted);
-        while (s_inMemoryBuffer.Count > MaxInMemoryEntries && s_inMemoryBuffer.TryDequeue(out _)) { }
-
         if (!Enabled)
         {
             return;
@@ -89,6 +82,7 @@ public sealed class DiagnosticsLog
 
         try
         {
+            string line = $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}] {message}{Environment.NewLine}";
             lock (_gate)
             {
                 var info = new FileInfo(_filePath);
@@ -97,7 +91,7 @@ public sealed class DiagnosticsLog
                     File.Move(_filePath, _filePath + ".1", overwrite: true);
                 }
 
-                File.AppendAllText(_filePath, $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}] {message}{Environment.NewLine}");
+                File.AppendAllText(_filePath, line);
             }
         }
         catch
@@ -106,5 +100,11 @@ public sealed class DiagnosticsLog
         }
     }
 
-    public void WriteException(string context, Exception exception) => Write($"{context}: {exception}");
+    public void WriteException(string context, Exception exception)
+    {
+        if (Enabled)
+        {
+            Write($"{context}: {exception}");
+        }
+    }
 }

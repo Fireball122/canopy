@@ -415,12 +415,14 @@ export const MediaView: React.FC<MediaViewProps> = ({
   // host is never queued with more than one outstanding get_audio_spectrum request.
   useEffect(() => {
     if (!panelOpen || !isPlaying) {
-      setSpectrumBands(new Array(40).fill(0));
+      // Paused/closed: settle on silence once; a no-op when already silent (no re-render).
+      setSpectrumBands((prev) => (prev.every((b) => b === 0) ? prev : new Array(40).fill(0)));
       return;
     }
     let active = true;
     const pollSpectrum = async () => {
-      if (spectrumInFlightRef.current) return;
+      // Same gate App uses: a hidden page has nothing to draw.
+      if (spectrumInFlightRef.current || document.visibilityState === 'hidden') return;
       spectrumInFlightRef.current = true;
       try {
         const bands = await getAudioSpectrum();
@@ -428,11 +430,15 @@ export const MediaView: React.FC<MediaViewProps> = ({
           // Silence (every band under the 0.005 draw threshold) repeats every 40 ms: keep the old
           // array so this whole view does not re-render.
           setSpectrumBands((prev) =>
-            prev.every((b) => b <= 0.005) && bands.every((b) => b <= 0.005) ? prev : bands,
+            (prev.every((b) => b <= 0.005) && bands.every((b) => b <= 0.005)) ||
+            (prev.length === bands.length && prev.every((b, i) => b === bands[i]))
+              ? prev
+              : bands,
           );
         }
-      } catch {
-        // Ignore transient spectrum read errors
+      } catch (error) {
+        // Transient host read errors repeat at 25 Hz; one debug line is enough.
+        console.debug('[MediaView] Spectrum poll failed:', error);
       } finally {
         spectrumInFlightRef.current = false;
       }
@@ -875,17 +881,10 @@ export const MediaView: React.FC<MediaViewProps> = ({
           </div>
 
           {/* Circular Rotating Album Thumbnail / Stylized Vinyl Disc at Center */}
-          <div
-            role="button"
-            tabIndex={0}
+          <button
+            type="button"
             aria-label={isPlaying ? 'Pause' : 'Play'}
             onClick={onPlayPause}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                onPlayPause();
-              }
-            }}
             className={`relative w-[114px] h-[114px] rounded-full overflow-hidden flex items-center justify-center border-2 shadow-[0_8px_28px_rgba(0,0,0,0.45)] pointer-events-auto cursor-pointer ${
               isPlaying ? 'animate-vinyl-spin' : ''
             }`}
@@ -930,7 +929,7 @@ export const MediaView: React.FC<MediaViewProps> = ({
                 </div>
               </>
             )}
-          </div>
+          </button>
         </div>
       </div>
 
@@ -966,7 +965,7 @@ export const MediaView: React.FC<MediaViewProps> = ({
                 setShowLyrics((prev) => !prev);
               }}
               aria-pressed={showLyrics}
-              className="shrink-0 px-3 py-1 rounded-full border text-[11px] font-semibold flex items-center gap-1.5 transition-all duration-200 hover:scale-105 active:scale-95 pointer-events-auto cursor-pointer"
+              className="shrink-0 px-3 py-1 rounded-full border text-[11px] font-semibold flex items-center gap-1.5 transition-[color,background-color,border-color,opacity,transform,box-shadow] duration-200 hover:scale-105 active:scale-95 pointer-events-auto cursor-pointer"
               style={
                 showLyrics
                   ? {
@@ -994,7 +993,7 @@ export const MediaView: React.FC<MediaViewProps> = ({
                 setShowMixer((prev) => !prev);
               }}
               aria-pressed={showMixer}
-              className="shrink-0 px-3 py-1 rounded-full border text-[11px] font-semibold flex items-center gap-1.5 transition-all duration-200 hover:scale-105 active:scale-95 pointer-events-auto cursor-pointer"
+              className="shrink-0 px-3 py-1 rounded-full border text-[11px] font-semibold flex items-center gap-1.5 transition-[color,background-color,border-color,opacity,transform,box-shadow] duration-200 hover:scale-105 active:scale-95 pointer-events-auto cursor-pointer"
               style={
                 showMixer
                   ? {
@@ -1020,7 +1019,7 @@ export const MediaView: React.FC<MediaViewProps> = ({
         <div className="relative flex-1 w-full min-h-0 flex items-center justify-center mt-1">
           {/* STAGE A: Transport Controls, Scrub Bar & Session Switcher */}
           <div
-            className={`w-full h-full flex flex-col items-center justify-center gap-3 transition-all duration-300 ease-out ${
+            className={`w-full h-full flex flex-col items-center justify-center gap-3 transition-[color,background-color,border-color,opacity,transform,box-shadow] duration-300 ease-out ${
               showLyrics || showMixer
                 ? 'opacity-0 translate-y-2 pointer-events-none hidden'
                 : 'opacity-100 translate-y-0 pointer-events-auto relative z-10'
@@ -1032,7 +1031,7 @@ export const MediaView: React.FC<MediaViewProps> = ({
               <button
                 type="button"
                 onClick={handleToggleShuffle}
-                className={`w-8 h-8 rounded-full flex items-center justify-center border transition-all hover:scale-105 active:scale-95 pointer-events-auto cursor-pointer ${
+                className={`w-8 h-8 rounded-full flex items-center justify-center border transition-[color,background-color,border-color,opacity,transform,box-shadow] hover:scale-105 active:scale-95 pointer-events-auto cursor-pointer ${
                   isShuffle ? 'shadow-sm' : 'opacity-50 hover:opacity-80'
                 }`}
                 style={{
@@ -1048,7 +1047,7 @@ export const MediaView: React.FC<MediaViewProps> = ({
               <button
                 type="button"
                 onClick={onPrev}
-                className="w-10 h-10 rounded-full flex items-center justify-center border transition-all hover:scale-105 active:scale-95 pointer-events-auto cursor-pointer"
+                className="w-10 h-10 rounded-full flex items-center justify-center border transition-[color,background-color,border-color,opacity,transform,box-shadow] hover:scale-105 active:scale-95 pointer-events-auto cursor-pointer"
                 style={{
                   background: 'var(--theme-track)',
                   borderColor: 'var(--theme-border)',
@@ -1062,7 +1061,7 @@ export const MediaView: React.FC<MediaViewProps> = ({
               <button
                 type="button"
                 onClick={onPlayPause}
-                className="w-13 h-13 p-3.5 rounded-full flex items-center justify-center shadow-lg transition-all hover:scale-105 hover:brightness-110 active:scale-95 pointer-events-auto cursor-pointer"
+                className="w-13 h-13 p-3.5 rounded-full flex items-center justify-center shadow-lg transition-[color,background-color,border-color,opacity,transform,box-shadow] hover:scale-105 hover:brightness-110 active:scale-95 pointer-events-auto cursor-pointer"
                 style={{
                   background: 'var(--theme-accent)',
                   color: 'var(--theme-on-accent, #111)',
@@ -1080,7 +1079,7 @@ export const MediaView: React.FC<MediaViewProps> = ({
               <button
                 type="button"
                 onClick={onNext}
-                className="w-10 h-10 rounded-full flex items-center justify-center border transition-all hover:scale-105 active:scale-95 pointer-events-auto cursor-pointer"
+                className="w-10 h-10 rounded-full flex items-center justify-center border transition-[color,background-color,border-color,opacity,transform,box-shadow] hover:scale-105 active:scale-95 pointer-events-auto cursor-pointer"
                 style={{
                   background: 'var(--theme-track)',
                   borderColor: 'var(--theme-border)',
@@ -1094,7 +1093,7 @@ export const MediaView: React.FC<MediaViewProps> = ({
               <button
                 type="button"
                 onClick={handleCycleRepeat}
-                className={`w-8 h-8 rounded-full flex items-center justify-center border transition-all hover:scale-105 active:scale-95 pointer-events-auto cursor-pointer relative ${
+                className={`w-8 h-8 rounded-full flex items-center justify-center border transition-[color,background-color,border-color,opacity,transform,box-shadow] hover:scale-105 active:scale-95 pointer-events-auto cursor-pointer relative ${
                   repeatMode > 0 ? 'shadow-sm' : 'opacity-50 hover:opacity-80'
                 }`}
                 style={{
@@ -1113,7 +1112,7 @@ export const MediaView: React.FC<MediaViewProps> = ({
                 <Repeat className="w-3.5 h-3.5" strokeWidth={2} />
                 {repeatMode === 1 && (
                   <span
-                    className="absolute text-[8px] font-bold font-mono -top-1 -right-1 px-1 rounded-full"
+                    className="absolute text-[10px] font-bold font-mono -top-1 -right-1 px-1 rounded-full"
                     style={{
                       background: 'var(--theme-accent)',
                       color: 'var(--theme-on-accent, #11111b)',
@@ -1184,7 +1183,7 @@ export const MediaView: React.FC<MediaViewProps> = ({
                   return (
                     <div
                       key={i}
-                      className="flex-1 rounded-t-sm transition-all duration-75"
+                      className="flex-1 rounded-t-sm transition-[height,background-color] duration-75"
                       style={{
                         height: `${heightPercent}%`,
                         background:
@@ -1224,7 +1223,7 @@ export const MediaView: React.FC<MediaViewProps> = ({
               <button
                 type="button"
                 onClick={() => setSessionMenuOpen((prev) => !prev)}
-                className="px-3.5 py-1.5 rounded-full border flex items-center gap-2 text-xs font-semibold transition-all hover:scale-[1.02] active:scale-95 pointer-events-auto cursor-pointer"
+                className="px-3.5 py-1.5 rounded-full border flex items-center gap-2 text-xs font-semibold transition-[color,background-color,border-color,opacity,transform,box-shadow] hover:scale-[1.02] active:scale-95 pointer-events-auto cursor-pointer"
                 style={{
                   background: 'var(--theme-track, rgba(255, 255, 255, 0.06))',
                   borderColor: sessionMenuOpen
@@ -1263,7 +1262,7 @@ export const MediaView: React.FC<MediaViewProps> = ({
                   }}
                 >
                   <div
-                    className="px-2.5 py-1 text-[9px] font-mono uppercase tracking-widest border-b mb-1 flex items-center justify-between"
+                    className="px-2.5 py-1 text-[10px] font-mono uppercase tracking-widest border-b mb-1 flex items-center justify-between"
                     style={{
                       color: 'var(--theme-text-secondary, rgba(205, 214, 244, 0.65))',
                       borderColor: 'var(--theme-border, rgba(255, 255, 255, 0.08))',
@@ -1289,7 +1288,7 @@ export const MediaView: React.FC<MediaViewProps> = ({
                             }
                             onSelectSession?.(session.id);
                           }}
-                          className="w-full px-2.5 py-1.5 rounded-xl flex items-center justify-between gap-2 text-left transition-all pointer-events-auto cursor-pointer"
+                          className="w-full px-2.5 py-1.5 rounded-xl flex items-center justify-between gap-2 text-left transition-[color,background-color,border-color,opacity,transform,box-shadow] pointer-events-auto cursor-pointer"
                           style={{
                             background: isCurrent
                               ? 'var(--theme-track, rgba(203, 166, 247, 0.16))'
@@ -1331,7 +1330,7 @@ export const MediaView: React.FC<MediaViewProps> = ({
 
           {/* STAGE B: Scrollable Time-Synced Lyrics View */}
           <div
-            className={`w-full h-full rounded-xl border px-3 py-2 flex flex-col justify-between transition-all duration-300 ease-out backdrop-blur-xl z-20 ${
+            className={`w-full h-full rounded-xl border px-3 py-2 flex flex-col justify-between transition-[color,background-color,border-color,opacity,transform,box-shadow] duration-300 ease-out backdrop-blur-xl z-20 ${
               showLyrics
                 ? 'opacity-100 translate-y-0 pointer-events-auto relative'
                 : 'opacity-0 translate-y-2 pointer-events-none hidden'
@@ -1378,7 +1377,7 @@ export const MediaView: React.FC<MediaViewProps> = ({
                       onClick={() => {
                         handleUserSeek(line.time);
                       }}
-                      className={`w-full text-left px-2.5 py-1.5 rounded-lg transition-all duration-200 flex items-center justify-between gap-2 pointer-events-auto cursor-pointer ${
+                      className={`w-full text-left px-2.5 py-1.5 rounded-lg transition-[color,background-color,border-color,opacity,transform,box-shadow] duration-200 flex items-center justify-between gap-2 pointer-events-auto cursor-pointer ${
                         isActive
                           ? 'font-bold scale-[1.01]'
                           : isPast
@@ -1456,7 +1455,7 @@ export const MediaView: React.FC<MediaViewProps> = ({
                       <button
                         type="button"
                         onClick={() => setDeviceDropdownOpen((o) => !o)}
-                        className="flex items-center gap-1 px-1.5 py-0.5 rounded border text-[9px] font-medium tracking-normal hover:border-[var(--theme-accent)] transition-all cursor-pointer pointer-events-auto"
+                        className="flex items-center gap-1 px-1.5 py-0.5 rounded border text-[10px] font-medium tracking-normal hover:border-[var(--theme-accent)] transition-[color,background-color,border-color,opacity,transform,box-shadow] cursor-pointer pointer-events-auto"
                         style={{
                           borderColor: 'var(--theme-border, rgba(255, 255, 255, 0.12))',
                           background: 'var(--theme-track, rgba(255, 255, 255, 0.04))',
@@ -1478,7 +1477,7 @@ export const MediaView: React.FC<MediaViewProps> = ({
                             borderColor: 'var(--theme-border, rgba(255, 255, 255, 0.12))',
                           }}
                         >
-                          <div className="text-[9px] uppercase tracking-wider px-2 py-1 text-[var(--theme-text-secondary)] font-mono border-b border-[var(--theme-border)]">
+                          <div className="text-[10px] uppercase tracking-wider px-2 py-1 text-[var(--theme-text-secondary)] font-mono border-b border-[var(--theme-border)]">
                             Select Output Device
                           </div>
                           <div className="max-h-36 overflow-y-auto space-y-0.5 mt-1">
@@ -1537,7 +1536,7 @@ export const MediaView: React.FC<MediaViewProps> = ({
                       <button
                         type="button"
                         onClick={() => handleMixerMute(session.id, !session.muted)}
-                        className="w-6 h-6 shrink-0 rounded-md flex items-center justify-center border transition-all hover:scale-105 active:scale-95 pointer-events-auto cursor-pointer"
+                        className="w-6 h-6 shrink-0 rounded-md flex items-center justify-center border transition-[color,background-color,border-color,opacity,transform,box-shadow] hover:scale-105 active:scale-95 pointer-events-auto cursor-pointer"
                         style={{
                           background: session.muted
                             ? 'var(--theme-accent, #cba6f7)'

@@ -19,6 +19,7 @@ import {
   setDropdownOpen,
 } from '../../../services/hostBridge';
 import type { WeatherData } from '../../../services/weather';
+import { useMotionEnabled } from '../motion';
 import './aurora.css';
 import { buildTheme, CANOPY_PALETTE, clamp, type ThemeMode, themeVars } from './color';
 import type { AuroraEngine } from './engine';
@@ -174,21 +175,15 @@ const AuroraRootImpl: React.FC<AuroraRootProps> = (props) => {
     [palette, mode, prefs.vib, theme],
   );
 
+  const motion = useMotionEnabled(settings.animationsEnabled);
   // Engine settings first, so the very first theme snaps instead of fading from the defaults.
   useLayoutEffect(() => {
     engine.playing = playing;
     engine.speed = prefs.speed;
-    engine.animate = settings.animationsEnabled;
+    engine.animate = motion;
     engine.parallax = prefs.parallax;
     engine.viz = settings.visualizerSensitivity;
-  }, [
-    engine,
-    playing,
-    prefs.speed,
-    prefs.parallax,
-    settings.animationsEnabled,
-    settings.visualizerSensitivity,
-  ]);
+  }, [engine, playing, prefs.speed, prefs.parallax, motion, settings.visualizerSensitivity]);
 
   const firstTheme = useRef(true);
   useLayoutEffect(() => {
@@ -216,7 +211,7 @@ const AuroraRootImpl: React.FC<AuroraRootProps> = (props) => {
     prevOpen.current = open;
     if (!open || was === true) return;
     if (was === false) go('dashboard');
-    if (settings.animationsEnabled) {
+    if (motion) {
       rootRef.current?.animate(
         [
           { transform: 'translateY(-46px) scale(.985)', opacity: 0 },
@@ -225,7 +220,7 @@ const AuroraRootImpl: React.FC<AuroraRootProps> = (props) => {
         { duration: 1000, easing: 'cubic-bezier(.22,1,.36,1)' },
       );
     }
-  }, [open, engine, go, settings.animationsEnabled]);
+  }, [open, engine, go, motion]);
 
   /* ── lyrics ─────────────────────────────────────────────────── */
   const lyrics = useLyrics(
@@ -408,7 +403,7 @@ const AuroraRootImpl: React.FC<AuroraRootProps> = (props) => {
     <EngineContext.Provider value={engine}>
       <div
         ref={rootRef}
-        className={`cs-aurora${settings.animationsEnabled ? '' : ' no-motion'}`}
+        className={`cs-aurora${motion ? '' : ' no-motion'}`}
         data-theme={mode}
         style={rootStyle}
         onClick={onRootClick}
@@ -442,6 +437,7 @@ const AuroraRootImpl: React.FC<AuroraRootProps> = (props) => {
                 key={t.id}
                 className={`au-view${t.id === tab ? ' active' : ''}`}
                 aria-hidden={t.id !== tab}
+                {...(t.id !== tab ? ({ inert: '' } as object) : {})}
               >
                 {renderView(t.id)}
               </section>

@@ -134,13 +134,13 @@ export const AppsScene = ({ active }: SceneProps) => {
                 key={app.id}
                 className={`card app hov${launching === app.id ? ' launch' : ''}`}
                 style={style}
-                role="button"
-                tabIndex={0}
-                onClick={() => launch(app)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') launch(app);
-                }}
               >
+                <button
+                  type="button"
+                  className="hit"
+                  aria-label={`Launch ${app.name}`}
+                  onClick={() => launch(app)}
+                />
                 <div className="ai">
                   {app.icon_data_url ? (
                     <img src={app.icon_data_url} alt="" />

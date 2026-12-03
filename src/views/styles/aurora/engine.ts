@@ -100,8 +100,13 @@ export class AuroraEngine {
     if (!this.ctx) {
       console.warn('[aurora] 2D canvas unavailable; backdrop disabled');
     }
+    // Cached on resize so pointermove never forces layout.
+    let r = root.getBoundingClientRect();
+    const resizeObserver = new ResizeObserver(() => {
+      r = root.getBoundingClientRect();
+    });
+    resizeObserver.observe(root);
     const onMove = (e: PointerEvent) => {
-      const r = root.getBoundingClientRect();
       this.tpx = clamp(((e.clientX - r.left) / r.width - 0.5) * 2, -1, 1);
       this.tpy = clamp(((e.clientY - r.top) / r.height - 0.5) * 2, -1, 1);
     };
@@ -110,6 +115,7 @@ export class AuroraEngine {
     document.addEventListener('visibilitychange', onVisibility);
     this.refresh();
     return () => {
+      resizeObserver.disconnect();
       root.removeEventListener('pointermove', onMove);
       document.removeEventListener('visibilitychange', onVisibility);
       this.stop();

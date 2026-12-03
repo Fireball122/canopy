@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 export interface LyricLine {
   time: number;
@@ -65,7 +65,8 @@ function parseLrc(
 
 async function fetchTrack(url: string, signal: AbortSignal): Promise<LrclibTrack | null> {
   const res = await fetch(url, { signal });
-  if (!res.ok) return null;
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`LRCLIB ${res.status}`);
   const data: unknown = await res.json();
   if (Array.isArray(data)) {
     const first = data.find(
@@ -93,6 +94,10 @@ export function useLyrics(
   artist: string,
   duration: number,
 ): { lines: LyricLine[]; status: LyricsStatus } {
+  const durationRef = useRef(duration);
+  useLayoutEffect(() => {
+    durationRef.current = duration;
+  });
   const [lines, setLines] = useState<LyricLine[]>([]);
   const [status, setStatus] = useState<LyricsStatus>('idle');
 
@@ -127,7 +132,7 @@ export function useLyrics(
         for (const url of urls) {
           const track = await fetchTrack(url, ctrl.signal);
           const parsed = track
-            ? parseLrc(track.syncedLyrics, track.plainLyrics, duration)
+            ? parseLrc(track.syncedLyrics, track.plainLyrics, durationRef.current)
             : { lines: [], synced: false };
           if (parsed.lines.length > 0) {
             cache.set(key, parsed);
@@ -145,7 +150,7 @@ export function useLyrics(
       }
     })();
     return () => ctrl.abort();
-  }, [title, artist, duration]);
+  }, [title, artist]);
 
   return { lines, status };
 }

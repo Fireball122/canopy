@@ -10,9 +10,12 @@ const subscribers = new Set<TickFn>();
 let frameId = 0;
 let lastFrame = 0;
 let suspended = false;
+let throttled = false;
+const THROTTLED_INTERVAL_MS = 250;
 
 function loop(now: number): void {
   frameId = requestAnimationFrame(loop);
+  if (throttled && now - lastFrame < THROTTLED_INTERVAL_MS) return;
   const dt = Math.min(0.1, Math.max(0, (now - lastFrame) / 1000));
   lastFrame = now;
   for (const fn of subscribers) fn(now, dt);
@@ -36,6 +39,11 @@ export function subscribeTick(fn: TickFn): () => void {
     subscribers.delete(fn);
     sync();
   };
+}
+
+/** Reduced motion: ticks still run (clocks and meters stay correct) but only a few times a second. */
+export function setTickThrottled(value: boolean): void {
+  throttled = value;
 }
 
 /** Parks the loop (panel closed) without dropping subscribers. */
