@@ -27,7 +27,8 @@ Copy-Item (Join-Path $ScriptDir "app.ico") (Join-Path $PublishDir "app.ico") -Fo
 $distSource = Join-Path $ScriptDir "dist"
 $distDest = Join-Path $PublishDir "dist"
 if (Test-Path $distSource) {
-    Copy-Item $distSource $distDest -Recurse -Force
+    if (-not (Test-Path $distDest)) { New-Item -ItemType Directory -Path $distDest -Force | Out-Null }
+    Copy-Item "$distSource\*" $distDest -Recurse -Force
 }
 
 # Ensure x64 WebView2Loader.dll is in publish root alongside Canopy.exe for portable launch

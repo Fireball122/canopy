@@ -21,6 +21,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.Diagnostics.Tracing.TraceEvent" Version="3.1.16" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
     <PackageReference Include="NAudio" Version="2.2.1" />
     <PackageReference Include="System.Diagnostics.PerformanceCounter" Version="8.0.0" />
@@ -36,6 +37,18 @@
   <ItemGroup>
     <None Include="app.ico" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+
+
+  <!--
+    TraceEvent's package props copy native symbol-resolution helpers (msdia140, KernelTraceControl for
+    x86/amd64/arm64: ~8 MB). Canopy only reads live DXGI/DxgKrnl present events, never PDBs or ETL
+    files, so they are dropped from build and publish output.
+  -->
+  <Target Name="DropTraceEventNativeHelpers" BeforeTargets="AssignTargetPaths">
+    <ItemGroup>
+      <None Remove="@(None)" Condition="'%(None.Link)' == 'x86\KernelTraceControl.dll' Or '%(None.Link)' == 'x86\KernelTraceControl.Win61.dll' Or '%(None.Link)' == 'x86\msdia140.dll' Or '%(None.Link)' == 'amd64\KernelTraceControl.dll' Or '%(None.Link)' == 'amd64\msdia140.dll' Or '%(None.Link)' == 'arm64\KernelTraceControl.dll' Or '%(None.Link)' == 'arm64\msdia140.dll' Or '%(None.Link)' == 'TraceReloggerLib.dll' Or '%(None.Link)' == 'Dia2Lib.dll'" />
+    </ItemGroup>
+  </Target>
 
   <!-- Frontend inputs that invalidate the compiled Vite bundle -->
   <ItemGroup>

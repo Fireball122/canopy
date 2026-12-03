@@ -315,6 +315,16 @@ public static class Win32
             return string.Empty;
         }
     }
+
+    /// <summary>Process id owning the window, or 0 when unavailable.</summary>
+    public static uint GetWindowProcessId(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero)
+            return 0;
+
+        _ = GetWindowThreadProcessId(hwnd, out uint pid);
+        return pid;
+    }
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
@@ -698,6 +708,26 @@ public static class Win32
         catch (Exception ex)
         {
             DiagnosticsLog.Log($"[Win32] ApplyWindowRoundedRegion error: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Clips the HWND to a fully rounded capsule (physical window coordinates). Everything outside the
+    /// region is neither painted nor hit-tested, so the parked Dynamic-Island pill never blocks the
+    /// windows underneath the rest of the transparent panel rectangle.
+    /// </summary>
+    public static void ApplyWindowCapsuleRegion(IntPtr hwnd, int left, int top, int right, int bottom)
+    {
+        if (hwnd == IntPtr.Zero) return;
+        try
+        {
+            int diameter = Math.Max(2, Math.Min(right - left, bottom - top));
+            IntPtr rgn = CreateRoundRectRgn(left, top, right + 1, bottom + 1, diameter, diameter);
+            SetWindowRgn(hwnd, rgn, true);
+        }
+        catch (Exception ex)
+        {
+            DiagnosticsLog.Log($"[Win32] ApplyWindowCapsuleRegion error: {ex.Message}");
         }
     }
 

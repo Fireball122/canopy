@@ -14,6 +14,11 @@ public sealed class DiagnosticsLog
     // Process-wide lock: every logger instance appends to the same file, so a per-instance
     // gate would let two writers interleave mid-line.
     private static readonly object _gate = new();
+    private const int MaxInMemoryEntries = 500;
+    private static readonly System.Collections.Concurrent.ConcurrentQueue<string> s_inMemoryBuffer = new();
+
+    public static IReadOnlyList<string> GetRecentEntries() => s_inMemoryBuffer.ToArray();
+
     private readonly string _filePath;
 
     public DiagnosticsLog()
@@ -73,6 +78,10 @@ public sealed class DiagnosticsLog
 
     public void Write(string message)
     {
+        string formatted = $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}] {message}";
+        s_inMemoryBuffer.Enqueue(formatted);
+        while (s_inMemoryBuffer.Count > MaxInMemoryEntries && s_inMemoryBuffer.TryDequeue(out _)) { }
+
         if (!Enabled)
         {
             return;

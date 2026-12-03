@@ -1,5 +1,5 @@
 import { Sliders } from 'lucide-react';
-import { useSettings } from '../../context/SettingsContext';
+import { MIN_TRIGGER_WIDTH, useSettings } from '../../context/SettingsContext';
 import {
   HotkeyRecorder,
   SegmentedChoice,
@@ -93,7 +93,7 @@ export function TriggerSection() {
           <SliderRow
             label="Catch Zone Width"
             value={settings.triggerWidth}
-            min={150}
+            min={MIN_TRIGGER_WIDTH}
             max={1800}
             step={50}
             unit="px"

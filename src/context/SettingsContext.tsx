@@ -38,6 +38,7 @@ export interface CanopySettings {
   wallpaperDirectory: string;
   themeMode: 'canopy' | 'adaptive' | 'dark' | 'light' | 'auto';
   activeWallpaperPath?: string;
+  uiStyle?: 'classic' | 'island' | 'tiling' | 'aurora' | 'bento'; // UI layout paradigm
   glassBlurStrength: number; // 16 to 32 (default 24)
   glassOpacity: number; // 0.70 to 0.95 (default 0.86)
   customAccentColor?: string; // Optional custom accent hex (e.g. #52b788, #38bdf8)
@@ -143,6 +144,7 @@ export const DEFAULT_SETTINGS: CanopySettings = {
   wallpaperDirectory: '',
   themeMode: 'canopy',
   activeWallpaperPath: '',
+  uiStyle: 'classic',
   glassBlurStrength: 24,
   glassOpacity: 0.86,
   enableBrightnessSlider: false,
@@ -227,6 +229,18 @@ function clearPersistentActiveTabState(): void {
   }
 }
 
+export const MIN_TRIGGER_WIDTH = 400;
+
+// A catch zone narrower than this is almost impossible to hit with a real mouse, and because the
+// panel is what hosts the setting, a stored value below it locks the user out of fixing it.
+// Applied to every source of settings (browser storage and the host settings.json).
+function clampTriggerWidth(settings: CanopySettings): CanopySettings {
+  if (typeof settings.triggerWidth !== 'number' || settings.triggerWidth < MIN_TRIGGER_WIDTH) {
+    return { ...settings, triggerWidth: DEFAULT_SETTINGS.triggerWidth };
+  }
+  return settings;
+}
+
 function loadStoredSettings(): CanopySettings {
   if (typeof window === 'undefined') {
     return { ...DEFAULT_SETTINGS };
@@ -241,10 +255,7 @@ function loadStoredSettings(): CanopySettings {
     if (!parsed || typeof parsed !== 'object') {
       return { ...DEFAULT_SETTINGS };
     }
-    return {
-      ...DEFAULT_SETTINGS,
-      ...parsed,
-    };
+    return clampTriggerWidth({ ...DEFAULT_SETTINGS, ...parsed });
   } catch {
     return { ...DEFAULT_SETTINGS };
   }
@@ -275,11 +286,11 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         const hostSettings = await getSettingsJson<Partial<CanopySettings>>();
         if (active) {
           setSettings((prev) => {
-            const merged: CanopySettings = {
+            const merged: CanopySettings = clampTriggerWidth({
               ...prev,
               ...(hostSettings && typeof hostSettings === 'object' ? hostSettings : {}),
               ...pendingUpdatesRef.current,
-            };
+            });
             pendingUpdatesRef.current = {};
             applyGlassCssVariables(merged.glassBlurStrength, merged.glassOpacity);
             void saveSettingsJson(merged as unknown as Record<string, unknown>).catch(
@@ -308,6 +319,17 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           return { ...prev, diagnosticLogging: detail.enabled };
         });
       }
+    };
+
+    // Sent by the tray menu's "Reset Hover Trigger" so a lost-panel lockout can be undone without the UI.
+    const handleTriggerReset = () => {
+      setSettings((prev) => ({
+        ...prev,
+        topHoverTrigger: true,
+        triggerWidth: DEFAULT_SETTINGS.triggerWidth,
+        triggerHeight: DEFAULT_SETTINGS.triggerHeight,
+        triggerDelayMs: DEFAULT_SETTINGS.triggerDelayMs,
+      }));
     };
 
     const handleTopHoverTriggerChanged = (e: Event) => {
@@ -353,12 +375,14 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     window.addEventListener('diagnostic-logging-changed', handleLoggingChanged);
     window.addEventListener('top-hover-trigger-changed', handleTopHoverTriggerChanged);
+    window.addEventListener('canopy:trigger-reset', handleTriggerReset);
     window.addEventListener('hotkey-fallback', handleHotkeyFallback);
     window.addEventListener('canopy:theme-changed', handleThemeChanged);
 
     return () => {
       window.removeEventListener('diagnostic-logging-changed', handleLoggingChanged);
       window.removeEventListener('top-hover-trigger-changed', handleTopHoverTriggerChanged);
+      window.removeEventListener('canopy:trigger-reset', handleTriggerReset);
       window.removeEventListener('hotkey-fallback', handleHotkeyFallback);
       window.removeEventListener('canopy:theme-changed', handleThemeChanged);
     };

@@ -31,6 +31,7 @@ import {
   SliderRow,
   ToggleSwitch,
 } from '../components/settings/SettingsPrimitives';
+import { StylesSection } from '../components/settings/StylesSection';
 import { TriggerSection } from '../components/settings/TriggerSection';
 import { type CanopySettings, useSettings } from '../context/SettingsContext';
 import {
@@ -54,7 +55,7 @@ export interface SettingsViewProps {
   onStartAddQuickLaunch?: () => void;
 }
 
-type SettingsCategory = 'general' | 'appearance' | 'hud' | 'dock' | 'trigger' | 'system';
+type SettingsCategory = 'general' | 'styles' | 'appearance' | 'hud' | 'dock' | 'trigger' | 'system';
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
   onDirectoryChanged,
@@ -162,12 +163,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const handleImportJson = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    // Security: cap settings import file size to 2 MB to prevent memory exhaustion
+    if (file.size > 2 * 1024 * 1024) {
+      setImportStatus('Settings file exceeds 2 MB limit');
+      window.setTimeout(() => setImportStatus(null), 3000);
+      return;
+    }
     const reader = new FileReader();
     reader.onload = (evt) => {
       try {
         const raw = evt.target?.result as string;
-        const parsed = JSON.parse(raw) as Partial<CanopySettings>;
-        updateSettings(parsed);
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          throw new Error('Invalid settings JSON format');
+        }
+        updateSettings(parsed as Partial<CanopySettings>);
         setImportStatus('Settings imported successfully');
         window.setTimeout(() => setImportStatus(null), 3000);
       } catch {
@@ -184,6 +194,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   const CATEGORY_TABS: Array<{ id: SettingsCategory; label: string; icon: React.ReactNode }> = [
     { id: 'general', label: 'General', icon: <Compass className="w-3.5 h-3.5" /> },
+    { id: 'styles', label: 'Styles', icon: <Sparkles className="w-3.5 h-3.5" /> },
     { id: 'appearance', label: 'Appearance', icon: <Palette className="w-3.5 h-3.5" /> },
     { id: 'hud', label: 'Dashboard & HUD', icon: <AppWindow className="w-3.5 h-3.5" /> },
     { id: 'dock', label: 'Tabs & Dock', icon: <Sliders className="w-3.5 h-3.5" /> },
@@ -1418,6 +1429,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </div>
               </div>
             )}
+            {/* 6. STYLES TAB (LAYOUT PARADIGMS) */}
+            {activeCategory === 'styles' && <StylesSection />}
           </>
         )}
       </div>

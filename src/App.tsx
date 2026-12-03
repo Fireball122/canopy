@@ -83,6 +83,11 @@ import { NetworkView } from './views/NetworkView';
 import { PerformanceView } from './views/PerformanceView';
 import { PowerView } from './views/PowerView';
 import { SettingsView } from './views/SettingsView';
+import { AuroraShell } from './views/styles/AuroraShell';
+import { BentoShell } from './views/styles/BentoShell';
+import { IslandShell } from './views/styles/IslandShell';
+import { TilingShell } from './views/styles/TilingShell';
+import type { StyleShellProps } from './views/styles/types';
 import { TerminalView } from './views/TerminalView';
 import { WallpaperView } from './views/WallpaperView';
 import { WeatherView } from './views/WeatherView';
@@ -1236,6 +1241,63 @@ const CanopyShellContent: React.FC = () => {
   const effectivePosition = Math.min(effectiveDuration, Math.max(0, scrubPosition));
   const tempUnit = settings.temperatureUnit === 'fahrenheit' ? '°F' : '°C';
 
+  const devStyleOverride = import.meta.env.DEV
+    ? new URLSearchParams(window.location.search).get('uiStyle')
+    : null;
+  const activeUiStyle = devStyleOverride ?? settings.uiStyle;
+
+  if (activeUiStyle && activeUiStyle !== 'classic') {
+    const shellProps: StyleShellProps = {
+      stats,
+      media,
+      resolvedArtwork,
+      isMusicPlaying,
+      spectrumBands,
+      effectivePosition,
+      effectiveDuration,
+      volume,
+      onVolumeChange: handleVolumeChange,
+      micVolume,
+      onMicLevelChange: handleMicLevelChange,
+      micMuted,
+      onMicMuteToggle: handleMicMuteToggle,
+      brightness,
+      onBrightnessChange: handleBrightnessChange,
+      caffeineActive,
+      setCaffeineActive,
+      dndActive,
+      setDndActive,
+      battery,
+      weather,
+      currentTime: now,
+      installedApps,
+      onPlayPause: handlePlayPause,
+      onPrev: handlePrev,
+      onNext: handleNext,
+      onSeek: handleSeek,
+      onSelectSession: handleSelectSession,
+      onNavigateTab: (tab) => setActiveTab(tab as TabId),
+      onToastNotification: handleToastNotification,
+    };
+
+    const shell =
+      activeUiStyle === 'island' ? (
+        <IslandShell {...shellProps} />
+      ) : activeUiStyle === 'tiling' ? (
+        <TilingShell {...shellProps} />
+      ) : activeUiStyle === 'aurora' ? (
+        <AuroraShell {...shellProps} />
+      ) : activeUiStyle === 'bento' ? (
+        <BentoShell {...shellProps} />
+      ) : null;
+    if (shell) {
+      return (
+        <div className={`style-frame${settings.animationsEnabled ? '' : ' no-motion'}`}>
+          {shell}
+        </div>
+      );
+    }
+  }
   return (
     <div
       className={`relative w-full h-full overflow-hidden bg-transparent select-none flex flex-col items-center${
