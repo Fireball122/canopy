@@ -3,9 +3,11 @@ import {
   type AudioSessionEntry,
   getAudioSessions,
   listAudioDevices,
+  setAudioSessionMute,
   setAudioSessionVolume,
 } from '../../../services/hostBridge';
 import type { IconName } from './icons';
+import type { ToastFn } from './toast';
 import { useThrottled } from './util';
 
 export interface Sessions {
@@ -13,6 +15,9 @@ export interface Sessions {
   /** Default render device; empty until the host reports one. */
   deviceName: string;
   setVolume: (id: string, level: number) => void;
+  setMuted: (id: string, muted: boolean) => void;
+  /** Lets the device picker keep the mixer header in step after a switch. */
+  setDeviceName: (name: string) => void;
 }
 
 export const SessionContext = createContext<Sessions | null>(null);
@@ -28,7 +33,7 @@ export function useSessions(): Sessions {
 const POLL_MS = 3000;
 
 /** Per-app audio sessions (mixer) plus the default render device name. */
-export function useSessionsState(active: boolean): Sessions {
+export function useSessionsState(active: boolean, toast: ToastFn): Sessions {
   const [sessions, setSessions] = useState<AudioSessionEntry[]>([]);
   const [deviceName, setDeviceName] = useState('');
 
@@ -77,7 +82,22 @@ export function useSessionsState(active: boolean): Sessions {
     [write],
   );
 
-  return useMemo(() => ({ sessions, deviceName, setVolume }), [sessions, deviceName, setVolume]);
+  const setMuted = useCallback(
+    (id: string, muted: boolean) => {
+      setSessions((list) => list.map((s) => (s.id === id ? { ...s, muted } : s)));
+      setAudioSessionMute(id, muted).catch((error: unknown) => {
+        console.warn('[bento] could not change session mute', error);
+        setSessions((list) => list.map((s) => (s.id === id ? { ...s, muted: !muted } : s)));
+        toast('Could not change that app’s mute', { icon: 'x' });
+      });
+    },
+    [toast],
+  );
+
+  return useMemo(
+    () => ({ sessions, deviceName, setDeviceName, setVolume, setMuted }),
+    [sessions, deviceName, setVolume, setMuted],
+  );
 }
 
 /** Glyph for a process name in the mixer / process lists. */

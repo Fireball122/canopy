@@ -60,7 +60,11 @@ const HourlyChart: React.FC<{ hourly: WeatherData['hourly'] }> = ({ hourly }) =>
   );
 };
 
-export const Weather: React.FC<{ weather: WeatherData }> = ({ weather }) => {
+export const Weather: React.FC<{
+  weather: WeatherData;
+  onRefresh: () => void;
+  loading: boolean;
+}> = ({ weather, onRefresh, loading }) => {
   const live = weather.isLive;
   const days = weather.daily.slice(1, 6);
   const glyph = weatherIcon(weather.code);
@@ -69,6 +73,16 @@ export const Weather: React.FC<{ weather: WeatherData }> = ({ weather }) => {
       <div className="au-wx-l au-rise" style={rise(0)}>
         <div className="au-eyebrow">
           <span>{weather.locationName}</span>
+          <button
+            type="button"
+            className={`au-wx-refresh${loading ? ' spin' : ''}`}
+            aria-label="Refresh weather"
+            title="Refresh weather"
+            disabled={loading}
+            onClick={onRefresh}
+          >
+            <Ic n="restart" />
+          </button>
         </div>
       </div>
       <div className="au-wx-big au-rise" style={rise(1)}>

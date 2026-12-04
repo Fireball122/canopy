@@ -10,7 +10,7 @@ import { clamp } from '../color';
 import { Ic, type IconName } from '../icons';
 import { rise, type ToastFn } from '../shared';
 
-type PowerAction = 'lock' | 'sleep' | 'signout' | 'restart' | 'shutdown';
+type PowerAction = 'lock' | 'sleep' | 'hibernate' | 'signout' | 'restart' | 'shutdown';
 
 interface TileSpec {
   action: PowerAction;
@@ -23,6 +23,7 @@ interface TileSpec {
 const TILES: TileSpec[] = [
   { action: 'lock', icon: 'lock', label: 'Lock', hint: 'Win + L', hold: false },
   { action: 'sleep', icon: 'moon', label: 'Sleep', hint: 'Suspend', hold: false },
+  { action: 'hibernate', icon: 'disk', label: 'Hibernate', hint: 'Save & off', hold: false },
   { action: 'signout', icon: 'logout', label: 'Sign out', hint: 'Hold', hold: true },
   { action: 'restart', icon: 'restart', label: 'Restart', hint: 'Hold', hold: true },
   { action: 'shutdown', icon: 'power', label: 'Shut down', hint: 'Hold', hold: true },

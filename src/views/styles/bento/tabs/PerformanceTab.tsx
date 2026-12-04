@@ -100,6 +100,7 @@ export function PerformanceTab() {
   const up: CssVars = { '--v': rateFraction(stats.net_up_kbps).toFixed(3) };
   const disk: CssVars = { '--v': Math.max(0, Math.min(1, stats.disk_usage / 100)).toFixed(3) };
   const processes = (stats.top_processes ?? []).slice(0, 5);
+  const cores = (stats.core_usages ?? []).slice(0, 32);
   const net: CssVars = { '--h': 172 };
   const pr: CssVars = { '--h': 70 };
 
@@ -108,19 +109,20 @@ export function PerformanceTab() {
       {metrics.map((m) => (
         <MetricCard key={m.key} metric={m} />
       ))}
-      <div className={prefs.perfMode === 'live' ? 'card net live' : 'card net'} style={net}>
+      <div className={`card net ${prefs.perfMode === 'bars' ? '' : prefs.perfMode}`} style={net}>
         <Hd
-          icon="globe"
-          label="Network"
+          icon={prefs.perfMode === 'cores' ? 'cpu' : 'globe'}
+          label={prefs.perfMode === 'cores' ? `CPU cores · ${cores.length || '--'}` : 'Network'}
           sp={
             <Seg
               variant="sm"
-              label="Network view"
+              label="Lower card view"
               value={prefs.perfMode}
               onChange={(perfMode) => patchPrefs({ perfMode })}
               options={[
                 { value: 'bars', label: 'Bars' },
                 { value: 'live', label: 'Live graph' },
+                { value: 'cores', label: 'Cores' },
               ]}
             />
           }
@@ -161,6 +163,23 @@ export function PerformanceTab() {
         </div>
         <div className="net-l">
           <Spark kind="net" hue={172} />
+        </div>
+        <div className="net-c">
+          {cores.length === 0 ? (
+            <div className="ls-empty">No per-core data from the host.</div>
+          ) : null}
+          {cores.map((usage, index) => {
+            const core: CssVars = { '--v': Math.max(0, Math.min(1, usage / 100)).toFixed(3) };
+            return (
+              <div key={index} className="co" title={`Core ${index}: ${Math.round(usage)}%`}>
+                <b>{Math.round(usage)}</b>
+                <span>
+                  <i style={core} />
+                </span>
+                <small>{index}</small>
+              </div>
+            );
+          })}
         </div>
       </div>
       <div className="card pr" style={pr}>

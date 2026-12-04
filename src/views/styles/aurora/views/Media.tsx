@@ -302,7 +302,8 @@ export const MediaView: React.FC<MediaViewProps> = ({
 
   const sessions = media.sessions ?? [];
   const current = sessions.findIndex((s) => s.is_current);
-  const other = sessions.find((s) => !s.is_current);
+  const other =
+    sessions.length > 1 ? sessions[(Math.max(0, current) + 1) % sessions.length] : undefined;
   const source = stripExe(media.source_app || 'Media');
 
   let lyricChip = 'No lyrics';
@@ -431,6 +432,7 @@ export const MediaView: React.FC<MediaViewProps> = ({
           micMuted={micMuted}
           brightness={brightness}
           handlers={handlers}
+          toast={toast}
         />
       </div>
     </>

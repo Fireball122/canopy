@@ -24,7 +24,11 @@ export const SCENES: readonly SceneDef[] = [
   { id: 'connect', name: 'Connect', icon: 'wifi' },
   { id: 'power', name: 'Power', icon: 'power' },
   { id: 'settings', name: 'Settings', icon: 'sliders' },
+  { id: 'terminal', name: 'Terminal', icon: 'terminal' },
 ];
+
+/** Scenes always shown; the terminal scene is appended only when `showTerminalTab` is on. */
+export const BASE_SCENE_COUNT = 9;
 
 export const SCENE_DASHBOARD = 0;
 export const SCENE_MEDIA = 1;
@@ -35,6 +39,7 @@ export const SCENE_WEATHER = 5;
 export const SCENE_CONNECT = 6;
 export const SCENE_POWER = 7;
 export const SCENE_SETTINGS = 8;
+export const SCENE_TERMINAL = 9;
 
 export const CANOPY_ACCENT = '#74a86c';
 export const ACCENT_SWATCHES = ['#74a86c', '#e07a5f', '#6cb4d6', '#b69cff', '#e6b450'] as const;
@@ -49,7 +54,7 @@ export const WARM_RGB: RGB = [224, 122, 95];
 export const SHORTCUTS: ReadonlyArray<readonly [string, string]> = [
   ['Space', 'Open / collapse island'],
   ['Esc', 'Collapse to pill'],
-  ['1 – 9', 'Jump to scene'],
+  ['1 – 9', 'Jump to scene (0 opens Terminal when enabled)'],
   ['← →', 'Previous / next scene'],
   ['↑ ↓', 'Volume (droplet when collapsed)'],
   ['N', 'Peek live status droplet'],
@@ -57,6 +62,7 @@ export const SHORTCUTS: ReadonlyArray<readonly [string, string]> = [
   ['K', 'Play / pause'],
   [', .', 'Previous / next track'],
   ['/', 'Search apps'],
+  ['Ctrl K', 'Command palette (also Ctrl P)'],
 ];
 
 export const clamp = (v: number, a: number, b: number): number => Math.min(b, Math.max(a, v));
@@ -140,11 +146,12 @@ export function sparkPath(
   return close ? `${d}L${w} ${h}L0 ${h}Z` : d;
 }
 
-export function formatClock(date: Date, format: '12h' | '24h'): string {
+export function formatClock(date: Date, format: '12h' | '24h', seconds = false): string {
   const h = date.getHours();
   const m = pad2(date.getMinutes());
-  if (format === '12h') return `${h % 12 || 12}:${m} ${h < 12 ? 'AM' : 'PM'}`;
-  return `${pad2(h)}:${m}`;
+  const s = seconds ? `:${pad2(date.getSeconds())}` : '';
+  if (format === '12h') return `${h % 12 || 12}:${m}${s} ${h < 12 ? 'AM' : 'PM'}`;
+  return `${pad2(h)}:${m}${s}`;
 }
 
 export function warn(scope: string, err: unknown): void {

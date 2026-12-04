@@ -190,7 +190,7 @@ const HELP: { title: string; rows: [string, string][] }[] = [
       ['swap tiles', '⇧ + hjkl'],
       ['zoom tile', '⏎'],
       ['unzoom', 'esc'],
-      ['workspace', '1 – 9'],
+      ['workspace', '1 – 9 · 0 terminal'],
     ],
   },
   {
@@ -210,7 +210,8 @@ const HELP: { title: string; rows: [string, string][] }[] = [
       ['next / prev', 'n / p'],
       ['seek ±5s', ', / .'],
       ['volume', '- / ='],
-      ['mute', 'm'],
+      ['mute / mute mic', 'm / ⇧M'],
+      ['quick launch', 'F1 – F6'],
       ['cycle theme / accent', 't / a'],
       ['new reminder', 'r'],
       ['quick reminder', ':remind text 17:30'],

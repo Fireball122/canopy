@@ -68,6 +68,8 @@ export const AuroraShell: React.FC<StyleShellProps> = (props) => {
       weather={props.weather}
       now={props.currentTime}
       apps={props.installedApps}
+      onRefreshWeather={props.onRefreshWeather}
+      weatherLoading={props.weatherLoading}
     />
   );
 };

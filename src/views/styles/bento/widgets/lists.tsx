@@ -1,12 +1,8 @@
 import { useEffect, useState } from 'react';
-import {
-  getMicState,
-  launchApp,
-  setAudioSessionMute,
-  setMicMute,
-} from '../../../../services/hostBridge';
+import { launchApp } from '../../../../services/hostBridge';
 import { useClipboardHistory } from '../clipboard';
 import { Icon, type IconName } from '../icons';
+import { useLive } from '../live';
 import { useSessions } from '../sessions';
 import { isRecord, readStored, writeStored } from '../storage';
 import { useToast } from '../toast';
@@ -174,53 +170,31 @@ export function ClipWidget() {
  * mute. A voice-channel roster needs Discord's authorised local RPC, so none is shown.
  */
 export function DiscordWidget() {
-  const { sessions, setVolume } = useSessions();
+  const toast = useToast();
+  const { sessions, setVolume, setMuted } = useSessions();
+  const micMuted = useLive((p) => p.micMuted);
+  const toggleMic = useLive((p) => p.onMicMuteToggle);
   const session = sessions.find((s) => s.name.toLowerCase().includes('discord'));
-  const [muted, setMuted] = useState(false);
-  const [micMuted, setMicMuted] = useState(false);
-  const [micKnown, setMicKnown] = useState(false);
-  const sessionMuted = session?.muted ?? false;
+  const muted = session?.muted ?? false;
   const live = session?.is_active === true;
-
-  useEffect(() => setMuted(sessionMuted), [sessionMuted]);
-
-  useEffect(() => {
-    let alive = true;
-    getMicState()
-      .then((mic) => {
-        if (!alive) return;
-        setMicMuted(mic.muted);
-        setMicKnown(true);
-      })
-      .catch((error: unknown) => console.warn('[bento] mic state unavailable', error));
-    return () => {
-      alive = false;
-    };
-  }, []);
 
   const writeVolume = useThrottled((level: number) => {
     if (session) setVolume(session.id, level);
   }, 60);
 
   const toggleMute = () => {
-    if (!session) return;
-    const next = !muted;
-    setMuted(next);
-    setAudioSessionMute(session.id, next).catch((error: unknown) =>
-      console.warn('[bento] could not mute Discord', error),
-    );
-  };
-
-  const toggleMic = () => {
-    const next = !micMuted;
-    setMicMuted(next);
-    setMicMute(next).catch((error: unknown) => console.warn('[bento] could not mute mic', error));
+    if (session) setMuted(session.id, !muted);
   };
 
   const openDiscord = () => {
-    launchApp('discord://').catch((error: unknown) =>
-      console.warn('[bento] could not open Discord', error),
-    );
+    launchApp('discord://')
+      .then((ok) => {
+        if (!ok) toast('Could not open Discord', { icon: 'x' });
+      })
+      .catch((error: unknown) => {
+        console.warn('[bento] could not open Discord', error);
+        toast('Could not open Discord', { icon: 'x' });
+      });
   };
 
   const status = !session ? 'Not running' : live ? 'In voice' : 'Idle';
@@ -264,17 +238,15 @@ export function DiscordWidget() {
                 <Icon name={muted ? 'mute' : 'volume'} />
                 {muted ? 'Unmute' : 'Mute'}
               </button>
-              {micKnown ? (
-                <button
-                  type="button"
-                  className={micMuted ? 'dc-b on' : 'dc-b'}
-                  aria-pressed={micMuted}
-                  onClick={toggleMic}
-                >
-                  <Icon name="mic" />
-                  {micMuted ? 'Mic off' : 'Mic on'}
-                </button>
-              ) : null}
+              <button
+                type="button"
+                className={micMuted ? 'dc-b on' : 'dc-b'}
+                aria-pressed={micMuted}
+                onClick={toggleMic}
+              >
+                <Icon name={micMuted ? 'mic-off' : 'mic'} />
+                {micMuted ? 'Mic off' : 'Mic on'}
+              </button>
             </div>
             <div className="dc-vol">
               <Icon name={muted ? 'mute' : 'volume'} />

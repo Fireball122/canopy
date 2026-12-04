@@ -8,10 +8,12 @@ import {
   useState,
 } from 'react';
 import {
+  addAndConnectWifi,
   type BluetoothDeviceInfo,
   type BluetoothState,
   connectBluetoothDevice,
   connectWifi,
+  deleteWifiProfile,
   disconnectBluetoothDevice,
   disconnectWifi,
   getBluetoothState,
@@ -34,6 +36,9 @@ export interface Radios {
   toggleSaver: () => Promise<void>;
   joinWifi: (ssid: string) => Promise<void>;
   leaveWifi: () => Promise<void>;
+  forgetWifi: (ssid: string) => Promise<void>;
+  /** Joins (or creates) a network with a password; resolves to an error line, or null on success. */
+  addWifi: (ssid: string, password: string) => Promise<string | null>;
   toggleDevice: (device: BluetoothDeviceInfo) => Promise<void>;
 }
 
@@ -88,7 +93,8 @@ export function useRadiosState(active: boolean, toast: ToastFn): Radios {
   const guard = useCallback(
     async (label: string, action: () => Promise<unknown>) => {
       try {
-        await action();
+        // The host answers `false` when Windows refused the change: that is a failure, not a no-op.
+        if ((await action()) === false) throw new Error('The host refused the change');
       } catch (error) {
         console.warn(`[bento] ${label} failed`, error);
         toast(`${label} failed`, { icon: 'x' });
@@ -119,16 +125,52 @@ export function useRadiosState(active: boolean, toast: ToastFn): Radios {
   const joinWifi = useCallback(
     (ssid: string) =>
       guard('Wi-Fi connect', async () => {
-        const ok = await connectWifi(ssid);
-        toast(ok ? `Connecting to ${ssid}…` : `Could not join ${ssid}`, {
-          icon: ok ? 'wifi' : 'x',
-          ms: 2200,
+        toast(`Connecting to ${ssid}…`, { icon: 'wifi', ms: 2200 });
+        const requested = await connectWifi(ssid);
+        if (!requested) return false;
+        // Report what Windows actually did instead of assuming the join worked.
+        const settle = Promise.withResolvers<void>();
+        window.setTimeout(settle.resolve, 1500);
+        await settle.promise;
+        const next = await getWifiState();
+        if (mounted.current) setWifiState(next);
+        const joined = next.connected && next.ssid === ssid;
+        toast(joined ? `Connected to ${ssid}` : `Not connected to ${ssid} yet`, {
+          icon: joined ? 'wifi' : 'x',
+          ms: 2400,
         });
+        return true;
       }),
     [guard, toast],
   );
 
   const leaveWifi = useCallback(() => guard('Wi-Fi disconnect', () => disconnectWifi()), [guard]);
+
+  const forgetWifi = useCallback(
+    (ssid: string) =>
+      guard('Forget network', async () => {
+        const ok = await deleteWifiProfile(ssid);
+        if (ok) toast(`Removed “${ssid}”`, { icon: 'trash', ms: 1800 });
+        return ok;
+      }),
+    [guard, toast],
+  );
+
+  const addWifi = useCallback(
+    async (ssid: string, password: string): Promise<string | null> => {
+      try {
+        const res = await addAndConnectWifi(ssid, password);
+        if (!res.success) return res.message || 'Connection failed';
+        toast(`Connected to ${ssid}`, { icon: 'wifi', ms: 2200 });
+        window.setTimeout(() => void refresh(), 1500);
+        return null;
+      } catch (error) {
+        console.warn('[bento] could not add Wi-Fi network', error);
+        return 'Failed to configure the network profile';
+      }
+    },
+    [refresh, toast],
+  );
 
   const toggleDevice = useCallback(
     (device: BluetoothDeviceInfo) =>
@@ -155,8 +197,23 @@ export function useRadiosState(active: boolean, toast: ToastFn): Radios {
       toggleSaver,
       joinWifi,
       leaveWifi,
+      forgetWifi,
+      addWifi,
       toggleDevice,
     }),
-    [wifi, bt, saver, refresh, setWifi, setBt, toggleSaver, joinWifi, leaveWifi, toggleDevice],
+    [
+      wifi,
+      bt,
+      saver,
+      refresh,
+      setWifi,
+      setBt,
+      toggleSaver,
+      joinWifi,
+      leaveWifi,
+      forgetWifi,
+      addWifi,
+      toggleDevice,
+    ],
   );
 }

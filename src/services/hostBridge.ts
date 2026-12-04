@@ -701,15 +701,20 @@ export async function setDefaultAudioDevice(deviceId: string): Promise<boolean> 
   return invokeBridge<boolean>('set_default_audio_device', { device_id: deviceId }, () => false);
 }
 
+// Browser dev mode only: the toggles remember their state so the UI can be exercised without a host.
+let mockCaffeine = false;
+let mockDnd = false;
+
 export async function toggleCaffeine(): Promise<{ enabled: boolean }> {
-  return invokeBridge<{ enabled: boolean }>('toggle_caffeine', undefined, () => ({
-    enabled: false,
-  }));
+  return invokeBridge<{ enabled: boolean }>('toggle_caffeine', undefined, () => {
+    mockCaffeine = !mockCaffeine;
+    return { enabled: mockCaffeine };
+  });
 }
 
 export async function getCaffeineStatus(): Promise<{ enabled: boolean }> {
   return invokeBridge<{ enabled: boolean }>('get_caffeine_status', undefined, () => ({
-    enabled: false,
+    enabled: mockCaffeine,
   }));
 }
 
@@ -718,12 +723,15 @@ export async function triggerScreenSnip(): Promise<boolean> {
 }
 
 export async function toggleDnd(): Promise<{ enabled: boolean }> {
-  return invokeBridge<{ enabled: boolean }>('toggle_dnd', undefined, () => ({ enabled: false }));
+  return invokeBridge<{ enabled: boolean }>('toggle_dnd', undefined, () => {
+    mockDnd = !mockDnd;
+    return { enabled: mockDnd };
+  });
 }
 
 export async function getDndStatus(): Promise<{ enabled: boolean }> {
   return invokeBridge<{ enabled: boolean }>('get_dnd_status', undefined, () => ({
-    enabled: false,
+    enabled: mockDnd,
   }));
 }
 

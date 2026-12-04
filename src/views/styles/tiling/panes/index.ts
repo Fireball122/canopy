@@ -1,6 +1,6 @@
 import type React from 'react';
 import { AppListPane, SearchPane, SessionPane } from './Apps';
-import { BluetoothPane, InterfacePane, WifiPane } from './Connect';
+import { BluetoothPane, HotspotPane, InterfacePane, WifiPane } from './Connect';
 import {
   CalendarPane,
   CapiPane,
@@ -11,14 +11,19 @@ import {
   WeatherMiniPane,
 } from './Dashboard';
 import { LyricsPane, MixerPane, NowPlayingPane, SpectrumPane } from './Media';
-import { CpuPane, DiskPane, GpuPane, MemPane, NetPane, ProcsPane } from './Perf';
+import { CpuPane, DiskPane, FpsPane, GpuPane, MemPane, NetPane, ProcsPane } from './Perf';
 import { PowerActionsPane, PowerPlanPane, PowerSessionPane } from './Power';
 import { SettingsHostPane, SidePane } from './Settings';
-import { WallGridPane, WallPalettePane, WallPreviewPane } from './Wallpaper';
+import { TerminalPane } from './Terminal';
+import { WallBarPane, WallGridPane, WallPalettePane, WallPreviewPane } from './Wallpaper';
 import { WxDetailsPane, WxForecastPane, WxHourlyPane, WxNowPane } from './Weather';
 
 /** Tile bodies keyed by `<workspace key>:<pane id>` (see layout.ts). */
 export const PANE_BODIES: Record<string, React.FC> = {
+  'perf:fps': FpsPane,
+  'wall:bar': WallBarPane,
+  'conn:hs': HotspotPane,
+  'term:sh': TerminalPane,
   'dash:clock': ClockPane,
   'dash:weather': WeatherMiniPane,
   'dash:cal': CalendarPane,

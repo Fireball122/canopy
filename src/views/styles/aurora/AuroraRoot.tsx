@@ -21,6 +21,7 @@ import {
 import type { WeatherData } from '../../../services/weather';
 import { useMotionEnabled } from '../motion';
 import './aurora.css';
+import './aurora-extra.css';
 import { buildTheme, CANOPY_PALETTE, clamp, type ThemeMode, themeVars } from './color';
 import type { AuroraEngine } from './engine';
 import { useWallpapers } from './hooks';
@@ -38,6 +39,7 @@ import { type MediaPanel, MediaView } from './views/Media';
 import { Performance } from './views/Performance';
 import { Power } from './views/Power';
 import { SettingsScene } from './views/Settings';
+import { Terminal } from './views/Terminal';
 import { Wallpaper } from './views/Wallpaper';
 import { Weather } from './views/Weather';
 
@@ -61,6 +63,8 @@ export interface AuroraRootProps {
   weather: WeatherData;
   now: Date;
   apps: InstalledAppItem[];
+  onRefreshWeather: () => void;
+  weatherLoading: boolean;
 }
 
 const LEAVE_MS = 450;
@@ -99,6 +103,7 @@ const AuroraRootImpl: React.FC<AuroraRootProps> = (props) => {
     if (settings.showWeatherTab === false) h.add('weather');
     if (settings.showNetworkTab === false) h.add('connect');
     if (settings.showPowerTab === false) h.add('power');
+    if (!settings.showTerminalTab) h.add('terminal');
     return h;
   }, [
     settings.showMediaTab,
@@ -108,6 +113,7 @@ const AuroraRootImpl: React.FC<AuroraRootProps> = (props) => {
     settings.showWeatherTab,
     settings.showNetworkTab,
     settings.showPowerTab,
+    settings.showTerminalTab,
   ]);
   const hiddenRef = useRef(hidden);
   useLayoutEffect(() => {
@@ -278,9 +284,10 @@ const AuroraRootImpl: React.FC<AuroraRootProps> = (props) => {
         s.handlers.onSeek(next);
       };
 
-      if (/^[1-9]$/.test(k)) {
+      if (/^[0-9]$/.test(k)) {
         e.preventDefault();
-        s.go(TABS[Number(k) - 1].id);
+        const next = k === '0' ? TABS[TABS.length - 1] : TABS[Number(k) - 1];
+        if (next) s.go(next.id);
       } else if (k === ' ') {
         if (onControl || onSlider) return;
         e.preventDefault();
@@ -339,6 +346,10 @@ const AuroraRootImpl: React.FC<AuroraRootProps> = (props) => {
             artwork={artwork}
             playing={playing}
             volume={props.volume}
+            micVolume={props.micVolume}
+            micMuted={props.micMuted}
+            battery={props.battery}
+            apps={props.apps}
             weather={props.weather}
             now={now}
             duration={duration}
@@ -384,11 +395,19 @@ const AuroraRootImpl: React.FC<AuroraRootProps> = (props) => {
           />
         );
       case 'weather':
-        return <Weather weather={props.weather} />;
+        return (
+          <Weather
+            weather={props.weather}
+            onRefresh={props.onRefreshWeather}
+            loading={props.weatherLoading}
+          />
+        );
       case 'connect':
         return <Connect toast={toast} />;
       case 'power':
         return <Power stats={props.stats} battery={props.battery} toast={toast} />;
+      case 'terminal':
+        return <Terminal />;
       case 'settings':
         return <SettingsScene prefs={prefs} onPrefs={setPrefs} theme={theme} />;
     }

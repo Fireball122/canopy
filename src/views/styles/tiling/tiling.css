@@ -2670,3 +2670,283 @@
   outline: 1px solid var(--accent);
   outline-offset: -1px;
 }
+
+/* ── volume pane: mute buttons + three-row variant ── */
+.cs-tiling .volrow .mm {
+  width: 14px;
+  padding: 0;
+  text-align: center;
+  color: var(--dim);
+  flex: none;
+}
+.cs-tiling .volrow .mm:hover {
+  color: var(--text);
+}
+.cs-tiling .volrow.m .mm {
+  color: var(--red);
+}
+.cs-tiling .volrow.m .nm,
+.cs-tiling .volrow.m .vl {
+  color: var(--dim);
+}
+.cs-tiling .volrow .mm-sp {
+  width: 14px;
+  flex: none;
+}
+.cs-tiling .vols.tight {
+  gap: 1px !important;
+}
+.cs-tiling .vols.tight .volrow {
+  height: 17px;
+}
+.cs-tiling .volrow .vl {
+  width: 34px;
+}
+
+/* ── apps: quick-launch pin button ── */
+.cs-tiling .app .heart.dockpin.on {
+  color: var(--accent);
+}
+.cs-tiling .wxm .lbl,
+.cs-tiling .wxnow .lbl {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cs-tiling .wxm .col {
+  min-width: 0;
+}
+.cs-tiling .app .heart {
+  font-size: 11px;
+  line-height: 1;
+}
+
+/* ── wallpaper: favourite heart on a tile + toolbar ── */
+.cs-tiling .wp .wp-hit {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.cs-tiling .wp .wfav {
+  position: absolute;
+  top: 3px;
+  right: 4px;
+  z-index: 1;
+  padding: 1px 4px;
+  border-radius: var(--radius);
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 11px;
+  line-height: 1.2;
+  opacity: 0;
+  transition: opacity var(--t-fast);
+}
+.cs-tiling .wp:hover .wfav,
+.cs-tiling .wp .wfav.on,
+.cs-tiling .wp .wfav:focus-visible {
+  opacity: 1;
+}
+.cs-tiling .wp .wfav.on {
+  color: var(--red);
+}
+.cs-tiling .wp .wl {
+  pointer-events: none;
+}
+.cs-tiling .wall-bar .chip.on {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: var(--accent);
+}
+.cs-tiling .wall-bar .kb {
+  flex: none;
+  height: 24px;
+  padding: 0 8px;
+}
+.cs-tiling .wall-bar {
+  flex-wrap: nowrap;
+  overflow: hidden;
+}
+
+/* ── connect: forgettable wi-fi rows, inline forms, adapters ── */
+.cs-tiling .net-li.h {
+  grid-template-columns: 26px 1fr auto auto 14px;
+  position: relative;
+}
+.cs-tiling .net-li .net-hit {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+}
+.cs-tiling .net-li.h > span {
+  pointer-events: none;
+}
+.cs-tiling .net-li .net-x {
+  position: relative;
+  z-index: 1;
+  color: var(--dim);
+  padding: 0;
+  text-align: center;
+}
+.cs-tiling .net-li .net-x:hover {
+  color: var(--red);
+}
+.cs-tiling .net-li:disabled,
+.cs-tiling .net-hit:disabled {
+  cursor: progress;
+}
+.cs-tiling .netform .srch {
+  height: 22px;
+}
+.cs-tiling .netform .srch .pr {
+  width: 28px;
+  font-size: 10px;
+}
+.cs-tiling .bt-foot {
+  margin-top: 6px;
+  font-size: 9px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cs-tiling .conn-info {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+  height: 100%;
+}
+.cs-tiling .conn-info .adapters {
+  gap: 3px;
+  overflow: auto;
+}
+.cs-tiling .ad-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  gap: 8px;
+  padding: 2px 4px;
+  border-radius: 2px;
+  font-size: 10px;
+}
+.cs-tiling .ad-row .nm {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cs-tiling .ad-row.on .nm {
+  color: var(--accent);
+}
+
+/* ── mixer tabs + audio device rows ── */
+.cs-tiling .mix-tabs {
+  padding: 0 0 3px;
+}
+.cs-tiling .dev {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  gap: 6px;
+  align-items: center;
+  width: 100%;
+  padding: 3px 4px;
+  text-align: left;
+  border-radius: 2px;
+}
+.cs-tiling .dev .bx {
+  color: var(--dim);
+}
+.cs-tiling .dev.on .bx,
+.cs-tiling .dev.on .nm {
+  color: var(--accent);
+  font-weight: 700;
+}
+.cs-tiling .dev .nm {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── fps ── */
+.cs-tiling .fps {
+  height: 100%;
+  justify-content: center;
+  gap: 2px;
+}
+.cs-tiling .fps .stat .big {
+  font-size: 24px;
+}
+.cs-tiling .fps-sub {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 9px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.cs-tiling .fps-msg {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 4px;
+  height: 100%;
+  font-size: 10px;
+}
+
+/* ── weather: refresh button ── */
+.cs-tiling .wx-refresh {
+  margin-top: 6px;
+  width: 100%;
+}
+.cs-tiling .wx-refresh:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+.cs-tiling .kb:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* ── terminal ── */
+.cs-tiling .term {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  height: 100%;
+  min-height: 0;
+}
+.cs-tiling .term-out {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.cs-tiling .term-e {
+  margin-bottom: 6px;
+}
+.cs-tiling .term-cmd {
+  color: var(--text);
+  font-weight: 700;
+}
+.cs-tiling .term-cmd .pr {
+  color: var(--accent);
+}
+.cs-tiling .term-res {
+  margin: 2px 0 0;
+  font: inherit;
+  font-size: 10px;
+  line-height: 1.35;
+  color: var(--sub);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.cs-tiling .term-res.bad {
+  color: var(--red);
+}
+.cs-tiling .term-in {
+  flex: none;
+  height: 24px;
+}

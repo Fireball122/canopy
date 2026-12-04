@@ -2,14 +2,17 @@ import type React from 'react';
 import { useEffect, useState } from 'react';
 import { useSettings } from '../../../../context/SettingsContext';
 import {
+  type AudioDeviceInfo,
   type AudioSessionEntry,
   getAudioSessions,
+  listAudioDevices,
   setAudioSessionVolume,
+  setDefaultAudioDevice,
 } from '../../../../services/hostBridge';
 import { useThrottled } from '../hooks';
 import { Ic, type IconName } from '../icons';
 import { Slider } from '../Slider';
-import type { AuroraHandlers } from '../shared';
+import type { AuroraHandlers, ToastFn } from '../shared';
 
 interface MixerProps {
   /** Poll the audio sessions only while the mixer is on screen. */
@@ -19,6 +22,7 @@ interface MixerProps {
   micMuted: boolean;
   brightness: number;
   handlers: AuroraHandlers;
+  toast: ToastFn;
 }
 
 interface Flavour {
@@ -45,23 +49,50 @@ interface RowProps {
   icon: IconName;
   iconUrl?: string | null;
   note?: string;
+  /** When set the icon is a button (microphone mute). */
+  onIcon?: { label: string; pressed: boolean; run: () => void };
   onChange: (v: number) => void;
 }
 
-const MixerRow: React.FC<RowProps> = ({ label, value, color, icon, iconUrl, note, onChange }) => {
+const MixerRow: React.FC<RowProps> = ({
+  label,
+  value,
+  color,
+  icon,
+  iconUrl,
+  note,
+  onIcon,
+  onChange,
+}) => {
   const [local, setLocal] = useState<number | null>(null);
   const send = useThrottled(onChange, 70);
   const shown = local ?? value;
   return (
     <div className="au-mx-row">
-      <div
-        className="ico"
-        style={{
-          background: `linear-gradient(145deg,${color},color-mix(in srgb,${color} 55%,#000))`,
-        }}
-      >
-        {iconUrl ? <img src={iconUrl} alt="" /> : <Ic n={icon} />}
-      </div>
+      {onIcon ? (
+        <button
+          type="button"
+          className={`ico btn${onIcon.pressed ? ' off' : ''}`}
+          aria-label={onIcon.label}
+          aria-pressed={onIcon.pressed}
+          title={onIcon.label}
+          onClick={onIcon.run}
+          style={{
+            background: `linear-gradient(145deg,${color},color-mix(in srgb,${color} 55%,#000))`,
+          }}
+        >
+          <Ic n={icon} />
+        </button>
+      ) : (
+        <div
+          className="ico"
+          style={{
+            background: `linear-gradient(145deg,${color},color-mix(in srgb,${color} 55%,#000))`,
+          }}
+        >
+          {iconUrl ? <img src={iconUrl} alt="" /> : <Ic n={icon} />}
+        </div>
+      )}
       <div className="top">
         <span>{label}</span>
         <output>{note ?? Math.round(shown)}</output>
@@ -89,10 +120,44 @@ export const Mixer: React.FC<MixerProps> = ({
   micMuted,
   brightness,
   handlers,
+  toast,
 }) => {
   const { settings } = useSettings();
   const [sessions, setSessions] = useState<AudioSessionEntry[]>([]);
   const [override, setOverride] = useState<Record<string, number>>({});
+  const [outputs, setOutputs] = useState<AudioDeviceInfo[]>([]);
+  const [inputs, setInputs] = useState<AudioDeviceInfo[]>([]);
+
+  useEffect(() => {
+    if (!active) return undefined;
+    let live = true;
+    Promise.all([listAudioDevices('render'), listAudioDevices('capture')])
+      .then(([out, inp]) => {
+        if (!live) return;
+        setOutputs(out);
+        setInputs(inp);
+      })
+      .catch((err: unknown) => console.warn('[aurora] could not list audio devices', err));
+    return () => {
+      live = false;
+    };
+  }, [active]);
+
+  const chooseDevice = async (list: AudioDeviceInfo[], id: string) => {
+    const dev = list.find((d) => d.id === id);
+    if (!dev) return;
+    try {
+      if (!(await setDefaultAudioDevice(id))) throw new Error('rejected');
+      const mark = (d: AudioDeviceInfo) =>
+        d.flow === dev.flow ? { ...d, is_default: d.id === id } : d;
+      setOutputs((prev) => prev.map(mark));
+      setInputs((prev) => prev.map(mark));
+      toast(`${dev.flow === 'capture' ? 'Input' : 'Output'} · ${dev.name}`);
+    } catch (err) {
+      console.warn('[aurora] could not switch audio device', err);
+      toast(`Could not switch to ${dev.name}`);
+    }
+  };
 
   useEffect(() => {
     if (!active) return undefined;
@@ -116,6 +181,30 @@ export const Mixer: React.FC<MixerProps> = ({
 
   return (
     <div className="au-mixer" aria-hidden={!active}>
+      {[
+        { list: outputs, label: 'Output device', icon: 'vol' as const },
+        { list: inputs, label: 'Input device', icon: 'mic' as const },
+      ].map(
+        ({ list, label, icon }) =>
+          list.length > 0 && (
+            <label key={label} className="au-mx-dev">
+              <Ic n={icon} />
+              <select
+                className="au-select"
+                aria-label={label}
+                value={list.find((d) => d.is_default)?.id ?? ''}
+                onChange={(e) => void chooseDevice(list, e.target.value)}
+              >
+                {!list.some((d) => d.is_default) && <option value="">Select…</option>}
+                {list.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ),
+      )}
       <MixerRow
         label="System volume"
         value={volume}
@@ -150,6 +239,11 @@ export const Mixer: React.FC<MixerProps> = ({
           color="#e0607a"
           icon="mic"
           note={micMuted ? 'muted' : undefined}
+          onIcon={{
+            label: micMuted ? 'Unmute microphone' : 'Mute microphone',
+            pressed: micMuted,
+            run: () => handlers.onMicMuteToggle(),
+          }}
           onChange={handlers.onMicLevelChange}
         />
       )}

@@ -1,8 +1,18 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useSettings } from '../../../context/SettingsContext';
 import { usePanelOpen } from '../../../hooks/usePanelOpen';
-import { launchApp, setDropdownOpen } from '../../../services/hostBridge';
+import {
+  executePowerAction,
+  launchApp,
+  pickWallpaperFolder,
+  reloadUi,
+  setDropdownOpen,
+  toggleCaffeine,
+  toggleDnd,
+  triggerScreenSnip,
+} from '../../../services/hostBridge';
 import { useMotionEnabled } from '../motion';
+import { useThemeLightnessLock } from '../useThemeLightnessLock';
 import { Board } from './Board';
 import { type BoardState, useBoardState } from './board-state';
 import { PROFILE_HUE, WIDGETS } from './catalog';
@@ -16,10 +26,11 @@ import { RadioContext, useRadiosState } from './radios';
 import { SessionContext, useSessionsState } from './sessions';
 import { AppsTab } from './tabs/AppsTab';
 import { ConnectTab } from './tabs/ConnectTab';
-import { MediaTab } from './tabs/MediaTab';
+import { MediaTab, type MediaView } from './tabs/MediaTab';
 import { PerformanceTab } from './tabs/PerformanceTab';
 import { PowerTab } from './tabs/PowerTab';
 import { SettingsTab } from './tabs/SettingsTab';
+import { TerminalTab } from './tabs/TerminalTab';
 import { WallpaperTab } from './tabs/WallpaperTab';
 import { WeatherTab } from './tabs/WeatherTab';
 import { Telemetry, TelemetryContext } from './telemetry';
@@ -27,20 +38,35 @@ import { type ThemeChoice, ThemeContext, useThemeState } from './theme';
 import { setTickSuspended, setTickThrottled, useTick, watchDocumentVisibility } from './ticker';
 import { TimerContext, useTimerState } from './timer';
 import { useToast } from './toast';
-import { type BentoTab, type CssVars, TAB_IDS } from './types';
+import type { BentoTab, CssVars } from './types';
 import { Seg, ViewActiveContext } from './ui';
 import { isTypingTarget } from './util';
 import { updateFFT } from './viz';
 import './bento.css';
 
-const TABS: ReadonlyArray<{ id: BentoTab; label: string; icon: IconName }> = [
+interface TabDef {
+  id: BentoTab;
+  label: string;
+  icon: IconName;
+  /** Settings flag that shows the tab; absent = always shown (same set as the classic header). */
+  flag?:
+    | 'showPerformanceTab'
+    | 'showAppsTab'
+    | 'showWallpaperTab'
+    | 'showWeatherTab'
+    | 'showTerminalTab'
+    | 'showNetworkTab';
+}
+
+const TABS: ReadonlyArray<TabDef> = [
   { id: 'dashboard', label: 'Dashboard', icon: 'grid' },
   { id: 'media', label: 'Media', icon: 'music' },
-  { id: 'performance', label: 'Performance', icon: 'activity' },
-  { id: 'apps', label: 'Apps', icon: 'apps' },
-  { id: 'wallpaper', label: 'Wallpaper', icon: 'image' },
-  { id: 'weather', label: 'Weather', icon: 'cloudsun' },
-  { id: 'connect', label: 'Connect', icon: 'wifi' },
+  { id: 'performance', label: 'Performance', icon: 'activity', flag: 'showPerformanceTab' },
+  { id: 'apps', label: 'Apps', icon: 'apps', flag: 'showAppsTab' },
+  { id: 'wallpaper', label: 'Wallpaper', icon: 'image', flag: 'showWallpaperTab' },
+  { id: 'weather', label: 'Weather', icon: 'cloudsun', flag: 'showWeatherTab' },
+  { id: 'terminal', label: 'Developer', icon: 'terminal', flag: 'showTerminalTab' },
+  { id: 'connect', label: 'Connect', icon: 'wifi', flag: 'showNetworkTab' },
   { id: 'power', label: 'Power', icon: 'power' },
   { id: 'settings', label: 'Settings', icon: 'gear' },
 ];
@@ -78,10 +104,20 @@ function useViewStack(tab: BentoTab) {
   return { mounted, shown };
 }
 
-function TabBody({ id, board }: { id: BentoTab; board: BoardState }) {
+function TabBody({
+  id,
+  board,
+  mediaView,
+  onMediaView,
+}: {
+  id: BentoTab;
+  board: BoardState;
+  mediaView: MediaView;
+  onMediaView: (view: MediaView) => void;
+}) {
   switch (id) {
     case 'media':
-      return <MediaTab />;
+      return <MediaTab view={mediaView} onView={onMediaView} />;
     case 'performance':
       return <PerformanceTab />;
     case 'apps':
@@ -90,6 +126,8 @@ function TabBody({ id, board }: { id: BentoTab; board: BoardState }) {
       return <WallpaperTab />;
     case 'weather':
       return <WeatherTab />;
+    case 'terminal':
+      return <TerminalTab />;
     case 'connect':
       return <ConnectTab />;
     case 'power':
@@ -108,16 +146,27 @@ export const BentoRoot = memo(function BentoRoot({
 }) {
   const toast = useToast();
   const store = useLiveStore();
-  const { settings } = useSettings();
+  const { settings, updateSettings } = useSettings();
+  const installedApps = useLive((p) => p.installedApps);
   const panelOpen = usePanelOpen();
   const motion = useMotionEnabled(settings.animationsEnabled);
   const artwork = useLive((p) => p.resolvedArtwork);
   const playing = useLive((p) => p.isMusicPlaying);
   const [prefs, patchPrefs] = usePrefs();
   const theme = useThemeState(prefs, patchPrefs, artwork, playing);
+  useThemeLightnessLock(theme.info.light);
   const board = useBoardState(toast);
 
   const [tab, setTab] = useState<BentoTab>('dashboard');
+  const [mediaView, setMediaView] = useState<MediaView>('lyrics');
+  const tabs = useMemo(
+    () => TABS.filter((t) => t.flag === undefined || settings[t.flag] === true),
+    [settings],
+  );
+  // A tab switched off in Settings while open sends the user back to the board, like the classic header.
+  useEffect(() => {
+    if (!tabs.some((t) => t.id === tab)) setTab('dashboard');
+  }, [tabs, tab]);
   const [editing, setEditing] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -127,7 +176,7 @@ export const BentoRoot = memo(function BentoRoot({
   const { mounted, shown } = useViewStack(tab);
 
   const radios = useRadiosState(active, toast);
-  const sessions = useSessionsState(active);
+  const sessions = useSessionsState(active, toast);
   const clipboard = useClipboardState(active);
   const timer = useTimerState(toast);
   const telemetry = useMemo(() => new Telemetry(), []);
@@ -240,13 +289,55 @@ export const BentoRoot = memo(function BentoRoot({
   );
 
   const commands = useMemo<PaletteCommand[]>(() => {
+    const live = () => store.get();
+    const failed = (what: string) => (error: unknown) => {
+      console.warn(`[bento] ${what} failed`, error);
+      toast(`${what} failed`, { icon: 'x' });
+    };
     return [
-      ...TABS.map((t, i) => ({
+      ...tabs.map((t, i) => ({
         title: `Go to ${t.label}`,
         icon: t.icon,
-        shortcut: String(i + 1),
+        shortcut: i === 9 ? '0' : String(i + 1),
         run: () => go(t.id),
       })),
+      {
+        title: 'View Synced Lyrics',
+        icon: 'music' as const,
+        shortcut: '',
+        run: () => {
+          setMediaView('lyrics');
+          go('media');
+        },
+      },
+      {
+        title: 'Open Volume Mixer',
+        icon: 'sliders' as const,
+        shortcut: '',
+        run: () => {
+          setMediaView('mixer');
+          go('media');
+        },
+      },
+      {
+        title: 'Choose Audio Devices',
+        icon: 'headphones' as const,
+        shortcut: '',
+        run: () => {
+          setMediaView('devices');
+          go('media');
+        },
+      },
+      ...(settings.showPerformanceTab
+        ? [
+            {
+              title: 'View Cores & System Details',
+              icon: 'cpu' as const,
+              shortcut: '',
+              run: () => go('performance'),
+            },
+          ]
+        : []),
       ...Object.keys(board.profiles).map((name) => ({
         title: `Switch profile · ${name}`,
         icon: 'layout' as const,
@@ -263,9 +354,84 @@ export const BentoRoot = memo(function BentoRoot({
         title: 'Play / pause',
         icon: 'play',
         shortcut: 'Space',
-        run: () => store.get().onPlayPause(),
+        run: () => live().onPlayPause(),
       },
-      { title: 'Next track', icon: 'next', shortcut: 'N', run: () => store.get().onNext() },
+      { title: 'Next track', icon: 'next', shortcut: 'N', run: () => live().onNext() },
+      { title: 'Previous track', icon: 'prev', shortcut: '', run: () => live().onPrev() },
+      {
+        title: 'Toggle microphone mute',
+        icon: 'mic-off',
+        shortcut: '',
+        run: () => live().onMicMuteToggle(),
+      },
+      {
+        title: 'Toggle Awake (keep PC on)',
+        icon: 'coffee',
+        shortcut: '',
+        run: () =>
+          void toggleCaffeine()
+            .then((res) => {
+              live().setCaffeineActive(res.enabled);
+              toast(res.enabled ? 'Keeping PC awake' : 'Awake off', { icon: 'coffee', ms: 1500 });
+            })
+            .catch(failed('Awake')),
+      },
+      {
+        title: 'Toggle Do Not Disturb',
+        icon: 'belloff',
+        shortcut: '',
+        run: () =>
+          void toggleDnd()
+            .then((res) => {
+              live().setDndActive(res.enabled);
+              toast(res.enabled ? 'Do Not Disturb on' : 'Do Not Disturb off', {
+                icon: 'belloff',
+                ms: 1500,
+              });
+            })
+            .catch(failed('Do Not Disturb')),
+      },
+      {
+        title: 'Screen Snip',
+        icon: 'scissors',
+        shortcut: '',
+        run: () => void triggerScreenSnip().catch(failed('Screen snip')),
+      },
+      {
+        title: 'Open Wallpaper Folder',
+        icon: 'folder',
+        shortcut: '',
+        run: () =>
+          void pickWallpaperFolder()
+            .then((dir) => {
+              if (dir) {
+                updateSettings({ wallpaperDirectory: dir });
+                toast('Wallpaper folder changed', { icon: 'folder', ms: 1600 });
+              }
+            })
+            .catch(failed('Wallpaper folder')),
+      },
+      {
+        title: 'Lock Workstation',
+        icon: 'lock',
+        shortcut: '',
+        run: () => void executePowerAction('lock').catch(failed('Lock')),
+      },
+      {
+        title: 'Sleep PC',
+        icon: 'moon',
+        shortcut: '',
+        run: () => {
+          void setDropdownOpen(false);
+          void executePowerAction('sleep').catch(failed('Sleep'));
+        },
+      },
+      {
+        title: 'Reload Canopy UI',
+        icon: 'refresh',
+        shortcut: '',
+        run: () => void reloadUi().catch(() => window.location.reload()),
+      },
       ...(Object.keys(WIDGETS) as Array<keyof typeof WIDGETS>).map((id) => {
         const present = board.items.some((i) => i.id === id);
         return {
@@ -279,8 +445,28 @@ export const BentoRoot = memo(function BentoRoot({
           },
         };
       }),
+      ...installedApps.slice(0, 40).map((app) => ({
+        title: `Launch ${app.name}`,
+        icon: 'play' as const,
+        shortcut: app.category || 'App',
+        run: () => launch(app.path || app.name, app.name, true),
+      })),
     ];
-  }, [board, cycleTheme, editing, go, openDrawer, setEdit, store]);
+  }, [
+    board,
+    cycleTheme,
+    editing,
+    go,
+    installedApps,
+    launch,
+    openDrawer,
+    setEdit,
+    settings.showPerformanceTab,
+    store,
+    tabs,
+    toast,
+    updateSettings,
+  ]);
 
   /* ------------------------------------------------ keyboard */
 
@@ -303,6 +489,11 @@ export const BentoRoot = memo(function BentoRoot({
         return;
       }
       if (event.ctrlKey || event.metaKey || event.altKey) {
+        if ((event.key === 'p' || event.key === 'P') && (event.ctrlKey || event.metaKey)) {
+          event.preventDefault();
+          setPaletteOpen(true);
+          return;
+        }
         if ((event.key === 'k' || event.key === 'K') && (event.ctrlKey || event.metaKey)) {
           event.preventDefault();
           setPaletteOpen(true);
@@ -312,8 +503,10 @@ export const BentoRoot = memo(function BentoRoot({
       if (isTypingTarget(event.target)) return;
       const key = event.key.toLowerCase();
       const live = store.get();
-      if (key >= '1' && key <= '9') go(TAB_IDS[Number(key) - 1]);
-      else if (key === 'e') setEdit(!editing);
+      if (key >= '0' && key <= '9') {
+        const target = tabs[key === '0' ? 9 : Number(key) - 1];
+        if (target) go(target.id);
+      } else if (key === 'e') setEdit(!editing);
       else if (key === 'a') openDrawer();
       else if (key === 'p') {
         go('dashboard');
@@ -393,7 +586,7 @@ export const BentoRoot = memo(function BentoRoot({
                           label="Sections"
                           value={tab}
                           onChange={go}
-                          options={TABS.map((t, i) => ({
+                          options={tabs.map((t, i) => ({
                             value: t.id,
                             label: t.label,
                             icon: t.icon,
@@ -466,7 +659,12 @@ export const BentoRoot = memo(function BentoRoot({
                           {...(shown !== id ? ({ inert: '' } as object) : {})}
                         >
                           <ViewActiveContext.Provider value={shown === id}>
-                            <TabBody id={id} board={board} />
+                            <TabBody
+                              id={id}
+                              board={board}
+                              mediaView={mediaView}
+                              onMediaView={setMediaView}
+                            />
                           </ViewActiveContext.Provider>
                         </section>
                       ))}

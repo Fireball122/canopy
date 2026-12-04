@@ -2,6 +2,7 @@ import { type ReactNode, useState } from 'react';
 import { useIsland } from '../context';
 import { Icon, type IconName } from '../icons';
 import { type CssVars, clamp, sparkPath } from '../model';
+import { PerfDetailsSheet } from '../PerfDetailsSheet';
 import { Seg } from '../Seg';
 
 type NetView = 'bars' | 'graph';
@@ -93,6 +94,7 @@ export const PerformanceScene = () => {
   const { data, hist } = useIsland();
   const { stats } = data;
   const [view, setView] = useState<NetView>('bars');
+  const [detailsOpen, setDetailsOpen] = useState(false);
 
   const cpuTemp = stats.cpu_temp_c;
   const gpuTemp = stats.gpu_temp_c;
@@ -196,13 +198,18 @@ export const PerformanceScene = () => {
         }
       />
       <div className="card net" data-v={view}>
-        <Seg
-          className="net-h"
-          label="Network view"
-          options={NET_OPTIONS}
-          value={view}
-          onChange={setView}
-        />
+        <div className="net-h">
+          <button
+            type="button"
+            className="tchip"
+            aria-haspopup="dialog"
+            onClick={() => setDetailsOpen(true)}
+          >
+            <Icon name="cpu" size={13} />
+            Details
+          </button>
+          <Seg label="Network view" options={NET_OPTIONS} value={view} onChange={setView} />
+        </div>
         <div className="nb">
           <div className="nb-top">
             <Icon name="down" size={14} />
@@ -264,6 +271,7 @@ export const PerformanceScene = () => {
           </div>
         </div>
       </div>
+      {detailsOpen && <PerfDetailsSheet onClose={() => setDetailsOpen(false)} />}
     </div>
   );
 };

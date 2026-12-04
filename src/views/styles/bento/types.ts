@@ -40,6 +40,7 @@ export const TAB_IDS = [
   'apps',
   'wallpaper',
   'weather',
+  'terminal',
   'connect',
   'power',
   'settings',

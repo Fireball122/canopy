@@ -315,6 +315,28 @@ const GLYPHS = {
       },
     ],
   ],
+  eye: [
+    ['path', { d: 'M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z' }],
+    ['circle', { cx: 12, cy: 12, r: 3 }],
+  ],
+  'eye-off': [
+    [
+      'path',
+      {
+        d: 'M2 2l20 20M10.6 6.1A10 10 0 0 1 12 6c6.4 0 10 6 10 6a17 17 0 0 1-3.2 3.9M6.6 7.6A17 17 0 0 0 2 12s3.6 7 10 7a9.7 9.7 0 0 0 4.4-1',
+      },
+    ],
+  ],
+  send: [['path', { d: 'M22 2 11 13M22 2l-7 20-4-9-9-4z' }]],
+  cast: [
+    [
+      'path',
+      {
+        d: 'M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6M2 12a9 9 0 0 1 8 8M2 16a5 5 0 0 1 4 4M2 20h.01',
+      },
+    ],
+  ],
+  plug: [['path', { d: 'M12 22v-5M9 8V2M15 8V2M18 8v5a6 6 0 0 1-12 0V8z' }]],
 } as const satisfies Record<string, readonly Shape[]>;
 
 export type IconName = keyof typeof GLYPHS;

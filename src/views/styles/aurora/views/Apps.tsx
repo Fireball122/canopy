@@ -1,8 +1,14 @@
 import type React from 'react';
-import { type CSSProperties, type RefObject, useMemo, useState } from 'react';
+import { type CSSProperties, type RefObject, useEffect, useMemo, useState } from 'react';
 import { useSettings } from '../../../../context/SettingsContext';
-import { type InstalledAppItem, launchApp } from '../../../../services/hostBridge';
+import {
+  getInstalledApps,
+  type InstalledAppItem,
+  launchApp,
+  pickExecutable,
+} from '../../../../services/hostBridge';
 import { Ic, type IconName } from '../icons';
+import { placeInQuickLaunch } from '../quickApps';
 import { rise, type ToastFn } from '../shared';
 
 interface AppsProps {
@@ -57,11 +63,15 @@ function iconFor(app: InstalledAppItem): IconName {
   return ICON_RULES.find(([re]) => re.test(app.name))?.[1] ?? 'window';
 }
 
-export const Apps: React.FC<AppsProps> = ({ apps, searchRef, toast }) => {
+export const Apps: React.FC<AppsProps> = ({ apps: initialApps, searchRef, toast }) => {
   const { settings, updateSettings } = useSettings();
+  const [apps, setApps] = useState(initialApps);
+  const [scanning, setScanning] = useState(false);
+  useEffect(() => setApps(initialApps), [initialApps]);
   const [category, setCategory] = useState('All');
   const [query, setQuery] = useState('');
   const favorites = settings.favoriteApps;
+  const pinned = settings.pinnedApps ?? [];
 
   const categories = useMemo(() => {
     const counts = new Map<string, number>();
@@ -106,6 +116,57 @@ export const Apps: React.FC<AppsProps> = ({ apps, searchRef, toast }) => {
     });
   };
 
+  const rescan = async () => {
+    if (scanning) return;
+    setScanning(true);
+    try {
+      setApps(await getInstalledApps(true));
+      toast('App list refreshed');
+    } catch (err) {
+      console.warn('[aurora] app rescan failed', err);
+      toast('Could not rescan apps');
+    } finally {
+      setScanning(false);
+    }
+  };
+
+  const browse = async () => {
+    try {
+      const file = await pickExecutable();
+      if (!file) return;
+      const base = file.split(/[\\/]/).pop() || file;
+      const name = base.replace(/\.[^/.]+$/, '');
+      await launch({
+        id: `custom-${name.toLowerCase().replace(/[^a-z0-9_-]/g, '-')}`,
+        name,
+        path: file,
+        category: 'Custom',
+      });
+    } catch (err) {
+      console.warn('[aurora] executable picker failed', err);
+      toast('Could not open the file picker');
+    }
+  };
+
+  const togglePin = (app: InstalledAppItem) => {
+    if (pinned.includes(app.id)) {
+      updateSettings({ pinnedApps: pinned.map((id) => (id === app.id ? '' : id)) });
+      toast(`Unpinned ${app.name}`);
+      return;
+    }
+    const { slots, replacedId } = placeInQuickLaunch(pinned, app.id);
+    const custom = settings.customApps ?? {};
+    updateSettings({
+      pinnedApps: slots,
+      customApps: { ...custom, [app.id]: { label: app.name, path: app.path } },
+    });
+    toast(
+      replacedId
+        ? `Pinned ${app.name} (replaced ${custom[replacedId]?.label || replacedId})`
+        : `Pinned ${app.name} to Quick Launch`,
+    );
+  };
+
   return (
     <>
       <div className="au-a-head au-rise" style={rise(0)}>
@@ -118,19 +179,40 @@ export const Apps: React.FC<AppsProps> = ({ apps, searchRef, toast }) => {
             </span>
           </div>
         </div>
-        <label className="au-a-search">
-          <Ic n="search" />
-          <input
-            ref={searchRef}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search installed apps…"
-            aria-label="Search installed apps"
-            autoComplete="off"
-            spellCheck={false}
-          />
-          <kbd>/</kbd>
-        </label>
+        <div className="au-a-tools">
+          <button
+            type="button"
+            className="au-pill ico"
+            aria-label="Rescan installed apps"
+            title="Rescan installed apps"
+            disabled={scanning}
+            onClick={() => void rescan()}
+          >
+            <Ic n="restart" className={scanning ? 'au-spin' : undefined} />
+          </button>
+          <button
+            type="button"
+            className="au-pill ico"
+            aria-label="Browse for an executable"
+            title="Browse for an executable to run"
+            onClick={() => void browse()}
+          >
+            <Ic n="folder" />
+          </button>
+          <label className="au-a-search">
+            <Ic n="search" />
+            <input
+              ref={searchRef}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search installed apps…"
+              aria-label="Search installed apps"
+              autoComplete="off"
+              spellCheck={false}
+            />
+            <kbd>/</kbd>
+          </label>
+        </div>
       </div>
 
       <div className="au-a-chips au-rise" style={rise(1)}>
@@ -182,6 +264,22 @@ export const Apps: React.FC<AppsProps> = ({ apps, searchRef, toast }) => {
                     <Ic n={iconFor(app)} />
                   )}
                 </span>
+                <button
+                  type="button"
+                  className={`au-fav au-pin${pinned.includes(app.id) ? ' on' : ''}`}
+                  aria-label={
+                    pinned.includes(app.id)
+                      ? `Unpin ${app.name} from Quick Launch`
+                      : `Pin ${app.name} to Quick Launch`
+                  }
+                  aria-pressed={pinned.includes(app.id)}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    togglePin(app);
+                  }}
+                >
+                  <Ic n="plus" />
+                </button>
                 <button
                   type="button"
                   className={`au-fav${fav ? ' on' : ''}`}

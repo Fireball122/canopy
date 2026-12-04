@@ -20,6 +20,7 @@ import {
   triggerScreenSnip,
 } from '../../../services/hostBridge';
 import { useMotionEnabled } from '../motion';
+import { useReminderHostSync } from './calendar';
 import {
   type AudioFx,
   type FrameCallback,
@@ -33,9 +34,11 @@ import {
 } from './context';
 import { Dock } from './Dock';
 import { DropletBody } from './Droplet';
+import { Palette } from './IslandPalette';
 import { Icon } from './icons';
 import {
   AURA,
+  BASE_SCENE_COUNT,
   type CssVars,
   clamp,
   cssUrl,
@@ -49,10 +52,12 @@ import {
   SCENE_APPS,
   SCENE_CONNECT,
   SCENE_MEDIA,
+  SCENE_TERMINAL,
   SCENE_WEATHER,
   SCENES,
   warn,
 } from './model';
+import { errText, reportFail } from './notices';
 import { Pill } from './Pill';
 import { useArtPalette } from './palette';
 import { AppsScene } from './scenes/AppsScene';
@@ -62,6 +67,7 @@ import { MediaScene } from './scenes/MediaScene';
 import { PerformanceScene } from './scenes/PerformanceScene';
 import { PowerScene } from './scenes/PowerScene';
 import { SettingsScene } from './scenes/SettingsScene';
+import { TerminalScene } from './scenes/TerminalScene';
 import { WallpaperScene } from './scenes/WallpaperScene';
 import { WeatherScene } from './scenes/WeatherScene';
 import { SPRING_VARS } from './springs';
@@ -71,6 +77,7 @@ import { useLyrics } from './useLyrics';
 
 const THEME_CYCLE: IslandTheme[] = ['canopy', 'adaptive', 'light'];
 const CAPI_SRC = '/logo.jpg';
+const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 
 interface IslandCoreProps {
   data: IslandData;
@@ -104,7 +111,7 @@ function requestPanelOpen(open: boolean): void {
 
 /** Island shell: pill ⇄ droplet ⇄ full panel morph, scenes, dock, droplets and shortcuts. */
 export const IslandCore = memo(function IslandCore({ data, actions, live }: IslandCoreProps) {
-  const { settings } = useSettings();
+  const { settings, updateSettings } = useSettings();
   const panelOpen = usePanelOpen();
   const hostOpen = useHostOpen();
   const pageVisible = usePageVisible();
@@ -130,6 +137,7 @@ export const IslandCore = memo(function IslandCore({ data, actions, live }: Isla
   const [tab, setTab] = useState(0);
   const tabRef = useRef(0);
   tabRef.current = tab;
+  const sceneCount = settings.showTerminalTab ? SCENES.length : BASE_SCENE_COUNT;
   const [visited, setVisited] = useState<ReadonlySet<number>>(() => new Set([0]));
   const [searchTick, setSearchTick] = useState(0);
   const islandRef = useRef<HTMLDivElement>(null);
@@ -141,6 +149,15 @@ export const IslandCore = memo(function IslandCore({ data, actions, live }: Isla
   const leaveTimer = useRef(0);
   const toastTimer = useRef(0);
   const needLeave = useRef(false);
+  const layers = useRef<Array<() => void>>([]);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const pushLayer = useCallback((close: () => void) => {
+    layers.current.push(close);
+    return () => {
+      const at = layers.current.lastIndexOf(close);
+      if (at >= 0) layers.current.splice(at, 1);
+    };
+  }, []);
   const lastNotif = useRef<IslandNotif | null>(null);
   const prefsRef = useRef(prefs);
   const dataRef = useRef(data);
@@ -148,8 +165,27 @@ export const IslandCore = memo(function IslandCore({ data, actions, live }: Isla
   dataRef.current = data;
 
   /* ───────── theme + palette ───────── */
-  const theme: IslandTheme = prefs.look.theme;
-  const setTheme = useCallback((next: IslandTheme) => setLook({ theme: next }), [setLook]);
+  const [systemLight, setSystemLight] = useState(
+    () => window.matchMedia?.('(prefers-color-scheme: light)').matches ?? false,
+  );
+  useEffect(() => {
+    const query = window.matchMedia?.('(prefers-color-scheme: light)');
+    if (!query) return;
+    const onChange = () => setSystemLight(query.matches);
+    query.addEventListener('change', onChange);
+    return () => query.removeEventListener('change', onChange);
+  }, []);
+  // The island theme is the app's own theme mode, so Settings, the palette and the `T` key agree.
+  const theme: IslandTheme =
+    settings.themeMode === 'adaptive'
+      ? 'adaptive'
+      : settings.themeMode === 'light' || (settings.themeMode === 'auto' && systemLight)
+        ? 'light'
+        : 'canopy';
+  const setTheme = useCallback(
+    (next: IslandTheme) => updateSettings({ themeMode: next }),
+    [updateSettings],
+  );
 
   const artwork = data.resolvedArtwork ?? data.media.artwork_url ?? null;
   const rawTitle = data.media.title?.trim() ?? '';
@@ -173,8 +209,11 @@ export const IslandCore = memo(function IslandCore({ data, actions, live }: Isla
   );
   const lyrics = useLyrics(hasTrack ? rawTitle : '', data.media.artist ?? '', duration, active);
   const hist = useTelemetry(data.stats);
+  useReminderHostSync();
 
-  const canopyAccent = prefs.look.accent;
+  const canopyAccent = HEX_COLOR.test(settings.customAccentColor ?? '')
+    ? (settings.customAccentColor ?? '').toLowerCase()
+    : prefs.look.accent;
   const accentTarget = useMemo(
     () => resolveAccent(theme, canopyAccent, palette.accent),
     [theme, canopyAccent, palette.accent],
@@ -332,14 +371,27 @@ export const IslandCore = memo(function IslandCore({ data, actions, live }: Isla
     modeRef.current = next;
     setModeState(next);
     if (next === 'full') window.clearTimeout(dropTimer.current);
-    else setToastOn(false);
+    else {
+      setToastOn(false);
+      setPaletteOpen(false);
+      // Sheets and the palette belong to the open island; close them with it.
+      for (const close of layers.current.splice(0).reverse()) close();
+    }
   }, []);
 
-  const goTab = useCallback((index: number) => {
-    const i = clamp(index, 0, SCENES.length - 1);
-    setTab(i);
-    setVisited((prev) => (prev.has(i) ? prev : new Set(prev).add(i)));
-  }, []);
+  const goTab = useCallback(
+    (index: number) => {
+      const i = clamp(index, 0, sceneCount - 1);
+      setTab(i);
+      setVisited((prev) => (prev.has(i) ? prev : new Set(prev).add(i)));
+    },
+    [sceneCount],
+  );
+
+  // The terminal scene disappears when it is switched off while open.
+  useEffect(() => {
+    if (tab >= sceneCount) goTab(0);
+  }, [tab, sceneCount, goTab]);
 
   const openIsland = useCallback(
     (to?: number) => {
@@ -350,6 +402,11 @@ export const IslandCore = memo(function IslandCore({ data, actions, live }: Isla
     },
     [goTab, setMode],
   );
+
+  const openPalette = useCallback(() => {
+    openIsland();
+    setPaletteOpen(true);
+  }, [openIsland]);
 
   const collapse = useCallback(() => {
     if (modeRef.current === 'full' || modeRef.current === 'drop') {
@@ -491,6 +548,7 @@ export const IslandCore = memo(function IslandCore({ data, actions, live }: Isla
       });
     } catch (err) {
       warn('could not toggle stay-awake', err);
+      reportFail(notify, "Couldn't toggle stay awake", errText(err), 'coffee');
     }
   }, [actions, notify]);
 
@@ -510,7 +568,7 @@ export const IslandCore = memo(function IslandCore({ data, actions, live }: Isla
       }
     } catch (err) {
       warn('could not toggle do not disturb', err);
-      actions.setDnd(!dataRef.current.dndActive);
+      reportFail(notify, "Couldn't toggle do not disturb", errText(err), 'moon');
     }
   }, [actions, notify]);
 
@@ -518,12 +576,20 @@ export const IslandCore = memo(function IslandCore({ data, actions, live }: Isla
   const snip = useCallback(async () => {
     setSnipping(true);
     try {
-      await triggerScreenSnip();
+      if (!(await triggerScreenSnip())) {
+        reportFail(
+          notify,
+          'Screen snip unavailable',
+          'The host did not start Snipping Tool',
+          'scissors',
+        );
+      }
     } catch (err) {
       warn('screen snip failed', err);
+      reportFail(notify, "Couldn't start screen snip", errText(err), 'scissors');
     }
     window.setTimeout(() => setSnipping(false), 1200);
-  }, []);
+  }, [notify]);
 
   /* ───────── pointer behaviour (hover open, leave, wheel) ───────── */
   const onPointerEnter = () => {
@@ -682,7 +748,17 @@ export const IslandCore = memo(function IslandCore({ data, actions, live }: Isla
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target instanceof Element ? e.target : null;
       const typing = isTypingTarget(target);
-      if (e.key === 'Escape') {
+      const k = e.key;
+      const lower = k.toLowerCase();
+      if (k === 'Escape') {
+        // Sheets and the palette close before anything collapses.
+        const top = layers.current[layers.current.length - 1];
+        if (top) {
+          e.preventDefault();
+          e.stopPropagation();
+          top();
+          return;
+        }
         if (typing) {
           (target as HTMLElement).blur();
           e.stopPropagation();
@@ -695,11 +771,21 @@ export const IslandCore = memo(function IslandCore({ data, actions, live }: Isla
         }
         return;
       }
+      if (
+        (e.ctrlKey || e.metaKey) &&
+        !e.altKey &&
+        !e.shiftKey &&
+        (lower === 'k' || lower === 'p')
+      ) {
+        // Island's palette replaces the global Ctrl+P one.
+        e.preventDefault();
+        e.stopPropagation();
+        openPalette();
+        return;
+      }
       if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
-      if (target?.closest('[role="slider"]') && e.key.startsWith('Arrow')) return;
+      if (target?.closest('[role="slider"]') && k.startsWith('Arrow')) return;
       const inSettings = Boolean(target?.closest('.set-app'));
-      const k = e.key;
-      const lower = k.toLowerCase();
       if (k === ' ') {
         if (inSettings) return;
         e.preventDefault();
@@ -707,6 +793,11 @@ export const IslandCore = memo(function IslandCore({ data, actions, live }: Isla
       } else if (k >= '1' && k <= '9') {
         e.preventDefault();
         openIsland(Number(k) - 1);
+      } else if (k === '0') {
+        if (sceneCount > SCENE_TERMINAL) {
+          e.preventDefault();
+          openIsland(SCENE_TERMINAL);
+        }
       } else if (k === 'ArrowRight' || k === 'ArrowLeft') {
         e.preventDefault();
         if (modeRef.current === 'full') goTab(tabRef.current + (k === 'ArrowRight' ? 1 : -1));
@@ -746,7 +837,7 @@ export const IslandCore = memo(function IslandCore({ data, actions, live }: Isla
       window.removeEventListener('keydown', onKeyDown, true);
       window.removeEventListener('keyup', onKeyUp, true);
     };
-  }, [actions, collapse, goTab, openIsland, peek, setMasterVolume]);
+  }, [actions, collapse, goTab, openIsland, openPalette, peek, sceneCount, setMasterVolume]);
 
   /* ───────── context ───────── */
   const ctx = useMemo<IslandContextValue>(
@@ -781,6 +872,10 @@ export const IslandCore = memo(function IslandCore({ data, actions, live }: Isla
       toggleDnd: flipDnd,
       setMasterVolume,
       active,
+      sceneCount,
+      pushLayer,
+      openPalette,
+      overlayRoot: fullRef,
     }),
     [
       data,
@@ -810,6 +905,9 @@ export const IslandCore = memo(function IslandCore({ data, actions, live }: Isla
       flipDnd,
       setMasterVolume,
       active,
+      sceneCount,
+      pushLayer,
+      openPalette,
     ],
   );
 
@@ -829,7 +927,7 @@ export const IslandCore = memo(function IslandCore({ data, actions, live }: Isla
     '--stage-w': `${stageBox.w}px`,
     '--stage-h': `${stageBox.h}px`,
   };
-  const clock = formatClock(data.currentTime, settings.clockFormat);
+  const clock = formatClock(data.currentTime, settings.clockFormat, settings.showSeconds);
   const battery = data.battery;
 
   return (
@@ -871,7 +969,7 @@ export const IslandCore = memo(function IslandCore({ data, actions, live }: Isla
               <header className="strip">
                 <div className="st-left">
                   <div className="capi" ref={capiRef}>
-                    <img src={CAPI_SRC} alt="Capi" />
+                    <img src={CAPI_SRC} alt="Capi" draggable={false} />
                   </div>
                   <div className="st-title">
                     <b key={tab}>{SCENES[tab].name}</b>
@@ -886,6 +984,16 @@ export const IslandCore = memo(function IslandCore({ data, actions, live }: Isla
                   onClick={collapse}
                 />
                 <div className="st-right">
+                  <button
+                    type="button"
+                    className="tchip pal-open"
+                    aria-label="Open command palette"
+                    title="Command palette (Ctrl K)"
+                    onClick={openPalette}
+                  >
+                    <Icon name="search" size={13} />
+                    <kbd>Ctrl K</kbd>
+                  </button>
                   <button
                     type="button"
                     className="tchip"
@@ -927,7 +1035,7 @@ export const IslandCore = memo(function IslandCore({ data, actions, live }: Isla
               </header>
 
               <main className="scenes">
-                {SCENES.map((scene, i) => {
+                {SCENES.slice(0, sceneCount).map((scene, i) => {
                   const style: CssVars = { '--dx': clamp((i - tab) * 34, -60, 60) };
                   return (
                     <section
@@ -950,6 +1058,7 @@ export const IslandCore = memo(function IslandCore({ data, actions, live }: Isla
                   <DropletBody key={toast.n.type === 'volume' ? 'vol' : toast.k} n={toast.n} />
                 )}
               </div>
+              {paletteOpen && <Palette onClose={() => setPaletteOpen(false)} />}
             </div>
           </div>
         </div>
@@ -976,6 +1085,8 @@ function renderScene(index: number, isActive: boolean) {
       return <ConnectScene active={isActive} />;
     case 7:
       return <PowerScene />;
+    case 9:
+      return <TerminalScene active={isActive} />;
     default:
       return <SettingsScene />;
   }

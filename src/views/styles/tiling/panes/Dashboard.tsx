@@ -2,9 +2,10 @@ import type React from 'react';
 import { useMemo, useState } from 'react';
 import { useSettings } from '../../../../context/SettingsContext';
 import { useReminders } from '../../useReminders';
-import { resolveApp, runningIds } from '../appModel';
+import { dockApps, runningIds } from '../appModel';
 import { drawBars } from '../charts';
 import { useActions, useData, useMeta, useNowDate, usePlay, usePosition } from '../context';
+import { APPS_WS } from '../layout';
 import { relDay, remindKey } from '../remind';
 import { Capi, LiveCanvas, Seek, Slider, Tgl } from '../ui';
 import { lyricIndexAt } from '../useLyrics';
@@ -348,10 +349,7 @@ export const DockPane: React.FC = () => {
     () => runningIds(installedApps, stats.top_processes),
     [installedApps, stats.top_processes],
   );
-  const apps = pinnedIds
-    .map((id) => resolveApp(id, installedApps, settings.customApps))
-    .filter((x): x is NonNullable<typeof x> => x !== null)
-    .slice(0, 5);
+  const apps = dockApps(pinnedIds, installedApps, settings.customApps);
   return (
     <div className="dock">
       {apps.map((app, i) => (
@@ -371,27 +369,41 @@ export const DockPane: React.FC = () => {
           <span className="kk">F{i + 1}</span>
         </button>
       ))}
-      <button
-        type="button"
-        tabIndex={-1}
-        className="tile add"
-        onClick={() => a.openPalette('launch ')}
-      >
-        <span className="g">+</span>
-        <span className="n">add</span>
-        <span className="kk">:</span>
-      </button>
+      {apps.length < 6 ? (
+        <button
+          type="button"
+          tabIndex={-1}
+          className="tile add"
+          title="open apps and press ⌂ on an app to add it"
+          aria-label="Add a quick launch app"
+          onClick={() => {
+            a.goWs(APPS_WS);
+            a.msg('press ⌂ on an app to add it to quick launch');
+          }}
+        >
+          <span className="g">+</span>
+          <span className="n">add</span>
+          <span className="kk">apps</span>
+        </button>
+      ) : null}
     </div>
   );
 };
 
-/* ── volume / mic ── */
+/* ── volume / mic / brightness ── */
 export const VolumePane: React.FC = () => {
-  const { volume, micVolume } = useData();
+  const { volume, micVolume, micMuted, brightness } = useData();
+  const { settings } = useSettings();
   const a = useActions();
+  const showMic = settings.showMicSlider !== false;
+  const showBright = settings.enableBrightnessSlider === true;
+  const rows = 1 + (showMic ? 1 : 0) + (showBright ? 1 : 0);
   return (
-    <div className="col" style={{ justifyContent: 'center', height: '100%', gap: 4 }}>
-      <div className="volrow it">
+    <div
+      className={`col vols${rows > 2 ? ' tight' : ''}`}
+      style={{ justifyContent: 'center', height: '100%', gap: 4 }}
+    >
+      <div className={`volrow it${volume === 0 ? ' m' : ''}`}>
         <span className="nm">vol</span>
         <Slider
           value={volume}
@@ -402,19 +414,57 @@ export const VolumePane: React.FC = () => {
           onChange={a.setVolume}
         />
         <span className="vl">{volume}%</span>
+        <button
+          type="button"
+          tabIndex={-1}
+          className="mm"
+          title="mute / unmute (m)"
+          aria-label={volume === 0 ? 'Unmute volume' : 'Mute volume'}
+          onClick={a.toggleMute}
+        >
+          ♪
+        </button>
       </div>
-      <div className="volrow it">
-        <span className="nm">mic</span>
-        <Slider
-          value={micVolume}
-          min={0}
-          max={100}
-          step={5}
-          label="Microphone volume"
-          onChange={a.setMic}
-        />
-        <span className="vl">{micVolume}%</span>
-      </div>
+      {showMic ? (
+        <div className={`volrow it${micMuted ? ' m' : ''}`}>
+          <span className="nm">mic</span>
+          <Slider
+            value={micVolume}
+            min={0}
+            max={100}
+            step={5}
+            label="Microphone volume"
+            onChange={a.setMic}
+          />
+          <span className="vl">{micMuted ? 'mute' : `${micVolume}%`}</span>
+          <button
+            type="button"
+            tabIndex={-1}
+            className="mm"
+            title="mute / unmute microphone"
+            aria-label={micMuted ? 'Unmute microphone' : 'Mute microphone'}
+            aria-pressed={micMuted}
+            onClick={a.toggleMicMute}
+          >
+            ●
+          </button>
+        </div>
+      ) : null}
+      {showBright ? (
+        <div className="volrow it">
+          <span className="nm">lum</span>
+          <Slider
+            value={brightness}
+            min={0}
+            max={100}
+            step={5}
+            label="Monitor brightness"
+            onChange={a.setBrightness}
+          />
+          <span className="vl">{Math.round(brightness)}%</span>
+          <span className="mm-sp" />
+        </div>
+      ) : null}
     </div>
   );
 };

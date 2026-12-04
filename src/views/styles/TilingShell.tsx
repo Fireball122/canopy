@@ -14,16 +14,22 @@ import { useSettings } from '../../context/SettingsContext';
 import { usePanelOpen } from '../../hooks/usePanelOpen';
 import {
   executePowerAction,
+  getInstalledApps,
   getWallpapers,
+  type InstalledAppItem,
   launchApp,
+  pickExecutable,
+  pickWallpaperFolder,
   setDesktopWallpaper,
   setDropdownOpen,
+  setMonitorWallpaper,
+  setWallpaperDirectory,
   toggleCaffeine,
   toggleDnd,
   triggerScreenSnip,
   type WallpaperEntry,
 } from '../../services/hostBridge';
-import { runningIds } from './tiling/appModel';
+import { customAppItems, dockApps, placeInDock, runningIds } from './tiling/appModel';
 import { StatusBar, TopBar } from './tiling/Chrome';
 import { buildCommands, type CmdItem } from './tiling/commands';
 import {
@@ -41,6 +47,7 @@ import {
   type TilingPrefs,
   useNowDate,
   useTickStore,
+  type WallFilter,
 } from './tiling/context';
 import { useImageColors } from './tiling/imageColors';
 import { paneLabels } from './tiling/labels';
@@ -77,6 +84,7 @@ import { Workspace } from './tiling/Workspace';
 import { useReminders } from './useReminders';
 import './tiling/tiling.css';
 import type { StyleShellProps } from './types';
+import { useThemeLightnessLock } from './useThemeLightnessLock';
 
 type CoreProps = Pick<
   StyleShellProps,
@@ -91,6 +99,9 @@ type CoreProps = Pick<
   | 'battery'
   | 'weather'
   | 'installedApps'
+  | 'micMuted'
+  | 'brightness'
+  | 'weatherLoading'
   | 'effectiveDuration'
 > & { propsRef: MutableRefObject<StyleShellProps> };
 
@@ -161,6 +172,15 @@ const TilingCore = memo(function TilingCore(p: CoreProps) {
       .catch((err: unknown) => console.warn('[tiling] could not load wallpapers', err));
   }, []);
   useEffect(refreshWallpapers, [refreshWallpapers]);
+
+  /* ── apps: the host list (optionally re-scanned) plus the ones added with "browse…" ── */
+  const [scanned, setScanned] = useState<InstalledAppItem[] | null>(null);
+  const baseApps = scanned ?? p.installedApps;
+  const installedApps = useMemo(
+    () => [...baseApps, ...customAppItems(settings.customApps, baseApps)],
+    [baseApps, settings.customApps],
+  );
+  const [wall, setWallState] = useState<WallFilter>({ query: '', favOnly: false, monitor: null });
   const activeWall = wallpapers.find((w) => w.active)?.data_url;
   const wallColors = useImageColors(activeWall);
   const albumColors = useImageColors(p.resolvedArtwork);
@@ -256,12 +276,14 @@ const TilingCore = memo(function TilingCore(p: CoreProps) {
   const ringRef = useRef<HTMLDivElement | null>(null);
   const reduceMotion =
     typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const wsCount = WORKSPACES.filter((w) => !w.gate || settings[w.gate]).length;
   const engine = useTilingEngine({
     contentRef,
     ringRef,
     msg,
     layoutKey: `${prefs.gap}-${prefs.radius}-${prefs.titlebars}`,
     animate: smooth && !reduceMotion,
+    wsCount,
   });
 
   /* ── overlays ── */
@@ -302,7 +324,10 @@ const TilingCore = memo(function TilingCore(p: CoreProps) {
       dndActive: p.dndActive,
       battery: p.battery,
       weather: p.weather,
-      installedApps: p.installedApps,
+      installedApps,
+      micMuted: p.micMuted,
+      brightness: p.brightness,
+      weatherLoading: p.weatherLoading,
       albumColors,
       wallpapers,
       wallColors,
@@ -321,7 +346,10 @@ const TilingCore = memo(function TilingCore(p: CoreProps) {
       p.dndActive,
       p.battery,
       p.weather,
-      p.installedApps,
+      installedApps,
+      p.micMuted,
+      p.brightness,
+      p.weatherLoading,
       albumColors,
       wallpapers,
       wallColors,
@@ -331,9 +359,21 @@ const TilingCore = memo(function TilingCore(p: CoreProps) {
     ],
   );
   const pinnedIds = settings.pinnedApps;
+  const favoriteIds = settings.favoriteApps;
   const meta = useMemo<TilingMeta>(
-    () => ({ prefs, colors, accent, adaptive, smooth, recent, pinnedIds, appQuery }),
-    [prefs, colors, accent, adaptive, smooth, recent, pinnedIds, appQuery],
+    () => ({
+      prefs,
+      colors,
+      accent,
+      adaptive,
+      smooth,
+      recent,
+      pinnedIds,
+      favoriteIds,
+      wall,
+      appQuery,
+    }),
+    [prefs, colors, accent, adaptive, smooth, recent, pinnedIds, favoriteIds, wall, appQuery],
   );
   const play = useMemo<PlayState>(() => ({ duration: p.effectiveDuration }), [p.effectiveDuration]);
 
@@ -348,6 +388,10 @@ const TilingCore = memo(function TilingCore(p: CoreProps) {
     power,
     engine,
     pinnedIds,
+    favorites: favoriteIds,
+    customApps: settings.customApps,
+    wallDir: settings.wallpaperDirectory,
+    wsCount,
   });
   const mutedVolume = useRef(0);
   const updateSettingsRef = useRef(updateSettings);
@@ -368,6 +412,7 @@ const TilingCore = memo(function TilingCore(p: CoreProps) {
         prefs: L.prefs,
         smooth: L.smooth,
         actions: current,
+        wsCount: L.wsCount,
         zoomFocused: () => L.engine.zoomPane(true),
         retract,
         openHelp: () => setHelp(true),
@@ -427,6 +472,12 @@ const TilingCore = memo(function TilingCore(p: CoreProps) {
         }
       },
       setMic: (v) => P().onMicLevelChange(clamp(Math.round(v), 0, 100)),
+      toggleMicMute: () => {
+        const was = L().data.micMuted;
+        P().onMicMuteToggle();
+        toast(`microphone ${was ? 'unmuted' : 'muted'}`, '●');
+      },
+      setBrightness: (v) => P().onBrightnessChange(clamp(Math.round(v), 0, 100)),
       toggleDnd: () => {
         void toggleDnd()
           .then((r) => {
@@ -460,27 +511,124 @@ const TilingCore = memo(function TilingCore(p: CoreProps) {
       goWs: (i) => L().engine.goWs(i),
       togglePin: (app) => {
         const cur = L().pinnedIds;
-        const has = cur.includes(app.id);
+        const custom = L().customApps ?? {};
+        if (cur.includes(app.id)) {
+          updateSettingsRef.current({ pinnedApps: cur.map((x) => (x === app.id ? '' : x)) });
+          toast(`removed ${app.name} from quick launch`, '⌂');
+          return;
+        }
+        const { slots, replaced } = placeInDock(cur, app.id);
         updateSettingsRef.current({
-          pinnedApps: has ? cur.filter((x) => x !== app.id) : [...cur, app.id],
+          pinnedApps: slots,
+          customApps: {
+            ...custom,
+            [app.id]: { label: app.name, path: app.path, icon_data_url: app.icon_data_url },
+          },
         });
-        toast(`${has ? 'unpinned' : 'pinned'} ${app.name}`, '♥');
+        toast(
+          replaced
+            ? `pinned ${app.name} (replaced ${custom[replaced]?.label ?? replaced})`
+            : `pinned ${app.name} to quick launch`,
+          '⌂',
+        );
       },
       setSmooth: (on) => updateSettingsRef.current({ animationsEnabled: on }),
       setTempUnit: (unit) => updateSettingsRef.current({ temperatureUnit: unit }),
-      setWallpaper: (entry) => {
-        setWallpapers((list) => list.map((w) => ({ ...w, active: w.path === entry.path })));
-        void setDesktopWallpaper(entry.path)
-          .then(() => toast(`wallpaper → ${entry.name}`, '▣'))
-          .catch((err: unknown) => {
+      setWallpaper: (entry, monitorId) => {
+        void (async () => {
+          try {
+            if (monitorId) {
+              await setMonitorWallpaper(monitorId, entry.path);
+              toast(`display wallpaper → ${entry.name}`, '▣');
+              return;
+            }
+            setWallpapers((list) => list.map((w) => ({ ...w, active: w.path === entry.path })));
+            updateSettingsRef.current({ activeWallpaperPath: entry.path });
+            if (await setDesktopWallpaper(entry.path)) {
+              toast(`wallpaper → ${entry.name}`, '▣');
+            } else {
+              toast(`could not apply ${entry.name}`, '!');
+              refreshWallpapers();
+            }
+          } catch (err) {
             console.warn('[tiling] could not set wallpaper', err);
+            toast(`could not apply ${entry.name}`, '!');
             refreshWallpapers();
-          });
+          }
+        })();
       },
       selectSession: (id) => P().onSelectSession(id),
       openRemind: (date) => setRemind(date ?? isoDate(new Date(tick.get().nowMs))),
       setAppQuery,
       refreshWallpapers,
+      refreshWeather: () => {
+        msg('refreshing weather…');
+        P().onRefreshWeather();
+      },
+      rescanApps: () => {
+        msg('rescanning apps…');
+        getInstalledApps(true)
+          .then((list) => {
+            setScanned(list);
+            toast(`${list.length} apps found`, '↻');
+          })
+          .catch((err: unknown) => {
+            console.warn('[tiling] app rescan failed', err);
+            toast('app rescan failed', '!');
+          });
+      },
+      addCustomApp: () => {
+        void (async () => {
+          try {
+            const file = await pickExecutable();
+            if (!file) return;
+            const base = file.split(/[\\/]/).pop() || file;
+            const name = base.replace(/\.[^/.]+$/, '');
+            const id = `custom-${name.toLowerCase().replace(/[^a-z0-9_-]/g, '-')}`;
+            updateSettingsRef.current({
+              customApps: { ...(L().customApps ?? {}), [id]: { label: name, path: file } },
+            });
+            a.launch({ id, name, category: 'custom', path: file });
+          } catch (err) {
+            console.warn('[tiling] could not add app', err);
+            toast('could not add app', '!');
+          }
+        })();
+      },
+      removeCustomApp: (app) => {
+        const { [app.id]: _gone, ...rest } = L().customApps ?? {};
+        updateSettingsRef.current({
+          customApps: rest,
+          pinnedApps: L().pinnedIds.map((x) => (x === app.id ? '' : x)),
+          favoriteApps: L().favorites.filter((x) => x !== app.id),
+        });
+        toast(`removed ${app.name}`, '✗');
+      },
+      toggleFavorite: (app) => {
+        const cur = L().favorites;
+        const has = cur.includes(app.id);
+        updateSettingsRef.current({
+          favoriteApps: has ? cur.filter((x) => x !== app.id) : [app.id, ...cur],
+        });
+        toast(`${has ? 'removed' : 'added'} ${app.name} ${has ? 'from' : 'to'} favorites`, '♥');
+      },
+      pickWallpaperFolder: () => {
+        void (async () => {
+          try {
+            const chosen = await pickWallpaperFolder(L().wallDir);
+            if (!chosen) return;
+            const entries = await setWallpaperDirectory(chosen);
+            updateSettingsRef.current({ wallpaperDirectory: chosen });
+            if (entries.length > 0) setWallpapers(entries);
+            else refreshWallpapers();
+            toast(`wallpaper folder → ${chosen.split(/[\\/]/).pop() || chosen}`, '▣');
+          } catch (err) {
+            console.warn('[tiling] could not change wallpaper folder', err);
+            toast('could not change wallpaper folder', '!');
+          }
+        })();
+      },
+      setWall: (patch) => setWallState((s) => ({ ...s, ...patch })),
     };
     return a;
   }, [propsRef, tick, toast, msg, openPalette, refreshWallpapers]);
@@ -492,7 +640,21 @@ const TilingCore = memo(function TilingCore(p: CoreProps) {
     colorsRef.current = colors;
     updateSettingsRef.current = updateSettings;
     actionsRef.current = actions;
-    latest.current = { data, prefs, smooth, palette, help, remind, power, engine, pinnedIds };
+    latest.current = {
+      data,
+      prefs,
+      smooth,
+      palette,
+      help,
+      remind,
+      power,
+      engine,
+      pinnedIds,
+      favorites: favoriteIds,
+      customApps: settings.customApps,
+      wallDir: settings.wallpaperDirectory,
+      wsCount,
+    };
   });
 
   /* ── now-playing toast when the track changes ── */
@@ -616,6 +778,7 @@ const TilingCore = memo(function TilingCore(p: CoreProps) {
         a.setVolume(v);
         msg(`volume ${v}%`);
       } else if (k === 'm') a.toggleMute();
+      else if (k === 'M') a.toggleMicMute();
       else if (k === 't') {
         const n = PALETTE_KEYS[(PALETTE_KEYS.indexOf(L.prefs.palette) + 1) % PALETTE_KEYS.length];
         a.setPref('palette', n);
@@ -627,10 +790,9 @@ const TilingCore = memo(function TilingCore(p: CoreProps) {
         const n = opts[(i + 1) % opts.length];
         a.setPref('accent', n);
         toast(`accent → ${n}`, '◐');
-      } else if (/^F[1-5]$/.test(k)) {
+      } else if (/^F[1-6]$/.test(k)) {
         e.preventDefault();
-        const id = L.pinnedIds[Number(k[1]) - 1];
-        const app = id ? P.installedApps.find((x) => x.id === id) : undefined;
+        const app = dockApps(L.pinnedIds, L.data.installedApps, L.customApps)[Number(k[1]) - 1];
         if (app) a.launch(app);
       }
     };
@@ -640,8 +802,8 @@ const TilingCore = memo(function TilingCore(p: CoreProps) {
 
   /* ── derived chrome state ── */
   const running = useMemo(
-    () => runningIds(p.installedApps, p.stats.top_processes),
-    [p.installedApps, p.stats.top_processes],
+    () => runningIds(installedApps, p.stats.top_processes),
+    [installedApps, p.stats.top_processes],
   );
   // Only workspaces with a real live signal light up: media while playing, apps while one of the
   // busiest processes belongs to an installed app.
@@ -693,6 +855,17 @@ const TilingCore = memo(function TilingCore(p: CoreProps) {
     if (isTextEntry(e.target) && !(e.target as HTMLElement).closest('.ov')) setInsert(true);
   };
 
+  // A focused input that unmounts (a closed form) never fires blur: drop INSERT when focus left text entry.
+  useEffect(() => {
+    if (!insert) return;
+    const id = window.setInterval(() => {
+      if (!isTextEntry(document.activeElement)) setInsert(false);
+    }, 400);
+    return () => window.clearInterval(id);
+  }, [insert]);
+
+  useThemeLightnessLock(PAL[prefs.palette].light);
+
   const rootClass = [
     'cs-tiling',
     prefs.scan ? 'scan' : '',
@@ -718,9 +891,9 @@ const TilingCore = memo(function TilingCore(p: CoreProps) {
                 onFocus={onFocusCapture}
                 onBlur={() => setInsert(false)}
               >
-                <TopBar ws={engine.ws} occupied={occupied} urgent={urgent} />
+                <TopBar ws={engine.ws} count={wsCount} occupied={occupied} urgent={urgent} />
                 <main className="tl-content" ref={contentRef}>
-                  {WORKSPACES.map((def, i) => (
+                  {WORKSPACES.slice(0, wsCount).map((def, i) => (
                     <Workspace
                       key={def.key}
                       def={def}
@@ -805,6 +978,9 @@ export const TilingShell: React.FC<StyleShellProps> = (props) => {
         battery={props.battery}
         weather={props.weather}
         installedApps={props.installedApps}
+        micMuted={props.micMuted}
+        brightness={props.brightness}
+        weatherLoading={props.weatherLoading}
         effectiveDuration={props.effectiveDuration}
       />
     </TickCtx.Provider>

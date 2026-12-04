@@ -21,7 +21,7 @@ interface DockState {
 
 /** Scene dock: gaussian icon magnification and a spring-driven active indicator. */
 export const Dock = () => {
-  const { tab, goTab, prefs, mode, scale, registerFrame } = useIsland();
+  const { tab, goTab, prefs, mode, scale, registerFrame, sceneCount } = useIsland();
   const navRef = useRef<HTMLElement>(null);
   const indRef = useRef<HTMLElement>(null);
   const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
@@ -44,7 +44,7 @@ export const Dock = () => {
     if (!visible) return;
     return registerFrame((dt) => {
       const s = state.current;
-      const n = SCENES.length;
+      const n = sceneCount;
       const max = magRef.current;
       const k = 1 - Math.exp(-dt * (s.cursor === null ? 10 : 22));
       for (let i = 0; i < n; i++) {
@@ -91,7 +91,7 @@ export const Dock = () => {
         ind.style.transform = `translateX(${s.ix.toFixed(2)}px)`;
       }
     });
-  }, [visible, registerFrame]);
+  }, [visible, registerFrame, sceneCount]);
 
   const onPointerMove = (e: PointerEvent<HTMLElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
@@ -110,7 +110,7 @@ export const Dock = () => {
         }}
       >
         <i className="dock-ind" ref={indRef} aria-hidden="true" />
-        {SCENES.map((scene, i) => (
+        {SCENES.slice(0, sceneCount).map((scene, i) => (
           <button
             type="button"
             key={scene.id}
@@ -127,7 +127,7 @@ export const Dock = () => {
             </div>
             <span className="d-label">
               {scene.name}
-              <kbd>{i + 1}</kbd>
+              <kbd>{(i + 1) % 10}</kbd>
             </span>
           </button>
         ))}

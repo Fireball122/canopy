@@ -12,6 +12,7 @@ export const TABS: ReadonlyArray<{ id: TabId; label: string; icon: IconName }> =
   { id: 'weather', label: 'Weather', icon: 'cloudsun' },
   { id: 'connect', label: 'Connect', icon: 'wifi' },
   { id: 'power', label: 'Power', icon: 'power' },
+  { id: 'terminal', label: 'Terminal', icon: 'terminal' },
   { id: 'settings', label: 'Settings', icon: 'gear' },
 ];
 
@@ -50,7 +51,7 @@ export const Rail: React.FC<RailProps> = ({ tab, hidden, dark, onTab, onTheme, o
     return () => ro.disconnect();
   }, [place, hidden]);
 
-  const renderTab = (t: (typeof TABS)[number], n: number) =>
+  const renderTab = (t: (typeof TABS)[number], n: number, key = String(n + 1)) =>
     hidden.has(t.id) ? null : (
       <button
         key={t.id}
@@ -61,7 +62,7 @@ export const Rail: React.FC<RailProps> = ({ tab, hidden, dark, onTab, onTheme, o
         }}
         className={`au-rbtn${tab === t.id ? ' on' : ''}`}
         data-tip={t.label}
-        data-key={n + 1}
+        data-key={key}
         aria-label={t.label}
         aria-current={tab === t.id ? 'page' : undefined}
         onClick={() => onTab(t.id)}
@@ -86,7 +87,7 @@ export const Rail: React.FC<RailProps> = ({ tab, hidden, dark, onTab, onTheme, o
       >
         <img src="/logo.jpg" alt="" />
       </button>
-      <div className="au-rail-mid">{TABS.slice(0, 8).map((t, n) => renderTab(t, n))}</div>
+      <div className="au-rail-mid">{TABS.slice(0, -1).map((t, n) => renderTab(t, n))}</div>
       <div className="au-rail-end">
         <button
           type="button"
@@ -98,7 +99,7 @@ export const Rail: React.FC<RailProps> = ({ tab, hidden, dark, onTab, onTheme, o
         >
           <Ic n={dark ? 'moon' : 'sun'} />
         </button>
-        {renderTab(TABS[8], 8)}
+        {renderTab(TABS[TABS.length - 1], TABS.length - 1, '0')}
       </div>
       <span className="au-rail-pill" ref={pillRef} />
     </nav>

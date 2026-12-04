@@ -531,6 +531,8 @@
 .cs-island .capi img {
   position: absolute;
   width: 127.2%;
+  /* Tailwind's img { max-width: 100% } would otherwise shrink the badge and push the crop off-centre. */
+  max-width: none;
   left: -13.4%;
   top: -20.5%;
   pointer-events: none;
@@ -1176,7 +1178,7 @@
   color: #f4c870;
   filter: drop-shadow(0 0 10px rgba(244, 200, 112, 0.5));
 }
-.cs-island .chip .wx-ico svg {
+.cs-island .chip .wx-ico:not(.cloud) svg {
   animation: isl-spin 24s linear infinite;
 }
 .cs-island .chip.ev .ev-t {
@@ -1897,6 +1899,8 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  /* the pin / favourite buttons overlay the card's top-right corner */
+  padding-right: 26px;
 }
 .cs-island .app .at span {
   display: block;
@@ -2151,6 +2155,7 @@
 .cs-island .about .capi-lg img {
   position: absolute;
   width: 127.2%;
+  max-width: none;
   left: -13.4%;
   top: -20.5%;
 }
@@ -3209,4 +3214,1237 @@
     transition-delay: 0s !important;
     animation: none !important;
   }
+}
+
+/* ── sheets, palette, form controls and the scene surfaces added for full feature parity ── */
+.cs-island {
+  color-scheme: dark;
+  --spring-fit: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-fit: 0.5s;
+}
+.cs-island[data-theme="light"] {
+  color-scheme: light;
+}
+/* Width and height settle without bounce: the window edge clips any overshoot past full size, which
+   only made the open morph arrive early and then hang. Corner radius and top keep the spring. */
+.cs-island .island[data-mode="full"] {
+  transition:
+    width var(--dur-fit) var(--spring-fit),
+    height var(--dur-fit) var(--spring-fit),
+    top var(--dur-open) var(--spring-open),
+    border-radius var(--dur-open) var(--spring-open),
+    box-shadow 0.5s;
+}
+@keyframes isl-fadeIn {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes isl-sheetIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+}
+.cs-island .sheet-wrap {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background: color-mix(in srgb, var(--fade) 85%, transparent);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  animation: isl-fadeIn 0.22s var(--ease);
+}
+.cs-island .sheet {
+  display: flex;
+  flex-direction: column;
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: calc(var(--r-card) + 4px);
+  overflow: hidden;
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(26px) saturate(1.4);
+  backdrop-filter: blur(26px) saturate(1.4);
+  box-shadow:
+    inset 0 0 0 1px var(--line-hi),
+    0 30px 60px -20px var(--shadow);
+  animation: isl-sheetIn 0.38s var(--ease);
+}
+.cs-island .sh-h {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  padding: 12px 14px 8px 18px;
+  color: var(--accent);
+}
+.cs-island .sh-h b {
+  color: var(--text);
+  font: 650 14px var(--font-d);
+}
+.cs-island .sh-x {
+  margin-left: auto;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--muted);
+  transition:
+    background-color 0.2s var(--ease),
+    color 0.2s var(--ease);
+}
+.cs-island .sh-x:hover {
+  color: var(--text);
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+}
+.cs-island .sh-b {
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 18px 16px;
+}
+.cs-island .sh-b::-webkit-scrollbar,
+.cs-island .pal-list::-webkit-scrollbar,
+.cs-island .rem-list::-webkit-scrollbar,
+.cs-island .wl-list::-webkit-scrollbar,
+.cs-island .tm-out::-webkit-scrollbar,
+.cs-island .src-pop::-webkit-scrollbar {
+  width: 4px;
+}
+.cs-island .sh-b::-webkit-scrollbar-thumb,
+.cs-island .pal-list::-webkit-scrollbar-thumb,
+.cs-island .rem-list::-webkit-scrollbar-thumb,
+.cs-island .wl-list::-webkit-scrollbar-thumb,
+.cs-island .tm-out::-webkit-scrollbar-thumb,
+.cs-island .src-pop::-webkit-scrollbar-thumb {
+  background: var(--line-hi);
+  border-radius: 9px;
+}
+.cs-island .sheet .row:first-child {
+  padding-top: 4px;
+}
+
+/* command palette */
+.cs-island .pal-wrap {
+  position: absolute;
+  inset: 0;
+  z-index: 9;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding-top: 62px;
+  background: color-mix(in srgb, var(--fade) 80%, transparent);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  animation: isl-fadeIn 0.18s var(--ease);
+}
+.cs-island .pal {
+  width: min(540px, calc(100% - 36px));
+  border-radius: 24px;
+  overflow: hidden;
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(26px) saturate(1.4);
+  backdrop-filter: blur(26px) saturate(1.4);
+  box-shadow:
+    inset 0 0 0 1px var(--line-hi),
+    0 30px 70px -20px var(--shadow);
+  animation: isl-sheetIn 0.3s var(--ease);
+}
+.cs-island .pal-in {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 50px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--line);
+}
+.cs-island .pal-in .ic {
+  color: var(--accent);
+}
+.cs-island .pal-in input {
+  flex: 1;
+  min-width: 0;
+  font: 500 14px var(--font);
+}
+.cs-island .pal-in input::placeholder {
+  color: var(--muted);
+}
+.cs-island .pal-list {
+  max-height: 236px;
+  overflow-y: auto;
+  padding: 6px;
+}
+.cs-island .pal-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px 6px 7px;
+  border-radius: 14px;
+  cursor: pointer;
+  outline: 0;
+}
+.cs-island .pal-row.on {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 32%, transparent);
+}
+.cs-island .pal-ico {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  color: var(--muted);
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+}
+.cs-island .pal-row.on .pal-ico {
+  color: var(--accent);
+}
+.cs-island .pal-row b {
+  flex: 1;
+  min-width: 0;
+  font: 600 12.5px var(--font);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cs-island .pal-row small {
+  flex: none;
+  font: 600 10px var(--mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.cs-island .pal-empty {
+  padding: 24px;
+  text-align: center;
+  color: var(--muted);
+}
+.cs-island .pal-ft {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 16px;
+  border-top: 1px solid var(--line);
+  font: 500 10.5px var(--font);
+  color: var(--muted);
+}
+.cs-island .pal-ft kbd {
+  margin-right: 3px;
+}
+.cs-island .pal-tip {
+  margin-left: auto;
+  font-family: var(--mono);
+}
+.cs-island .tchip.pal-open {
+  padding: 0 9px;
+}
+.cs-island .pal-open kbd {
+  font-size: 9.5px;
+  padding: 2px 5px;
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+  box-shadow: none;
+  color: var(--muted);
+}
+
+/* shared controls */
+.cs-island .fld {
+  height: 34px;
+  min-width: 0;
+  padding: 0 13px;
+  border-radius: 99px;
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--line);
+  font: 500 12.5px var(--font);
+  color: var(--text);
+  transition: box-shadow 0.25s var(--ease);
+}
+.cs-island .fld:focus,
+.cs-island .fld:focus-visible {
+  outline: 0;
+  box-shadow:
+    inset 0 0 0 1.5px var(--accent),
+    0 0 0 4px color-mix(in srgb, var(--accent) 16%, transparent);
+}
+.cs-island .fld::placeholder {
+  color: var(--muted);
+}
+.cs-island select.fld {
+  cursor: pointer;
+  padding-right: 8px;
+}
+.cs-island select.fld:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.cs-island .fld.time {
+  width: 112px;
+  padding: 0 10px;
+}
+.cs-island .fld-row {
+  display: flex;
+  gap: 6px;
+}
+.cs-island .fld-row .fld {
+  flex: 1;
+}
+.cs-island .tchip.pri {
+  color: var(--on-accent);
+  background: var(--accent);
+  box-shadow: 0 6px 16px -6px var(--accent);
+}
+.cs-island .tchip:disabled,
+.cs-island .rbtn:disabled,
+.cs-island .tg:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.cs-island .tchip:disabled:hover,
+.cs-island .rbtn:disabled:hover {
+  transform: none;
+}
+.cs-island .frm {
+  display: grid;
+  gap: 12px;
+}
+.cs-island .frm label,
+.cs-island .frm > div {
+  display: grid;
+  gap: 5px;
+}
+.cs-island .frm small {
+  font: 600 9.5px var(--mono);
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.cs-island .frm-err {
+  margin: 0;
+  color: #e0524f;
+  font: 500 12px var(--font);
+}
+.cs-island .frm-act {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* dashboard: widgets can be switched off, so the right column flows instead of using fixed rows */
+.cs-island .dash-l.noq {
+  grid-template-rows: 1fr;
+}
+.cs-island .dash-r {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.cs-island .dash-r > .pair.top {
+  flex: 0 0 80px;
+}
+.cs-island .dash-r > .pair.top.one {
+  grid-template-columns: 1fr;
+}
+.cs-island .dash-r > .week {
+  flex: 0 0 50px;
+}
+.cs-island .dash-r > .pair.specs {
+  flex: 0 0 78px;
+}
+.cs-island .dash-r > .pair.specs:last-child {
+  flex: 1 1 78px;
+}
+.cs-island .dash-r > .vols {
+  flex: 1 1 0;
+  min-height: 0;
+}
+.cs-island .vols:has(.vrow:nth-child(3)) {
+  gap: 2px;
+  padding: 6px 14px;
+}
+.cs-island button.chip {
+  width: 100%;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+}
+.cs-island .week .mo {
+  text-align: left;
+  cursor: pointer;
+  padding: 0;
+}
+.cs-island .wd {
+  cursor: pointer;
+  transition: background-color 0.2s var(--ease);
+}
+.cs-island .wd:hover:not(.today) {
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+}
+
+/* calendar & reminders sheet */
+.cs-island .rem {
+  display: grid;
+  grid-template-columns: 236px minmax(0, 1fr);
+  gap: 20px;
+}
+.cs-island .rem-cal {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  justify-items: start;
+}
+.cs-island .rem-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+}
+.cs-island .rem-nav b {
+  font: 650 12.5px var(--font-d);
+}
+.cs-island .rem-nav button {
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--muted);
+}
+.cs-island .rem-nav button:hover {
+  color: var(--text);
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+}
+.cs-island .rem-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+  width: 100%;
+}
+.cs-island .rem-grid small {
+  padding: 2px 0;
+  text-align: center;
+  font: 600 9.5px var(--mono);
+  color: var(--muted);
+}
+.cs-island .rem-grid button {
+  position: relative;
+  height: 28px;
+  border-radius: 10px;
+  font: 600 11px var(--font);
+  font-variant-numeric: tabular-nums;
+}
+.cs-island .rem-grid button.out {
+  color: var(--muted);
+  opacity: 0.55;
+}
+.cs-island .rem-grid button:hover {
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+}
+.cs-island .rem-grid button.today {
+  color: var(--on-accent);
+  background: var(--accent);
+}
+.cs-island .rem-grid button.sel:not(.today) {
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+.cs-island .rem-grid button.has::after {
+  content: "";
+  position: absolute;
+  bottom: 3px;
+  left: 50%;
+  width: 3px;
+  height: 3px;
+  margin-left: -1.5px;
+  border-radius: 50%;
+  background: var(--warm);
+}
+.cs-island .rem-grid button.today.has::after {
+  background: var(--on-accent);
+}
+.cs-island .rem-day {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+  min-width: 0;
+}
+.cs-island .rem-hd {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.cs-island .rem-hd b {
+  font: 650 13.5px var(--font-d);
+}
+.cs-island .rem-hd span {
+  font: 600 10px var(--mono);
+  letter-spacing: 0.1em;
+  color: var(--muted);
+  text-transform: uppercase;
+}
+.cs-island .rem-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+  align-content: start;
+  min-height: 72px;
+  max-height: 124px;
+  overflow-y: auto;
+}
+.cs-island .rem-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 6px 5px 11px;
+  border-radius: 12px;
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.cs-island .rem-list time {
+  flex: none;
+  min-width: 58px;
+  font: 650 11px var(--mono);
+  color: var(--accent);
+}
+.cs-island .rem-list li span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 500 12.5px var(--font);
+}
+.cs-island .rem-list li button {
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--muted);
+}
+.cs-island .rem-list li button:hover {
+  color: var(--warm);
+  background: color-mix(in srgb, var(--warm) 14%, transparent);
+}
+.cs-island .rem-list li.rem-empty {
+  justify-content: center;
+  padding: 18px;
+  color: var(--muted);
+  background: none;
+  box-shadow: none;
+  font: 500 12px var(--font);
+}
+.cs-island .rem-add {
+  display: grid;
+  gap: 8px;
+}
+.cs-island .rem-row {
+  display: flex;
+  gap: 6px;
+}
+.cs-island .rem-row .fld:first-child {
+  flex: 1;
+}
+.cs-island .rem-presets {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.cs-island .rem-presets button {
+  padding: 4px 10px;
+  border-radius: 99px;
+  font: 600 10.5px var(--font);
+  color: var(--muted);
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.cs-island .rem-presets button:hover {
+  color: var(--text);
+}
+.cs-island .rem-presets button.on {
+  color: var(--on-accent);
+  background: var(--accent);
+}
+
+/* media: audio devices + mixer mute */
+.cs-island .m-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cs-island .dev-wrap {
+  position: relative;
+}
+.cs-island .src-pop.dev {
+  left: auto;
+  right: 0;
+  top: calc(100% + 8px);
+  width: 264px;
+  max-width: none;
+  max-height: 236px;
+  overflow-y: auto;
+  transform: translate(0, -4px) scale(0.96);
+  transform-origin: top right;
+}
+.cs-island .src-pop.dev.open {
+  transform: none;
+}
+.cs-island .pop-sec {
+  display: grid;
+  gap: 2px;
+  padding: 2px 0 4px;
+}
+.cs-island .pop-sec small {
+  padding: 5px 9px 2px;
+  font: 600 9.5px var(--mono);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.cs-island .pop-note {
+  padding: 8px 10px;
+  color: var(--muted);
+  font: 500 11px var(--font);
+}
+.cs-island button.mx-badge {
+  cursor: pointer;
+  transition: opacity 0.2s var(--ease);
+}
+.cs-island .mx-badge.muted {
+  opacity: 0.55;
+}
+
+/* performance details */
+.cs-island .net-h {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cs-island .pd {
+  display: grid;
+  gap: 12px;
+}
+.cs-island .pd-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+.cs-island .pd-sys {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 500 11px var(--mono);
+  color: var(--muted);
+}
+.cs-island .cores {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(54px, 1fr));
+  gap: 8px;
+}
+.cs-island .core {
+  display: grid;
+  grid-template-rows: auto 58px auto;
+  justify-items: center;
+  gap: 5px;
+  padding: 8px 4px;
+  border-radius: 12px;
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.cs-island .core small {
+  font: 600 9.5px var(--mono);
+  color: var(--muted);
+}
+.cs-island .core-bar {
+  position: relative;
+  width: 10px;
+  height: 58px;
+  overflow: hidden;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+}
+.cs-island .core-bar i {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  border-radius: 99px;
+  background: linear-gradient(
+    0deg,
+    var(--accent),
+    color-mix(in srgb, var(--accent) 50%, transparent)
+  );
+  transition: height 0.5s var(--ease);
+}
+.cs-island .core-bar i.hot {
+  background: var(--warm);
+}
+.cs-island .core b {
+  font: 650 11px var(--font);
+  font-variant-numeric: tabular-nums;
+}
+.cs-island .procs {
+  width: 100%;
+  border-collapse: collapse;
+  font: 500 12px var(--font);
+}
+.cs-island .procs th {
+  padding: 4px 8px;
+  text-align: left;
+  font: 600 9.5px var(--mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.cs-island .procs td {
+  padding: 7px 8px;
+  border-top: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+.cs-island .procs td:first-child {
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 650;
+}
+.cs-island .procs th:nth-child(n + 2),
+.cs-island .procs td:nth-child(n + 2) {
+  text-align: right;
+}
+.cs-island .pd-note {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 26px 10px;
+  text-align: center;
+  color: var(--muted);
+}
+.cs-island .pd-note b {
+  color: var(--text);
+  font: 650 13px var(--font);
+}
+.cs-island .pd-note span {
+  max-width: 340px;
+  font: 500 11.5px var(--font);
+}
+.cs-island .fps {
+  display: grid;
+  gap: 12px;
+}
+.cs-island .fps-main {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+.cs-island .fps-big {
+  font: 700 42px / 1 var(--font-d);
+  font-variant-numeric: tabular-nums;
+}
+.cs-island .fps-big small {
+  margin-left: 4px;
+  font: 600 12px var(--mono);
+  color: var(--muted);
+}
+.cs-island .fps-game {
+  padding: 3px 10px;
+  border-radius: 99px;
+  font: 600 11px var(--mono);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.cs-island .fps-spark {
+  display: block;
+  width: 100%;
+  height: 58px;
+}
+.cs-island .fps-det {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin: 0;
+}
+.cs-island .fps-det div {
+  padding: 8px 11px;
+  border-radius: 12px;
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.cs-island .fps-det dt {
+  font: 600 9.5px var(--mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.cs-island .fps-det dd {
+  margin: 2px 0 0;
+  font: 650 15px var(--font-d);
+  font-variant-numeric: tabular-nums;
+}
+
+/* apps: pin / favourite / remove actions */
+.cs-island .a-top .rbtn.sm {
+  flex: none;
+}
+.cs-island .app .acts {
+  position: absolute;
+  right: 5px;
+  top: 5px;
+  z-index: 2;
+  display: flex;
+  gap: 1px;
+}
+.cs-island .app .ab {
+  position: static;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--muted);
+  opacity: 0;
+  cursor: pointer;
+  transition:
+    opacity 0.25s,
+    color 0.2s,
+    background-color 0.2s;
+}
+.cs-island .app:hover .ab,
+.cs-island .app:focus-within .ab,
+.cs-island .app .ab.on {
+  opacity: 1;
+}
+.cs-island .app .ab:hover {
+  color: var(--text);
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+}
+.cs-island .app .ab.pin.on {
+  color: var(--accent);
+}
+.cs-island .app .ab.fav.on {
+  color: var(--warm);
+}
+.cs-island .app .ab.fav.on svg {
+  fill: currentColor;
+}
+@media (hover: none) {
+  .cs-island .app .ab {
+    opacity: 1;
+  }
+}
+
+/* wallpaper */
+.cs-island .wt-wrap {
+  position: relative;
+  min-height: 0;
+}
+.cs-island .wt-wrap .wt {
+  width: 100%;
+  height: 100%;
+}
+.cs-island .wt-fav {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.38);
+  opacity: 0;
+  transition: opacity 0.2s;
+  z-index: 2;
+}
+.cs-island .wt-wrap:hover .wt-fav,
+.cs-island .wt-fav:focus-visible,
+.cs-island .wt-fav.on {
+  opacity: 1;
+}
+.cs-island .wt-fav.on {
+  color: var(--warm);
+}
+.cs-island .wt-fav.on svg {
+  fill: currentColor;
+}
+.cs-island .wp-pal {
+  gap: 8px;
+}
+.cs-island .wp-pal .rbtn {
+  flex: none;
+}
+.cs-island .mon {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 0 2px;
+}
+.cs-island .mon button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 99px;
+  font: 600 11px var(--font);
+  color: var(--muted);
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.cs-island .mon button.on {
+  color: var(--on-accent);
+  background: var(--accent);
+}
+.cs-island .row .rt span.path {
+  max-width: 230px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* weather */
+.cs-island .wx-hr {
+  position: relative;
+}
+.cs-island .wx-tools {
+  position: absolute;
+  right: 12px;
+  top: 8px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.cs-island .wl {
+  display: grid;
+  gap: 12px;
+}
+.cs-island .wl-search {
+  display: flex;
+  gap: 8px;
+}
+.cs-island .wl-search .fld {
+  flex: 1;
+}
+.cs-island .wl-note,
+.cs-island .wl-err {
+  margin: 0;
+  font: 500 12px var(--font);
+  color: var(--muted);
+}
+.cs-island .wl-note b {
+  color: var(--text);
+}
+.cs-island .wl-err {
+  color: #e0524f;
+}
+.cs-island .wl-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+  max-height: 172px;
+  overflow-y: auto;
+}
+.cs-island .wl-list button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 8px 11px;
+  border-radius: 12px;
+  text-align: left;
+  font: 600 12px var(--font);
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--line);
+  transition: background-color 0.2s var(--ease);
+}
+.cs-island .wl-list button:hover {
+  background: var(--card-hi);
+}
+.cs-island .wl-list button span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cs-island .wl-list button small {
+  font: 500 10px var(--mono);
+  color: var(--muted);
+}
+
+/* connect */
+.cs-island .cn-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.cs-island .cn-row.has-x {
+  padding: 0;
+  gap: 0;
+}
+.cs-island .cn-row .row-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 9px;
+  border-radius: 12px;
+  text-align: left;
+}
+.cs-island .cn-row .row-main .rt {
+  display: block;
+  flex: 1;
+  min-width: 0;
+}
+.cs-island .row-x {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  margin-right: 4px;
+  border-radius: 50%;
+  color: var(--muted);
+  transition:
+    color 0.2s var(--ease),
+    background-color 0.2s var(--ease);
+}
+.cs-island .row-x:hover:not(:disabled) {
+  color: var(--warm);
+  background: color-mix(in srgb, var(--warm) 14%, transparent);
+}
+.cs-island .row-x:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+.cs-island .cn-more {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 9px;
+  border-radius: 12px;
+  font: 600 11.5px var(--font);
+  color: var(--muted);
+  text-align: left;
+  transition: color 0.2s var(--ease);
+}
+.cs-island .cn-more:hover {
+  color: var(--text);
+}
+.cs-island .cn-side {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  gap: 10px;
+  min-height: 0;
+}
+.cs-island .cn-side > .cn-stat {
+  gap: 7px;
+  padding: 12px 14px;
+  align-content: start;
+}
+.cs-island .cn-stat b.mono {
+  font-size: 13px;
+}
+.cs-island .cn-stat b.bat {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cs-island .cn-quick {
+  display: grid;
+  gap: 2px;
+  align-content: center;
+  padding: 8px 12px;
+}
+.cs-island .q-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 5px 0;
+}
+.cs-island .q-row > .ic {
+  color: var(--accent);
+}
+.cs-island .q-row .rt {
+  flex: 1;
+  min-width: 0;
+}
+.cs-island .q-row .rt b {
+  display: block;
+  font: 650 12px var(--font);
+}
+.cs-island .q-row .rt span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 500 10px var(--font);
+  color: var(--muted);
+}
+
+/* power */
+.cs-island .pw-row {
+  grid-template-columns: repeat(6, 1fr);
+  gap: 10px;
+}
+.cs-island .pw .pi {
+  width: 54px;
+  height: 54px;
+  border-radius: 18px;
+}
+.cs-island .pw-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+/* settings: about + updates */
+.cs-island .about-b {
+  min-width: 0;
+}
+.cs-island .about-act {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+}
+.cs-island .upd {
+  margin: 10px 0 0;
+  font: 500 12px var(--font);
+  color: var(--accent);
+}
+.cs-island .upd.bad {
+  color: #e0524f;
+}
+.cs-island .lnk {
+  margin-left: 6px;
+  color: var(--accent);
+  font: 600 12px var(--font);
+  text-decoration: underline;
+}
+
+/* terminal */
+.cs-island .term {
+  height: 100%;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  overflow: hidden;
+}
+.cs-island .tm-h {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--line);
+}
+.cs-island .tm-h .eyebrow {
+  min-width: 0;
+  color: var(--text);
+  text-transform: none;
+  letter-spacing: 0.06em;
+}
+.cs-island .tm-h .eyebrow .ic {
+  color: var(--accent);
+}
+.cs-island .tm-presets {
+  display: flex;
+  gap: 5px;
+}
+.cs-island .tm-presets button {
+  padding: 4px 10px;
+  border-radius: 99px;
+  font: 600 10.5px var(--mono);
+  color: var(--muted);
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--line);
+  transition: color 0.2s var(--ease);
+}
+.cs-island .tm-presets button:hover:not(:disabled) {
+  color: var(--text);
+}
+.cs-island .tm-presets button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.cs-island .tm-out {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+  overflow-y: auto;
+  padding: 10px 14px;
+  font: 500 11.5px / 1.45 var(--mono);
+  user-select: text;
+}
+.cs-island .tm-empty {
+  color: var(--muted);
+  font: 500 12px var(--font);
+}
+.cs-island .tm-c {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 650 12px var(--mono);
+}
+.cs-island .tm-c b {
+  color: var(--accent);
+}
+.cs-island .tm-c span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cs-island .tm-c small {
+  color: var(--muted);
+  font: 500 10px var(--mono);
+}
+.cs-island .tm-e pre {
+  margin: 4px 0 0;
+  padding: 9px 11px;
+  overflow-x: auto;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  box-shadow: inset 0 0 0 1px var(--line);
+  white-space: pre-wrap;
+  word-break: break-word;
+  font: inherit;
+}
+.cs-island .tm-e pre.err {
+  color: #e0524f;
+}
+.cs-island .tm-in {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px 8px 14px;
+  border-top: 1px solid var(--line);
+}
+.cs-island .tm-in b {
+  color: var(--accent);
+  font: 700 14px var(--mono);
+}
+.cs-island .tm-in input {
+  flex: 1;
+  min-width: 0;
+  font: 500 12.5px var(--mono);
+}
+.cs-island .tm-in input::placeholder {
+  color: var(--muted);
+}
+.cs-island .tm-in .tchip {
+  color: var(--on-accent);
+  background: var(--accent);
 }

@@ -1,8 +1,10 @@
+import { useEffect, useState } from 'react';
+import { useSettings } from '../../../../context/SettingsContext';
 import { weatherGlyph } from '../format';
 import { Icon } from '../icons';
 import { useLive } from '../live';
 import type { CssVars } from '../types';
-import { Chip, Hd } from '../ui';
+import { Hd, Seg } from '../ui';
 
 const CURVE_W = 530;
 const CURVE_H = 92;
@@ -72,39 +74,135 @@ function HourlyCurve({ temps, labels }: { temps: number[]; labels: string[] }) {
   );
 }
 
+/** Unit, auto/manual location and city search: the same setting keys as Settings → HUD. */
+function WeatherControls() {
+  const { settings, updateSettings } = useSettings();
+  const manual = settings.weatherLocationMode === 'manual';
+  const [city, setCity] = useState(settings.manualCityName ?? '');
+
+  useEffect(() => setCity(settings.manualCityName ?? ''), [settings.manualCityName]);
+
+  return (
+    <div className="wx-ctl">
+      <Seg
+        variant="sm"
+        label="Temperature unit"
+        value={settings.temperatureUnit}
+        onChange={(temperatureUnit) => updateSettings({ temperatureUnit })}
+        options={[
+          { value: 'celsius', label: '°C' },
+          { value: 'fahrenheit', label: '°F' },
+        ]}
+      />
+      <Seg
+        variant="sm"
+        label="Weather location"
+        value={settings.weatherLocationMode}
+        onChange={(weatherLocationMode) => updateSettings({ weatherLocationMode })}
+        options={[
+          { value: 'auto', label: 'Auto IP' },
+          { value: 'manual', label: 'Manual' },
+        ]}
+      />
+      {manual ? (
+        <input
+          className="inp wx-city"
+          value={city}
+          placeholder="City, e.g. Denver, CO"
+          aria-label="Weather city"
+          autoComplete="off"
+          spellCheck={false}
+          onChange={(e) => {
+            setCity(e.target.value);
+            updateSettings({ manualCityName: e.target.value });
+          }}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+function RefreshButton() {
+  const loading = useLive((p) => p.weatherLoading);
+  const refresh = useLive((p) => p.onRefreshWeather);
+  return (
+    <button
+      type="button"
+      className={loading ? 'btn sq btn-mini spin' : 'btn sq btn-mini'}
+      title="Refresh weather"
+      aria-label="Refresh weather"
+      disabled={loading}
+      onClick={refresh}
+    >
+      <Icon name="refresh" />
+    </button>
+  );
+}
+
 export function WeatherTab() {
   const weather = useLive((p) => p.weather);
-  const known = weather.code >= 0;
+  const known = weather.code >= 0 && weather.isLive;
+  const loading = useLive((p) => p.weatherLoading);
+  const refresh = useLive((p) => p.onRefreshWeather);
   const now: CssVars = { '--h': 42 };
   const crv: CssVars = { '--h': 42 };
   const days: CssVars = { '--h': 200, paddingTop: 10 };
+  const updated = new Date(weather.updatedAt).toLocaleTimeString('en-US', {
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+
+  if (!weather.isLive) {
+    return (
+      <div className="card wall-empty" style={now}>
+        <Icon name="cloudsun" />
+        <b>Weather data is unavailable</b>
+        <small>
+          {weather.locationName === 'Weather unavailable'
+            ? 'Canopy could not get a forecast. Check your connection or location settings.'
+            : `${weather.locationName} — no forecast right now.`}
+        </small>
+        <WeatherControls />
+        <button type="button" className="btn pri" disabled={loading} onClick={refresh}>
+          <Icon name="refresh" />
+          {loading ? 'Refreshing…' : 'Retry weather'}
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div className="wxv">
       <div className="card now" style={now}>
-        <Hd icon="pin" label={weather.locationName} sp={<Chip ac>{weather.condition}</Chip>} />
+        <Hd icon="pin" label={weather.locationName} sp={<RefreshButton />} />
         <div className="wx-ic">
           <Icon name={weatherGlyph(weather.code)} />
         </div>
         <div className="wx-t">
           {known ? weather.temp : '--'}
-          <sup>°</sup>
+          <sup>{weather.unitSymbol}</sup>
         </div>
         <div className="sub wx-range">
-          {known
-            ? `${weather.low}° / ${weather.high}° · feels ${weather.feelsLike}°`
-            : 'Weather is unavailable right now'}
+          {weather.condition} · {weather.low}° / {weather.high}° · feels {weather.feelsLike}°
         </div>
+        <WeatherControls />
         <div className="kv wx-kv">
           <div>
             <Icon name="wind" />
-            <b>{known ? `${weather.windSpeed} mph` : '--'}</b>
+            <b>{`${weather.windSpeed} mph`}</b>
           </div>
           <div>
             <Icon name="drop" />
-            <b>{known ? `${weather.humidity}%` : '--'}</b>
+            <b>{`${weather.humidity}%`}</b>
           </div>
+          {typeof weather.uvIndex === 'number' ? (
+            <div>
+              <Icon name="sun" />
+              <b>{`UV ${weather.uvIndex}`}</b>
+            </div>
+          ) : null}
         </div>
+        <div className="wx-up">Updated {updated} · Open-Meteo</div>
       </div>
       <div className="card crv" style={crv}>
         <Hd icon="clock" label="Next hours" />
@@ -119,6 +217,9 @@ export function WeatherTab() {
       </div>
       <div className="card crv" style={days}>
         <Hd icon="calendar" label="5-day forecast" />
+        {weather.daily.length === 0 ? (
+          <div className="ls-empty">No daily forecast available.</div>
+        ) : null}
         <div className="wx-days">
           {weather.daily.slice(0, 5).map((d) => (
             <div key={d.day}>

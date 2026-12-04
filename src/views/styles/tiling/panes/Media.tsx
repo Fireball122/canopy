@@ -2,17 +2,20 @@ import type React from 'react';
 import { type CSSProperties, useLayoutEffect, useRef, useState } from 'react';
 import { useSettings } from '../../../../context/SettingsContext';
 import {
+  type AudioDeviceInfo,
   type AudioSessionEntry,
   getAudioSessions,
+  listAudioDevices,
   mediaCycleRepeat,
   mediaToggleShuffle,
   setAudioSessionMute,
   setAudioSessionVolume,
+  setDefaultAudioDevice,
 } from '../../../../services/hostBridge';
 import { drawBarsBig } from '../charts';
 import { useActions, useData, useMeta, usePlay, usePosition } from '../context';
 import { mixHex } from '../palettes';
-import { LiveCanvas, Seek, Slider } from '../ui';
+import { LiveCanvas, Seek, Segs, Slider } from '../ui';
 import { lyricIndexAt } from '../useLyrics';
 import { fmtTime } from '../util';
 import { usePoll, useVisible } from './shared';
@@ -203,54 +206,131 @@ export const LyricsPane: React.FC = () => {
   );
 };
 
-/* ── per-app mixer ── */
+/* ── audio devices (default output / input) ── */
+const DevicePicker: React.FC<{ flow: 'render' | 'capture'; visible: boolean }> = ({
+  flow,
+  visible,
+}) => {
+  const a = useActions();
+  const [devices, setDevices] = useState<AudioDeviceInfo[] | null>(null);
+  usePoll(visible, 4000, async () => setDevices(await listAudioDevices(flow)));
+
+  const choose = async (dev: AudioDeviceInfo) => {
+    if (dev.is_default) return;
+    setDevices((list) => list?.map((d) => ({ ...d, is_default: d.id === dev.id })) ?? list);
+    try {
+      const ok = await setDefaultAudioDevice(dev.id);
+      a.toast(
+        ok
+          ? `${flow === 'render' ? 'output' : 'input'} → ${dev.name}`
+          : `could not switch to ${dev.name}`,
+        ok ? '♪' : '!',
+      );
+      setDevices(await listAudioDevices(flow));
+    } catch (err) {
+      console.warn('[tiling] could not set audio device', err);
+      a.toast(`could not switch to ${dev.name}`, '!');
+      setDevices(await listAudioDevices(flow).catch(() => null));
+    }
+  };
+
+  if (devices === null) return <div className="empty">reading devices…</div>;
+  if (devices.length === 0) {
+    return <div className="empty">no {flow === 'render' ? 'output' : 'input'} devices found</div>;
+  }
+  return (
+    <>
+      {devices.map((d) => (
+        <button
+          key={d.id}
+          type="button"
+          tabIndex={-1}
+          className={`dev it${d.is_default ? ' on' : ''}`}
+          aria-pressed={d.is_default}
+          title={d.name}
+          onClick={() => void choose(d)}
+        >
+          <span className="bx">{d.is_default ? '(•)' : '( )'}</span>
+          <span className="nm">{d.name}</span>
+          <span className="dim">{d.is_default ? 'default' : ''}</span>
+        </button>
+      ))}
+    </>
+  );
+};
+
+type MixTab = 'apps' | 'render' | 'capture';
+
+/* ── mixer: per-app volume, default output, default input ── */
 export const MixerPane: React.FC = () => {
   const { volume } = useData();
   const a = useActions();
   const [ref, visible] = useVisible<HTMLDivElement>();
+  const [tab, setTab] = useState<MixTab>('apps');
   const [sessions, setSessions] = useState<AudioSessionEntry[]>([]);
 
-  usePoll(visible, 2000, async () => {
+  usePoll(visible && tab === 'apps', 2000, async () => {
     setSessions(await getAudioSessions());
   });
 
   const patch = (id: string, change: Partial<AudioSessionEntry>) =>
     setSessions((prev) => prev.map((s) => (s.id === id ? { ...s, ...change } : s)));
+  const fail = (what: string) => (err: unknown) => {
+    console.warn(`[tiling] ${what} failed`, err);
+    a.toast(`${what} failed`, '!');
+  };
 
   return (
     <div className="mix" ref={ref}>
-      {sessions.length === 0 ? <div className="empty">no apps are playing audio</div> : null}
-      {sessions.map((s) => (
-        <div key={s.id} className={`mixr it${s.muted ? ' m' : ''}`}>
-          <span className="mn" title={s.name}>
-            {s.name}
-          </span>
-          <Slider
-            value={Math.round(s.volume)}
-            min={0}
-            max={100}
-            step={5}
-            label={`${s.name} volume`}
-            onChange={(v) => {
-              patch(s.id, { volume: v });
-              void setAudioSessionVolume(s.id, v);
-            }}
-          />
-          <span className="mv">{Math.round(s.volume)}%</span>
-          <button
-            type="button"
-            className="mm"
-            tabIndex={-1}
-            aria-label={`${s.muted ? 'Unmute' : 'Mute'} ${s.name}`}
-            onClick={() => {
-              patch(s.id, { muted: !s.muted });
-              void setAudioSessionMute(s.id, !s.muted);
-            }}
-          >
-            ♪
-          </button>
-        </div>
-      ))}
+      <div className="row it mix-tabs">
+        <Segs<MixTab>
+          name="mixer view"
+          value={tab}
+          options={[
+            { value: 'apps', label: 'apps' },
+            { value: 'render', label: 'output' },
+            { value: 'capture', label: 'input' },
+          ]}
+          onChange={setTab}
+        />
+      </div>
+      {tab !== 'apps' ? <DevicePicker key={tab} flow={tab} visible={visible} /> : null}
+      {tab === 'apps' && sessions.length === 0 ? (
+        <div className="empty">no apps are playing audio</div>
+      ) : null}
+      {tab === 'apps'
+        ? sessions.map((s) => (
+            <div key={s.id} className={`mixr it${s.muted ? ' m' : ''}`}>
+              <span className="mn" title={s.name}>
+                {s.name}
+              </span>
+              <Slider
+                value={Math.round(s.volume)}
+                min={0}
+                max={100}
+                step={5}
+                label={`${s.name} volume`}
+                onChange={(v) => {
+                  patch(s.id, { volume: v });
+                  setAudioSessionVolume(s.id, v).catch(fail('app volume'));
+                }}
+              />
+              <span className="mv">{Math.round(s.volume)}%</span>
+              <button
+                type="button"
+                className="mm"
+                tabIndex={-1}
+                aria-label={`${s.muted ? 'Unmute' : 'Mute'} ${s.name}`}
+                onClick={() => {
+                  patch(s.id, { muted: !s.muted });
+                  setAudioSessionMute(s.id, !s.muted).catch(fail('app mute'));
+                }}
+              >
+                ♪
+              </button>
+            </div>
+          ))
+        : null}
       <div className="hr" />
       <div className={`mixr it${volume === 0 ? ' m' : ''}`}>
         <span className="mn acc">master</span>

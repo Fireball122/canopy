@@ -26,6 +26,7 @@ export type TabId =
   | 'weather'
   | 'connect'
   | 'power'
+  | 'terminal'
   | 'settings';
 
 export type ToastFn = (message: string) => void;

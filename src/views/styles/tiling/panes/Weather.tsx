@@ -1,5 +1,6 @@
 import type React from 'react';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
+import { useSettings } from '../../../../context/SettingsContext';
 import { drawHourly, type HourlyPoint } from '../charts';
 import { useActions, useData } from '../context';
 import { LiveCanvas, Segs } from '../ui';
@@ -72,9 +73,18 @@ export const WxHourlyPane: React.FC = () => {
 };
 
 export const WxDetailsPane: React.FC = () => {
-  const { weather, tempUnit } = useData();
+  const { weather, tempUnit, weatherLoading } = useData();
+  const { settings, updateSettings } = useSettings();
   const a = useActions();
   const t = useTemp();
+  const manual = settings.weatherLocationMode === 'manual';
+  const [city, setCity] = useState(settings.manualCityName ?? '');
+  const commitCity = () => {
+    const next = city.trim();
+    if (next === (settings.manualCityName ?? '')) return;
+    updateSettings({ manualCityName: next });
+    a.toast(next ? `weather location → ${next}` : 'weather location cleared', '⛅');
+  };
   const updated = new Date(weather.updatedAt);
   const live = weather.isLive;
   const rows: [string, string][] = [
@@ -101,7 +111,7 @@ export const WxDetailsPane: React.FC = () => {
         </div>
       ))}
       <div className="hr" />
-      <div className="row">
+      <div className="row it">
         <span className="dim">units</span>
         <span className="f1" />
         <Segs
@@ -114,6 +124,55 @@ export const WxDetailsPane: React.FC = () => {
           onChange={a.setTempUnit}
         />
       </div>
+      <div className="row it" style={{ marginTop: 4 }}>
+        <span className="dim">location</span>
+        <span className="f1" />
+        <Segs
+          name="location mode"
+          value={manual ? 'manual' : 'auto'}
+          options={[
+            { value: 'auto', label: 'auto ip' },
+            { value: 'manual', label: 'city' },
+          ]}
+          onChange={(v) => {
+            updateSettings({ weatherLocationMode: v });
+            a.toast(
+              v === 'auto' ? 'weather location: automatic' : 'weather location: manual',
+              '⛅',
+            );
+          }}
+        />
+      </div>
+      {manual ? (
+        <div className="srch it" style={{ marginTop: 4 }}>
+          <span className="pr">❯</span>
+          <input
+            aria-label="Weather city"
+            placeholder="city, e.g. Denver, CO"
+            spellCheck={false}
+            autoComplete="off"
+            value={city}
+            onChange={(e) => setCity(e.currentTarget.value)}
+            onBlur={commitCity}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                commitCity();
+                e.currentTarget.blur();
+              }
+            }}
+          />
+        </div>
+      ) : null}
+      <button
+        type="button"
+        tabIndex={-1}
+        className="kb it wx-refresh"
+        disabled={weatherLoading}
+        onClick={a.refreshWeather}
+      >
+        {weatherLoading ? 'refreshing…' : '⟳ refresh'}
+      </button>
     </>
   );
 };

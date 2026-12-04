@@ -37,4 +37,6 @@ export interface StyleShellProps {
   onSelectSession: (id: string) => void;
   onNavigateTab: (tab: string) => void;
   onToastNotification: (msg: string) => void;
+  onRefreshWeather: () => void;
+  weatherLoading: boolean;
 }

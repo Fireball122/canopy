@@ -2,7 +2,7 @@ import type React from 'react';
 import { memo } from 'react';
 import { useSettings } from '../../../context/SettingsContext';
 import { useActions, useData, useLive, useNowDate } from './context';
-import { WORKSPACES } from './layout';
+import { WORKSPACES, wsKey } from './layout';
 import { Capi } from './ui';
 import { pad } from './util';
 import { artFor, sparkPercent, tempText } from './wx';
@@ -24,11 +24,12 @@ const WX_GLYPH = { sun: '☀', part: '⛅', cloud: '☁', rain: '☂', snow: '�
 
 interface TopBarProps {
   ws: number;
+  count: number;
   occupied: boolean[];
   urgent: boolean[];
 }
 
-export const TopBar = memo(function TopBar({ ws, occupied, urgent }: TopBarProps) {
+export const TopBar = memo(function TopBar({ ws, count, occupied, urgent }: TopBarProps) {
   const { weather, tempUnit, dndActive, caffeineActive } = useData();
   const a = useActions();
   return (
@@ -40,18 +41,18 @@ export const TopBar = memo(function TopBar({ ws, occupied, urgent }: TopBarProps
         canopy
       </div>
       <nav className="wsnav" aria-label="Workspaces">
-        {WORKSPACES.map((w, i) => (
+        {WORKSPACES.slice(0, count).map((w, i) => (
           <button
             key={w.key}
             type="button"
             tabIndex={-1}
-            title={`${i + 1} · ${w.name}`}
-            aria-label={`Workspace ${i + 1}: ${w.name}`}
+            title={`${wsKey(i)} · ${w.name}`}
+            aria-label={`Workspace ${wsKey(i)}: ${w.name}`}
             aria-current={i === ws ? 'true' : undefined}
             className={`wsb${i === ws ? ' on' : ''}${occupied[i] ? ' occ' : ''}${urgent[i] ? ' urg' : ''}`}
             onClick={() => a.goWs(i)}
           >
-            {i + 1}
+            {wsKey(i)}
           </button>
         ))}
       </nav>
@@ -139,7 +140,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({ mode, ws, paneTitle, zoome
           {mode}
         </div>
         <div className="seg st-ws">
-          {ws + 1} {WORKSPACES[ws].name}
+          {wsKey(ws)} {WORKSPACES[ws].name}
         </div>
         <div className="seg st-pane">
           ▸ {paneTitle}

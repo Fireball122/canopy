@@ -1,6 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSettings } from '../../../../context/SettingsContext';
-import { getInstalledApps, type InstalledAppItem } from '../../../../services/hostBridge';
+import {
+  getInstalledApps,
+  type InstalledAppItem,
+  pickExecutable,
+} from '../../../../services/hostBridge';
 import { useBento } from '../context';
 import { hueOf, titleCase } from '../format';
 import { Icon, type IconName } from '../icons';
@@ -42,12 +46,32 @@ export function AppsTab() {
   const { launch } = useBento();
   const toast = useToast();
   const seeded = useLive((p) => p.installedApps);
-  const [apps, setApps] = useState<InstalledAppItem[]>(seeded);
+  const [scanned, setScanned] = useState<InstalledAppItem[]>(seeded);
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('All');
   const [scanning, setScanning] = useState(false);
 
-  useEffect(() => setApps(seeded), [seeded]);
+  useEffect(() => setScanned(seeded), [seeded]);
+
+  const pinned = useMemo(
+    () => (Array.isArray(settings.pinnedApps) ? settings.pinnedApps : []),
+    [settings.pinnedApps],
+  );
+
+  // Apps the user added with Browse live in settings (not in the scan), so list them as "Custom".
+  const apps = useMemo(() => {
+    const known = new Set(scanned.map((a) => a.id));
+    const custom = Object.entries(settings.customApps ?? {})
+      .filter(([id]) => id.startsWith('custom-') && !known.has(id))
+      .map<InstalledAppItem>(([id, entry]) => ({
+        id,
+        name: entry.label,
+        path: entry.path,
+        category: 'Custom',
+        icon_data_url: entry.icon_data_url,
+      }));
+    return [...scanned, ...custom];
+  }, [scanned, settings.customApps]);
 
   const favorites = useMemo(
     () => new Set(Array.isArray(settings.favoriteApps) ? settings.favoriteApps : []),
@@ -83,11 +107,70 @@ export function AppsTab() {
     updateSettings({ favoriteApps: next });
   };
 
+  /** Quick Launch is a fixed six-slot dock: first free slot, else it replaces the last one. */
+  const pin = (app: InstalledAppItem) => {
+    const slots = Array.from({ length: 6 }, (_, i) => pinned[i] ?? '');
+    const free = slots.indexOf('');
+    const replaced = free === -1 ? slots[5] : '';
+    slots[free === -1 ? 5 : free] = app.id;
+    const custom = settings.customApps ?? {};
+    updateSettings({
+      pinnedApps: slots,
+      customApps: {
+        ...custom,
+        [app.id]: { label: app.name, path: app.path, icon_data_url: app.icon_data_url },
+      },
+    });
+    toast(
+      replaced
+        ? `Pinned ${app.name} (replaced ${custom[replaced]?.label ?? replaced})`
+        : `Pinned ${app.name} to Quick Launch`,
+      { icon: 'pin', ms: 2000 },
+    );
+  };
+
+  const unpin = (app: InstalledAppItem) => {
+    const slots = pinned.map((id) => (id === app.id ? '' : id));
+    const { [app.id]: _removed, ...rest } = settings.customApps ?? {};
+    // Browse-added entries only exist for the dock: drop the metadata with the pin.
+    updateSettings(
+      app.id.startsWith('custom-')
+        ? { pinnedApps: slots, customApps: rest }
+        : { pinnedApps: slots },
+    );
+    toast(`Removed ${app.name} from Quick Launch`, { icon: 'pin', ms: 1800 });
+  };
+
+  const browse = async () => {
+    try {
+      const path = await pickExecutable();
+      if (!path) return;
+      const file = path.split(/[\\/]/).pop() || path;
+      const name = file.replace(/\.[^/.]+$/, '');
+      const app: InstalledAppItem = {
+        id: `custom-${name.toLowerCase().replace(/[^a-z0-9_-]/g, '-')}-${Date.now().toString(36)}`,
+        name,
+        path,
+        category: 'Custom',
+      };
+      launch(path, name);
+      toast(`Launching ${name}…`, {
+        icon: 'bolt',
+        ms: 4000,
+        label: 'Pin to dock',
+        fn: () => pin(app),
+      });
+    } catch (error) {
+      console.warn('[bento] executable picker failed', error);
+      toast('Could not open the file picker', { icon: 'x' });
+    }
+  };
+
   const rescan = async () => {
     setScanning(true);
     try {
       const list = await getInstalledApps(true);
-      setApps(list);
+      setScanned(list);
       toast(`Rescanned · ${list.length} apps`, { icon: 'refresh', ms: 1600 });
     } catch (error) {
       console.warn('[bento] app rescan failed', error);
@@ -117,6 +200,15 @@ export function AppsTab() {
           <button
             type="button"
             className="btn sq"
+            title="Browse for an app to run or pin"
+            aria-label="Browse for an app"
+            onClick={() => void browse()}
+          >
+            <Icon name="folder" />
+          </button>
+          <button
+            type="button"
+            className="btn sq"
             title="Rescan"
             aria-label="Rescan installed apps"
             disabled={scanning}
@@ -141,13 +233,18 @@ export function AppsTab() {
       <div className="apps-g scroll">
         {visible.length === 0 ? (
           <div className="empty">
-            {apps.length === 0 ? 'No apps found yet.' : `No apps match “${query}”.`}
+            {scanning
+              ? 'Scanning installed apps…'
+              : apps.length === 0
+                ? 'No apps found yet.'
+                : `No apps match “${query}”.`}
           </div>
         ) : (
           visible.map((app, i) => {
             const cat = categoryOf(app);
             const style: CssVars = { '--h': hueFor(cat), '--d': `${Math.min(i, 20) * 28}ms` };
             const faved = favorites.has(app.id);
+            const isPinned = pinned.includes(app.id);
             return (
               <div key={app.id} className={query ? 'card app no-rise' : 'card app'} style={style}>
                 <button
@@ -165,6 +262,20 @@ export function AppsTab() {
                   onClick={() => toggleFavorite(app.id)}
                 >
                   <Icon name="heart" />
+                </button>
+                <button
+                  type="button"
+                  className={isPinned ? 'pn on' : 'pn'}
+                  aria-label={
+                    isPinned
+                      ? `Unpin ${app.name} from Quick Launch`
+                      : `Pin ${app.name} to Quick Launch`
+                  }
+                  aria-pressed={isPinned}
+                  title={isPinned ? 'Remove from Quick Launch' : 'Pin to Quick Launch'}
+                  onClick={() => (isPinned ? unpin(app) : pin(app))}
+                >
+                  <Icon name="pin" />
                 </button>
                 <span className="ic">
                   {app.icon_data_url ? (

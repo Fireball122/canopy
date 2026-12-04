@@ -232,12 +232,25 @@ export function ClockWidget() {
 
 export function WeatherWidget() {
   const weather = useLive((p) => p.weather);
-  const known = weather.code >= 0;
+  const loading = useLive((p) => p.weatherLoading);
+  const refresh = useLive((p) => p.onRefreshWeather);
+  const known = weather.code >= 0 && weather.isLive;
   const hourly = weather.hourly;
   const temps = hourly.map((h) => h.temp);
   const mn = Math.min(...temps);
   const mx = Math.max(...temps);
   const glyph = weatherGlyph(weather.code);
+  if (!weather.isLive) {
+    return (
+      <>
+        <Hd icon="pin" label={weather.locationName} />
+        <button type="button" className="wx-off" disabled={loading} onClick={refresh}>
+          <Icon name="refresh" />
+          <span>{loading ? 'Refreshing…' : 'Weather unavailable — tap to retry'}</span>
+        </button>
+      </>
+    );
+  }
   return (
     <>
       <Hd

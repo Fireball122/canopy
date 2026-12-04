@@ -1,16 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSettings } from '../../../../context/SettingsContext';
 import {
+  type AudioDeviceInfo,
   type AudioSessionEntry,
   getAudioSessions,
+  listAudioDevices,
   mediaCycleRepeat,
   mediaToggleShuffle,
+  setAudioSessionMute,
   setAudioSessionVolume,
+  setDefaultAudioDevice,
 } from '../../../../services/hostBridge';
 import { drawAmbient } from '../canvasFx';
 import { useIsland } from '../context';
 import { Icon } from '../icons';
 import { type CssVars, clamp, fmtTime, warn } from '../model';
+import { errText, reportFail } from '../notices';
 import { Seg } from '../Seg';
 import { Slider } from '../Slider';
 import { lyricIndexAt } from '../useLyrics';
@@ -59,9 +64,14 @@ export const MediaScene = ({ active }: SceneProps) => {
     seekTo,
     registerFrame,
     setMasterVolume,
+    notify,
   } = useIsland();
   const [view, setView] = useState<MediaView>('lyrics');
   const [popOpen, setPopOpen] = useState(false);
+  const [devOpen, setDevOpen] = useState(false);
+  const [devices, setDevices] = useState<{ out: AudioDeviceInfo[]; inp: AudioDeviceInfo[] } | null>(
+    null,
+  );
   const [shuffle, setShuffle] = useState(Boolean(data.media.is_shuffle));
   const [repeat, setRepeat] = useState(data.media.auto_repeat ?? 0);
   const [sessions, setSessions] = useState<AudioSessionEntry[]>([]);
@@ -79,7 +89,10 @@ export const MediaScene = ({ active }: SceneProps) => {
   useEffect(() => setShuffle(Boolean(data.media.is_shuffle)), [data.media.is_shuffle]);
   useEffect(() => setRepeat(data.media.auto_repeat ?? 0), [data.media.auto_repeat]);
   useEffect(() => {
-    if (!visible) setPopOpen(false);
+    if (!visible) {
+      setPopOpen(false);
+      setDevOpen(false);
+    }
   }, [visible]);
 
   /* lyric layout: centre the active line, blur by distance, sweep fill across it */
@@ -165,9 +178,21 @@ export const MediaScene = ({ active }: SceneProps) => {
     const level = Math.round(v * 100);
     mixLock.current = Date.now() + 1500;
     setSessions((prev) => prev.map((s) => (s.id === entry.id ? { ...s, volume: level } : s)));
-    setAudioSessionVolume(entry.id, level).catch((err: unknown) =>
-      warn('could not set session volume', err),
-    );
+    setAudioSessionVolume(entry.id, level).catch((err: unknown) => {
+      warn('could not set session volume', err);
+      reportFail(notify, "Couldn't set app volume", errText(err), 'headphones');
+    });
+  };
+
+  const toggleSessionMute = (entry: AudioSessionEntry) => {
+    const muted = !entry.muted;
+    mixLock.current = Date.now() + 1500;
+    setSessions((prev) => prev.map((s) => (s.id === entry.id ? { ...s, muted } : s)));
+    setAudioSessionMute(entry.id, muted).catch((err: unknown) => {
+      warn('could not mute session', err);
+      setSessions((prev) => prev.map((s) => (s.id === entry.id ? { ...s, muted: !muted } : s)));
+      reportFail(notify, `Couldn't ${muted ? 'mute' : 'unmute'} app`, errText(err), 'headphones');
+    });
   };
 
   const toggleShuffle = () => {
@@ -176,13 +201,56 @@ export const MediaScene = ({ active }: SceneProps) => {
       .then((next) => {
         if (typeof next === 'boolean') setShuffle(next);
       })
-      .catch((err: unknown) => warn('could not toggle shuffle', err));
+      .catch((err: unknown) => {
+        warn('could not toggle shuffle', err);
+        setShuffle((on) => !on);
+        reportFail(notify, "Couldn't toggle shuffle", errText(err), 'shuffle');
+      });
   };
   const cycleRepeat = () => {
     setRepeat((r) => (r + 1) % 3);
     mediaCycleRepeat()
       .then(setRepeat)
-      .catch((err: unknown) => warn('could not cycle repeat', err));
+      .catch((err: unknown) => {
+        warn('could not cycle repeat', err);
+        setRepeat((r) => (r + 2) % 3);
+        reportFail(notify, "Couldn't change repeat mode", errText(err), 'repeat');
+      });
+  };
+
+  /* audio output / input devices */
+  useEffect(() => {
+    if (!devOpen) return;
+    let alive = true;
+    Promise.all([listAudioDevices('render'), listAudioDevices('capture')])
+      .then(([out, inp]) => {
+        if (alive) setDevices({ out, inp });
+      })
+      .catch((err: unknown) => {
+        warn('audio devices unavailable', err);
+        if (alive) {
+          setDevices({ out: [], inp: [] });
+          reportFail(notify, 'Audio devices unavailable', errText(err), 'headphones');
+        }
+      });
+    return () => {
+      alive = false;
+    };
+  }, [devOpen, notify]);
+
+  const chooseDevice = async (dev: AudioDeviceInfo) => {
+    try {
+      if (!(await setDefaultAudioDevice(dev.id))) throw new Error('The host rejected the device');
+      const [out, inp] = await Promise.all([
+        listAudioDevices('render'),
+        listAudioDevices('capture'),
+      ]);
+      setDevices({ out, inp });
+      setDevOpen(false);
+    } catch (err) {
+      warn('could not switch audio device', err);
+      reportFail(notify, `Couldn't switch to ${dev.name}`, errText(err), 'headphones');
+    }
   };
 
   return (
@@ -234,7 +302,64 @@ export const MediaScene = ({ active }: SceneProps) => {
             <h2>{track.title}</h2>
             <p>{[track.artist, track.album].filter(Boolean).join(' · ') || '—'}</p>
           </div>
-          <Seg label="Media view" options={VIEW_OPTIONS} value={view} onChange={setView} />
+          <div className="m-tools">
+            <div className="dev-wrap">
+              <button
+                type="button"
+                className="rbtn sm"
+                aria-label="Audio devices"
+                aria-haspopup="listbox"
+                aria-expanded={devOpen}
+                title="Audio output & input"
+                onClick={() => {
+                  setPopOpen(false);
+                  setDevOpen((o) => !o);
+                }}
+              >
+                <Icon name="headphones" size={14} />
+              </button>
+              <div
+                className={`src-pop dev${devOpen ? ' open' : ''}`}
+                role="group"
+                aria-label="Audio devices"
+              >
+                {devices === null ? (
+                  <div className="pop-note">Loading devices…</div>
+                ) : (
+                  (
+                    [
+                      ['Output', devices.out],
+                      ['Input', devices.inp],
+                    ] as const
+                  ).map(([label, list]) => (
+                    <div key={label} className="pop-sec">
+                      <small>{label}</small>
+                      {list.length === 0 ? (
+                        <div className="pop-note">No devices</div>
+                      ) : (
+                        list.map((d) => (
+                          <button
+                            type="button"
+                            key={d.id}
+                            className={d.is_default ? 'on' : undefined}
+                            aria-pressed={d.is_default}
+                            onClick={() => void chooseDevice(d)}
+                          >
+                            <Icon
+                              name={d.is_default ? 'check' : label === 'Input' ? 'mic' : 'vol'}
+                              size={13}
+                            />
+                            <span>{d.name}</span>
+                          </button>
+                        ))
+                      )}
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+            <Seg label="Media view" options={VIEW_OPTIONS} value={view} onChange={setView} />
+          </div>
         </div>
         <div className={`m-view${view === 'mixer' ? ' mixer' : ''}`}>
           <canvas className="m-viz" ref={ambientRef} aria-hidden="true" tabIndex={-1} />
@@ -284,9 +409,21 @@ export const MediaScene = ({ active }: SceneProps) => {
               const style: CssVars = { '--bc': sessionColor(name) };
               return (
                 <div className="card mx" style={style} key={s.id}>
-                  <div className="mx-badge">
-                    {s.icon_data_url ? <img src={s.icon_data_url} alt="" /> : name[0].toUpperCase()}
-                  </div>
+                  <button
+                    type="button"
+                    className={`mx-badge${s.muted ? ' muted' : ''}`}
+                    aria-label={`${s.muted ? 'Unmute' : 'Mute'} ${name}`}
+                    aria-pressed={s.muted}
+                    onClick={() => toggleSessionMute(s)}
+                  >
+                    {s.muted ? (
+                      <Icon name="mute" size={14} />
+                    ) : s.icon_data_url ? (
+                      <img src={s.icon_data_url} alt="" />
+                    ) : (
+                      name[0].toUpperCase()
+                    )}
+                  </button>
                   <Slider
                     variant="vertical"
                     label={`${name} volume`}

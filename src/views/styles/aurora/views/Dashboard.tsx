@@ -3,6 +3,9 @@ import { type CSSProperties, useCallback, useEffect, useRef, useState } from 're
 import { useSettings } from '../../../../context/SettingsContext';
 import { usePanelOpen } from '../../../../hooks/usePanelOpen';
 import {
+  type BatteryStatus,
+  type InstalledAppItem,
+  launchApp,
   type MediaInfo,
   type SystemStats,
   toggleCaffeine,
@@ -14,6 +17,7 @@ import { useReminders } from '../../useReminders';
 import { css } from '../color';
 import { useThrottled, useUpcomingReminders, weatherIcon } from '../hooks';
 import { Ic } from '../icons';
+import { resolveQuickApps } from '../quickApps';
 import { useCanvasView, useFrame, useValueStore, type ValueStore } from '../runtime';
 import { Slider } from '../Slider';
 import { type AuroraHandlers, formatRate, rise, type TabId, type ToastFn } from '../shared';
@@ -25,6 +29,10 @@ export interface DashboardProps {
   artwork: string | null;
   playing: boolean;
   volume: number;
+  micVolume: number;
+  micMuted: boolean;
+  battery: BatteryStatus | null;
+  apps: InstalledAppItem[];
   weather: WeatherData;
   now: Date;
   duration: number;
@@ -115,6 +123,10 @@ export const Dashboard: React.FC<DashboardProps> = ({
   artwork,
   playing,
   volume,
+  micVolume,
+  micMuted,
+  battery,
+  apps,
   weather,
   now,
   duration,
@@ -171,6 +183,19 @@ export const Dashboard: React.FC<DashboardProps> = ({
   });
 
   const sendVolume = useThrottled((v: number) => handlers.onVolumeChange(Math.round(v * 100)), 70);
+  const sendMic = useThrottled((v: number) => handlers.onMicLevelChange(Math.round(v * 100)), 70);
+  const quick = settings.showQuickAppsDock === false ? [] : resolveQuickApps(settings, apps);
+  const showMic = settings.showMicSlider !== false;
+  const showBattery = settings.showBatteryChip !== false && Boolean(battery?.has_battery);
+
+  const onLaunch = async (label: string, path: string) => {
+    try {
+      if (!(await launchApp(path))) toast(`Could not launch ${label}`);
+    } catch (err) {
+      console.warn('[aurora] quick launch failed', err);
+      toast(`Could not launch ${label}`);
+    }
+  };
 
   const onAwake = async () => {
     try {
@@ -218,6 +243,15 @@ export const Dashboard: React.FC<DashboardProps> = ({
           <div className="au-eyebrow au-rise" style={rise(0)}>
             <span className="au-live-dot" />
             <span>{greeting(hours)}</span> · <b>{stats.username || 'You'}</b>
+            {showBattery && battery && (
+              <span
+                className="au-chip au-batt"
+                title={battery.charging ? 'Charging' : 'On battery'}
+              >
+                <Ic n="battery" />
+                {Math.round(battery.percent)}%{battery.charging ? ' · charging' : ''}
+              </span>
+            )}
           </div>
           <div className="au-clock au-rise" style={rise(1)}>
             <span>{hh}</span>
@@ -401,16 +435,55 @@ export const Dashboard: React.FC<DashboardProps> = ({
           </button>
         </div>
 
-        <div className="au-card au-volpill au-rise" style={rise(4)}>
-          <Ic n="vol" />
-          <Slider
-            value={volume / 100}
-            label="Master volume"
-            onInput={sendVolume}
-            onCommit={(v) => handlers.onVolumeChange(Math.round(v * 100))}
-          />
-          <output>{Math.round(volume)}</output>
+        <div className={`au-card au-volpill au-rise${showMic ? ' two' : ''}`} style={rise(4)}>
+          <div className="vr">
+            <Ic n="vol" />
+            <Slider
+              value={volume / 100}
+              label="Master volume"
+              onInput={sendVolume}
+              onCommit={(v) => handlers.onVolumeChange(Math.round(v * 100))}
+            />
+            <output>{Math.round(volume)}</output>
+          </div>
+          {showMic && (
+            <div className="vr">
+              <button
+                type="button"
+                className={`mute${micMuted ? ' on' : ''}`}
+                aria-label={micMuted ? 'Unmute microphone' : 'Mute microphone'}
+                aria-pressed={micMuted}
+                onClick={() => handlers.onMicMuteToggle()}
+              >
+                <Ic n="mic" />
+              </button>
+              <Slider
+                value={micMuted ? 0 : micVolume / 100}
+                label="Microphone level"
+                onInput={sendMic}
+                onCommit={(v) => handlers.onMicLevelChange(Math.round(v * 100))}
+              />
+              <output>{micMuted ? 'off' : Math.round(micVolume)}</output>
+            </div>
+          )}
         </div>
+
+        {quick.length > 0 && (
+          <div className="au-dock au-rise" style={rise(5)} role="group" aria-label="Quick launch">
+            {quick.map((q) => (
+              <button
+                key={q.id}
+                type="button"
+                className="au-dock-b"
+                title={`Launch ${q.label}`}
+                aria-label={`Launch ${q.label}`}
+                onClick={() => void onLaunch(q.label, q.path)}
+              >
+                {q.iconUrl ? <img src={q.iconUrl} alt="" /> : <Ic n={q.icon} />}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
     </>
   );

@@ -1,8 +1,18 @@
 import type React from 'react';
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { usePanelOpen } from '../../../../hooks/usePanelOpen';
+import {
+  FPS_IDLE_STATE,
+  type FpsState,
+  getFpsState,
+  restartElevated,
+  setFpsTracking,
+} from '../../../../services/hostBridge';
 import { drawCpu, drawGpu, drawMem, drawNet } from '../charts';
 import { useActions, useData, useMeta } from '../context';
 import { LiveCanvas, levelOf, Meter, Segs } from '../ui';
+import { sparkline } from '../wx';
+import { useVisible } from './shared';
 
 function rate(kbps: number): { v: string; u: string } {
   const k = Number.isFinite(kbps) && kbps > 0 ? kbps : 0;
@@ -75,8 +85,8 @@ export const GpuPane: React.FC = () => {
   return (
     <div className="col" style={{ height: '100%' }}>
       <div className="stat">
-        <span className="big">{usage != null ? Math.round(usage) : '—'}</span>
-        <span className="u">%</span>
+        <span className="big">{usage != null ? Math.round(usage) : 'n/a'}</span>
+        {usage != null ? <span className="u">%</span> : null}
         <div className="r">
           <span>{stats.gpu_temp_c != null ? `${Math.round(stats.gpu_temp_c)}°C` : '—'}</span>
           <br />
@@ -202,6 +212,114 @@ export const DiskPane: React.FC = () => {
         <span>{Math.round(pct)}%</span>
       </div>
       <Meter pct={pct} lv={pct > 85 ? 2 : pct > 70 ? 1 : 0} />
+    </div>
+  );
+};
+
+/* ── fps (real frame rate of the foreground game, ETW present events on the host) ── */
+const FPS_POLL_MS = 1000;
+
+/** Tracks FPS only while the pane is on screen in an open panel; the host trace is free while off. */
+function useFps(): [React.RefObject<HTMLDivElement>, FpsState] {
+  const panelOpen = usePanelOpen();
+  const [ref, visible] = useVisible<HTMLDivElement>();
+  const running = panelOpen && visible;
+  const [state, setState] = useState<FpsState>(FPS_IDLE_STATE);
+  useEffect(() => {
+    if (!running) return;
+    let cancelled = false;
+    const poll = () => {
+      getFpsState()
+        .then((next) => {
+          if (!cancelled) setState(next);
+        })
+        .catch((err: unknown) => {
+          console.warn('[tiling] could not read FPS state', err);
+          if (!cancelled)
+            setState({ ...FPS_IDLE_STATE, status: 'error', message: 'could not read fps' });
+        });
+    };
+    setFpsTracking(true)
+      .then(poll)
+      .catch((err: unknown) => {
+        console.warn('[tiling] could not start FPS tracking', err);
+        if (!cancelled)
+          setState({ ...FPS_IDLE_STATE, status: 'error', message: 'could not start fps' });
+      });
+    const id = window.setInterval(poll, FPS_POLL_MS);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+      setFpsTracking(false).catch((err: unknown) =>
+        console.warn('[tiling] could not stop FPS tracking', err),
+      );
+    };
+  }, [running]);
+  return [ref, running ? state : FPS_IDLE_STATE];
+}
+
+export const FpsPane: React.FC = () => {
+  const a = useActions();
+  const [ref, s] = useFps();
+  const elevate = () => {
+    void restartElevated()
+      .then((r) => {
+        if (!r.success) a.toast(r.cancelled ? 'elevation cancelled' : r.message, '!');
+      })
+      .catch((err: unknown) => {
+        console.warn('[tiling] restart elevated failed', err);
+        a.toast('could not restart as administrator', '!');
+      });
+  };
+  let body: React.ReactNode;
+  if (s.status === 'ok') {
+    body = (
+      <>
+        <div className="stat">
+          <span className="big">{Math.round(s.fps)}</span>
+          <span className="u">fps</span>
+          <div className="r">
+            <span>{s.frame_time_ms.toFixed(1)} ms</span>
+            <br />
+            <span className="dim">{s.game ?? 'game'}</span>
+          </div>
+        </div>
+        <div className="fps-sub">
+          <span className="acc" style={{ letterSpacing: 1 }}>
+            {sparkline(s.history.slice(-24))}
+          </span>
+          <span className="dim">
+            avg {Math.round(s.avg_fps)} · 1% {Math.round(s.low_1_fps)} · 0.1%{' '}
+            {Math.round(s.low_01_fps)}
+          </span>
+        </div>
+      </>
+    );
+  } else if (s.status === 'needs_admin') {
+    body = (
+      <div className="fps-msg">
+        <span className="dim">{s.message ?? 'fps capture needs administrator rights'}</span>
+        <button type="button" tabIndex={-1} className="kb it" onClick={elevate}>
+          restart as admin
+        </button>
+      </div>
+    );
+  } else if (s.status === 'error') {
+    body = (
+      <div className="fps-msg">
+        <span className="bad">{s.message ?? 'fps unavailable'}</span>
+      </div>
+    );
+  } else {
+    body = (
+      <div className="fps-msg">
+        <span className="dim">idle — launch a game to measure fps</span>
+      </div>
+    );
+  }
+  return (
+    <div className="col fps" ref={ref}>
+      {body}
     </div>
   );
 };

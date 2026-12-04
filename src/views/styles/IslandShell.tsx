@@ -50,6 +50,8 @@ export const IslandShell: React.FC<StyleShellProps> = (props) => {
       toggleMicMute: () => latest.current.onMicMuteToggle(),
       setCaffeine: (on) => latest.current.setCaffeineActive(on),
       setDnd: (on) => latest.current.setDndActive(on),
+      setBrightness: (v) => latest.current.onBrightnessChange(v),
+      refreshWeather: () => latest.current.onRefreshWeather(),
     }),
     [],
   );
@@ -69,6 +71,7 @@ export const IslandShell: React.FC<StyleShellProps> = (props) => {
     weather,
     currentTime,
     installedApps,
+    weatherLoading,
   } = props;
   const data = useMemo<IslandData>(
     () => ({
@@ -87,6 +90,7 @@ export const IslandShell: React.FC<StyleShellProps> = (props) => {
       weather,
       currentTime,
       installedApps,
+      weatherLoading,
     }),
     [
       stats,
@@ -103,6 +107,7 @@ export const IslandShell: React.FC<StyleShellProps> = (props) => {
       battery,
       weather,
       currentTime,
+      weatherLoading,
       installedApps,
     ],
   );

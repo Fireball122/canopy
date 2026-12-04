@@ -44,6 +44,9 @@ export type TilingData = Pick<
   | 'battery'
   | 'weather'
   | 'installedApps'
+  | 'micMuted'
+  | 'brightness'
+  | 'weatherLoading'
 > & {
   /** Dominant colours of the current album art (empty when unknown). */
   albumColors: string[];
@@ -54,6 +57,14 @@ export type TilingData = Pick<
   lyrics: LyricLine[];
   lyricsStatus: LyricsStatus;
 };
+
+/** Wallpaper workspace filter + target display (shared between its toolbar and grid). */
+export interface WallFilter {
+  query: string;
+  favOnly: boolean;
+  /** Display the next click applies to (per-monitor mode only); null = every display. */
+  monitor: string | null;
+}
 
 export interface TilingActions {
   setPref: <K extends keyof TilingPrefs>(key: K, value: TilingPrefs[K]) => void;
@@ -67,6 +78,8 @@ export interface TilingActions {
   setVolume: (v: number) => void;
   toggleMute: () => void;
   setMic: (v: number) => void;
+  toggleMicMute: () => void;
+  setBrightness: (v: number) => void;
   toggleDnd: () => void;
   toggleAwake: () => void;
   snip: () => void;
@@ -76,12 +89,23 @@ export interface TilingActions {
   togglePin: (app: InstalledAppItem) => void;
   setSmooth: (on: boolean) => void;
   setTempUnit: (unit: 'celsius' | 'fahrenheit') => void;
-  setWallpaper: (entry: WallpaperEntry) => void;
+  /** Applies a wallpaper; with `monitorId` only that display changes. */
+  setWallpaper: (entry: WallpaperEntry, monitorId?: string) => void;
   selectSession: (id: string) => void;
   setAppQuery: (q: string) => void;
   /** Open the add-reminder overlay (date defaults to today). */
   openRemind: (date?: string) => void;
   refreshWallpapers: () => void;
+  refreshWeather: () => void;
+  /** Re-scans installed apps from the host. */
+  rescanApps: () => void;
+  /** Browse for an executable, remember it as a custom app and launch it. */
+  addCustomApp: () => void;
+  removeCustomApp: (app: InstalledAppItem) => void;
+  toggleFavorite: (app: InstalledAppItem) => void;
+  /** Browse for a wallpaper folder and reload the list. */
+  pickWallpaperFolder: () => void;
+  setWall: (patch: Partial<WallFilter>) => void;
 }
 
 export interface TilingMeta {
@@ -93,6 +117,8 @@ export interface TilingMeta {
   smooth: boolean;
   recent: string[];
   pinnedIds: string[];
+  favoriteIds: string[];
+  wall: WallFilter;
   appQuery: string;
 }
 

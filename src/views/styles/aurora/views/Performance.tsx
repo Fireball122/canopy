@@ -135,11 +135,16 @@ const REFRESH_OPTIONS = [
   { value: '5000', label: '5 s' },
 ] as const;
 
+const VIEW_OPTIONS = [
+  { value: 'live', label: 'Live' },
+  { value: 'detail', label: 'Cores' },
+] as const;
 export const Performance: React.FC<{ stats: SystemStats }> = ({ stats }) => {
   const { settings } = useSettings();
   const fahrenheit = settings.temperatureUnit === 'fahrenheit';
   const open = usePanelOpen();
   const [refresh, setRefresh] = useState<string>('900');
+  const [view, setView] = useState<'live' | 'detail'>('live');
   const interval = Number(refresh);
 
   const latest = useRef(stats);
@@ -170,6 +175,10 @@ export const Performance: React.FC<{ stats: SystemStats }> = ({ stats }) => {
     return () => window.clearInterval(id);
   }, [open, interval]);
 
+  const cores = stats.core_usages
+    .slice(0, 32)
+    .map((v) => Math.min(100, Math.max(0, Math.round(v))));
+  const procs = stats.top_processes.slice(0, 6);
   const temp = (c: number | null) => (c === null ? '—' : formatTemp(c, fahrenheit));
   const down = formatRate(stats.net_down_kbps);
   const up = formatRate(stats.net_up_kbps);
@@ -271,58 +280,105 @@ export const Performance: React.FC<{ stats: SystemStats }> = ({ stats }) => {
           </div>
           <h2 className="au-h-title">Performance</h2>
         </div>
-        <Seg
-          value={refresh}
-          label="Chart sampling interval"
-          options={REFRESH_OPTIONS}
-          onChange={setRefresh}
-        />
+        <div className="au-cn-tools">
+          {view === 'live' && (
+            <Seg
+              value={refresh}
+              label="Chart sampling interval"
+              options={REFRESH_OPTIONS}
+              onChange={setRefresh}
+            />
+          )}
+          <Seg value={view} label="Performance view" options={VIEW_OPTIONS} onChange={setView} />
+        </div>
       </div>
 
-      <div className="au-gauges">
-        {gauges.map((g) => (
-          <article key={g.k} className="au-card au-g hov au-rise" style={rise(g.color + 1)}>
-            <div className="rg">
-              <Rings id={`au-rg-${g.k}`} outer={g.outer} inner={g.inner} />
-              <div className="v2">
-                <div className="num">
-                  {g.num}
-                  <small>{g.unit}</small>
-                </div>
-                <div className="sub">{g.label.toUpperCase()}</div>
-              </div>
+      {view === 'detail' ? (
+        <div className="au-pd au-rise" style={rise(1)}>
+          <article className="au-card au-pd-cores">
+            <div className="au-eyebrow">
+              <span>CPU cores</span>
+              <em>{stats.cpu_name ?? `${cores.length} logical`}</em>
             </div>
-            <div className="st">
-              {g.stats.map(([name, value]) => (
-                <div key={name}>
-                  {name}
-                  <b>{value}</b>
+            <div className="bars" role="img" aria-label="Per-core CPU usage">
+              {cores.map((c, i) => (
+                <div key={i} className="core" title={`Core ${i}: ${c}%`}>
+                  <i style={{ height: `${Math.max(3, c)}%` }} />
+                  <span>{i}</span>
                 </div>
               ))}
+              {cores.length === 0 && <div className="au-mx-empty">No per-core data</div>}
             </div>
-            <Spark store={store} k={g.k} max={g.max} color={g.color} interval={interval} />
           </article>
-        ))}
-      </div>
-
-      <div className="au-nets">
-        {nets.map((n, i) => (
-          <article key={n.k} className="au-card au-n hov au-rise" style={rise(i + 4)}>
+          <article className="au-card au-pd-procs">
             <div className="au-eyebrow">
-              <span>
-                <Ic n={n.icon} />
-                {n.label}
-              </span>
-              <em>{n.sub}</em>
+              <span>Top processes</span>
+              <em>CPU · memory</em>
             </div>
-            <div className="num">
-              {n.num}
-              <small>{n.unit}</small>
+            <div className="list">
+              {procs.map((p) => (
+                <div key={p.pid} className="proc">
+                  <span>{p.name}</span>
+                  <b>{p.cpu_usage.toFixed(1)}%</b>
+                  <em>
+                    {p.memory_mb >= 1024
+                      ? `${(p.memory_mb / 1024).toFixed(1)} GB`
+                      : `${Math.round(p.memory_mb)} MB`}
+                  </em>
+                </div>
+              ))}
+              {procs.length === 0 && <div className="au-mx-empty">No process data</div>}
             </div>
-            <Spark store={store} k={n.k} max={n.max} color={n.color} interval={interval} />
           </article>
-        ))}
-      </div>
+        </div>
+      ) : (
+        <>
+          <div className="au-gauges">
+            {gauges.map((g) => (
+              <article key={g.k} className="au-card au-g hov au-rise" style={rise(g.color + 1)}>
+                <div className="rg">
+                  <Rings id={`au-rg-${g.k}`} outer={g.outer} inner={g.inner} />
+                  <div className="v2">
+                    <div className="num">
+                      {g.num}
+                      <small>{g.unit}</small>
+                    </div>
+                    <div className="sub">{g.label.toUpperCase()}</div>
+                  </div>
+                </div>
+                <div className="st">
+                  {g.stats.map(([name, value]) => (
+                    <div key={name}>
+                      {name}
+                      <b>{value}</b>
+                    </div>
+                  ))}
+                </div>
+                <Spark store={store} k={g.k} max={g.max} color={g.color} interval={interval} />
+              </article>
+            ))}
+          </div>
+
+          <div className="au-nets">
+            {nets.map((n, i) => (
+              <article key={n.k} className="au-card au-n hov au-rise" style={rise(i + 4)}>
+                <div className="au-eyebrow">
+                  <span>
+                    <Ic n={n.icon} />
+                    {n.label}
+                  </span>
+                  <em>{n.sub}</em>
+                </div>
+                <div className="num">
+                  {n.num}
+                  <small>{n.unit}</small>
+                </div>
+                <Spark store={store} k={n.k} max={n.max} color={n.color} interval={interval} />
+              </article>
+            ))}
+          </div>
+        </>
+      )}
     </>
   );
 };

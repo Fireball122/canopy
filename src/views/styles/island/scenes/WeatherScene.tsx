@@ -1,7 +1,15 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
+import { useSettings } from '../../../../context/SettingsContext';
 import { useIsland } from '../context';
 import { Icon } from '../icons';
+import { Seg } from '../Seg';
+import { WeatherLocationSheet } from '../WeatherLocationSheet';
 import { isSunny, weatherIcon } from '../wx';
+
+const UNIT_OPTIONS = [
+  { value: 'celsius', label: '°C' },
+  { value: 'fahrenheit', label: '°F' },
+] as const;
 
 const uvLabel = (uv: number): string => {
   if (uv < 3) return 'Low';
@@ -23,7 +31,9 @@ function curve(points: ReadonlyArray<readonly [number, number]>): string {
 }
 
 export const WeatherScene = () => {
-  const { data } = useIsland();
+  const { data, actions } = useIsland();
+  const { settings, updateSettings } = useSettings();
+  const [locationOpen, setLocationOpen] = useState(false);
   const w = data.weather;
   const live = w.isLive;
 
@@ -89,6 +99,34 @@ export const WeatherScene = () => {
       </div>
       <div className="wx-r">
         <div className="card wx-hr">
+          <div className="wx-tools">
+            <button
+              type="button"
+              className="rbtn sm"
+              aria-label="Refresh weather"
+              title="Refresh weather"
+              disabled={data.weatherLoading}
+              onClick={actions.refreshWeather}
+            >
+              <Icon name="refresh" size={14} className={data.weatherLoading ? 'spin' : undefined} />
+            </button>
+            <button
+              type="button"
+              className="rbtn sm"
+              aria-label="Change weather location"
+              title="Change location"
+              aria-haspopup="dialog"
+              onClick={() => setLocationOpen(true)}
+            >
+              <Icon name="radio" size={14} />
+            </button>
+            <Seg
+              label="Temperature unit"
+              options={UNIT_OPTIONS}
+              value={settings.temperatureUnit}
+              onChange={(unit) => updateSettings({ temperatureUnit: unit })}
+            />
+          </div>
           <div className="eyebrow">Next {chart ? chart.hours.length : 8} hours</div>
           <div className="wx-chart">
             {chart ? (
@@ -142,6 +180,7 @@ export const WeatherScene = () => {
           ))}
         </div>
       </div>
+      {locationOpen && <WeatherLocationSheet onClose={() => setLocationOpen(false)} />}
     </div>
   );
 };

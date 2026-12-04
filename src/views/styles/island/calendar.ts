@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { setReminders } from '../../../services/hostBridge';
 import { warn } from './model';
 
 /** Reminder shape shared with the classic CalendarCard (`shell_calendar_events`). */
@@ -45,13 +46,26 @@ export function useCalendarEvents(minuteKey: number): CalendarEvent[] {
     setEvents(readEvents());
   }, [minuteKey]);
   useEffect(() => {
-    const onStorage = (e: StorageEvent) => {
-      if (e.key === STORAGE_KEY || e.key === null) setEvents(readEvents());
+    const onChange = () => setEvents(readEvents());
+    // `storage` only fires for other windows; the in-app store announces edits with its own event.
+    window.addEventListener('storage', onChange);
+    window.addEventListener('calendar-events-updated', onChange);
+    return () => {
+      window.removeEventListener('storage', onChange);
+      window.removeEventListener('calendar-events-updated', onChange);
     };
-    window.addEventListener('storage', onStorage);
-    return () => window.removeEventListener('storage', onStorage);
   }, []);
   return events;
+}
+
+/** Keeps the host's reminder schedule in step with the stored reminders (also after a restart). */
+export function useReminderHostSync(): void {
+  const events = useCalendarEvents(0);
+  useEffect(() => {
+    setReminders(events.map((e) => ({ id: e.id, text: e.text, date: e.date, time: e.time }))).catch(
+      (err: unknown) => warn('could not schedule reminders with the host', err),
+    );
+  }, [events]);
 }
 
 export const isoDay = (d: Date): string =>

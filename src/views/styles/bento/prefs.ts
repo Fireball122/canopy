@@ -15,7 +15,7 @@ export interface BentoPrefs {
   guides: boolean;
   wiggle: boolean;
   sleep: boolean;
-  perfMode: 'bars' | 'live';
+  perfMode: 'bars' | 'live' | 'cores';
 }
 
 export const DEFAULT_PREFS: BentoPrefs = {
@@ -52,7 +52,7 @@ function loadPrefs(): BentoPrefs {
     guides: bool('guides', DEFAULT_PREFS.guides),
     wiggle: bool('wiggle', DEFAULT_PREFS.wiggle),
     sleep: bool('sleep', DEFAULT_PREFS.sleep),
-    perfMode: raw.perfMode === 'live' ? 'live' : 'bars',
+    perfMode: raw.perfMode === 'live' || raw.perfMode === 'cores' ? raw.perfMode : 'bars',
   };
 }
 

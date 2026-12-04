@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { CANOPY_ACCENT, clamp, type IslandTheme, warn } from './model';
+import { CANOPY_ACCENT, clamp, warn } from './model';
 
 const STORAGE_KEY = 'canopy.style.island.prefs';
 
@@ -27,7 +27,6 @@ export interface IslandNums {
 }
 
 export interface IslandLook {
-  theme: IslandTheme;
   accent: string;
 }
 
@@ -53,8 +52,6 @@ export const NUM_RANGES: Record<keyof IslandNums, NumRange> = {
   mag: { min: 44, max: 84, step: 1, unit: 'px' },
 };
 
-const THEMES: readonly IslandTheme[] = ['canopy', 'adaptive', 'light'];
-
 const DEFAULT_PREFS: IslandPrefs = {
   flags: {
     hover: true,
@@ -65,7 +62,7 @@ const DEFAULT_PREFS: IslandPrefs = {
     stayPill: true,
   },
   nums: { blur: 28, radius: 34, pillW: 256, drop: 3.2, mag: 64 },
-  look: { theme: 'canopy', accent: CANOPY_ACCENT },
+  look: { accent: CANOPY_ACCENT },
 };
 
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
@@ -98,8 +95,6 @@ function load(): IslandPrefs {
     }
 
     const look = { ...DEFAULT_PREFS.look };
-    const theme = THEMES.find((t) => t === saved?.look?.theme);
-    if (theme) look.theme = theme;
     const accent = saved?.look?.accent;
     if (typeof accent === 'string' && HEX_COLOR.test(accent)) look.accent = accent.toLowerCase();
 

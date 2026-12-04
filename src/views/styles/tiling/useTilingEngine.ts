@@ -96,9 +96,18 @@ interface EngineOptions {
   /** Bumps whenever gap/radius/titlebars change so the ring is re-measured. */
   layoutKey: string;
   animate: boolean;
+  /** Number of enabled workspaces (the terminal one only counts while its setting is on). */
+  wsCount: number;
 }
 
-export function useTilingEngine({ contentRef, ringRef, msg, layoutKey, animate }: EngineOptions) {
+export function useTilingEngine({
+  contentRef,
+  ringRef,
+  msg,
+  layoutKey,
+  animate,
+  wsCount,
+}: EngineOptions) {
   const [ws, setWs] = useState<number>(() => loadStored('ws', 0, isWsIndex));
   const [focus, setFocus] = useState<Record<number, string>>(() =>
     Object.fromEntries(WORKSPACES.map((w, i) => [i, w.panes[0].id])),
@@ -108,15 +117,18 @@ export function useTilingEngine({ contentRef, ringRef, msg, layoutKey, animate }
   const [enter, setEnter] = useState<{ ws: number; dir: 'enter-r' | 'enter-l' } | null>(null);
   const [swapFlash, setSwapFlash] = useState(false);
 
-  const live = useRef({ ws, focus, zoom, areas, animate });
+  const live = useRef({ ws, focus, zoom, areas, animate, wsCount });
   useLayoutEffect(() => {
-    live.current = { ws, focus, zoom, areas, animate };
+    live.current = { ws, focus, zoom, areas, animate, wsCount };
   });
   const curEl = useRef<HTMLElement | null>(null);
   const pendingFlip = useRef<Map<string, DOMRect> | null>(null);
   const timers = useRef<{ enter?: number; swap?: number; ring?: number }>({});
 
   useEffect(() => saveStored('ws', ws), [ws]);
+  useEffect(() => {
+    if (ws >= wsCount) setWs(Math.max(0, wsCount - 1));
+  }, [ws, wsCount]);
   useEffect(() => saveStored('areas', areas), [areas]);
 
   /* ── DOM helpers ── */
@@ -307,6 +319,11 @@ export function useTilingEngine({ contentRef, ringRef, msg, layoutKey, animate }
       adjust(el, 1);
       return;
     }
+    const field = el.querySelector<HTMLInputElement>('input:not([type="range"])');
+    if (field && !el.querySelector('[data-hit]')) {
+      field.focus();
+      return;
+    }
     (el.querySelector<HTMLElement>('[data-hit]') ?? el).click();
   }, [adjust]);
   const curCycle = useCallback(
@@ -428,7 +445,7 @@ export function useTilingEngine({ contentRef, ringRef, msg, layoutKey, animate }
   );
   const goWs = useCallback(
     (target: number) => {
-      const i = clamp(target, 0, WORKSPACES.length - 1);
+      const i = clamp(target, 0, live.current.wsCount - 1);
       const cur = live.current.ws;
       if (i === cur) return;
       setZoom(null);
@@ -459,8 +476,10 @@ export function useTilingEngine({ contentRef, ringRef, msg, layoutKey, animate }
     (e: KeyboardEvent): boolean => {
       const k = e.key;
       const z = live.current.zoom;
-      if (/^[1-9]$/.test(k)) {
-        goWs(Number(k) - 1);
+      if (/^[0-9]$/.test(k)) {
+        const n = k === '0' ? 9 : Number(k) - 1;
+        if (n >= live.current.wsCount) return false;
+        goWs(n);
         return true;
       }
       if (k === 'Escape') {

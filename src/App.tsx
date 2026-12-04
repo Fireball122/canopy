@@ -1351,6 +1351,8 @@ const CanopyShellContent: React.FC = () => {
         void notifyTabSwitched();
       },
       onToastNotification: handleToastNotification,
+      onRefreshWeather: () => void refreshWeather(),
+      weatherLoading,
     };
 
     return (

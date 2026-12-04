@@ -1,4 +1,4 @@
-import { createContext, type MutableRefObject, useContext } from 'react';
+import { createContext, type MutableRefObject, type RefObject, useContext } from 'react';
 import type {
   BatteryStatus,
   InstalledAppItem,
@@ -28,6 +28,7 @@ export interface IslandData {
   weather: WeatherData;
   currentTime: Date;
   installedApps: InstalledAppItem[];
+  weatherLoading: boolean;
 }
 
 /** Stable callbacks into the host shell (identity never changes). */
@@ -42,6 +43,8 @@ export interface IslandActions {
   toggleMicMute: () => void;
   setCaffeine: (on: boolean) => void;
   setDnd: (on: boolean) => void;
+  setBrightness: (v: number) => void;
+  refreshWeather: () => void;
 }
 
 /** Per-frame feeds kept out of React state; read inside rAF callbacks. */
@@ -137,6 +140,13 @@ export interface IslandContextValue {
   toggleDnd: () => Promise<void>;
   /** change master volume; shows the volume droplet unless the panel is open and the UI set it */
   setMasterVolume: (v: number, source: 'ui' | 'key' | 'wheel') => void;
+  /** number of scenes in the dock (the terminal scene only exists when enabled in settings) */
+  sceneCount: number;
+  /** register an overlay (sheet, palette); Escape closes the topmost one before collapsing */
+  pushLayer: (close: () => void) => () => void;
+  openPalette: () => void;
+  /** element sheets portal into so they cover the whole panel (strip and dock included) */
+  overlayRoot: RefObject<HTMLDivElement | null>;
   /** host panel visibility (false while the window is hidden) */
   active: boolean;
 }

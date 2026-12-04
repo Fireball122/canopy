@@ -21,6 +21,8 @@ export interface WsDef {
   rows: string;
   areas: string[];
   panes: PaneDef[];
+  /** Only present while this settings flag is on (the workspace is appended last). */
+  gate?: 'showTerminalTab';
 }
 
 export const WORKSPACES: WsDef[] = [
@@ -36,7 +38,7 @@ export const WORKSPACES: WsDef[] = [
       { id: 'cal', title: 'calendar', meta: '', min: [270, 205] },
       { id: 'media', title: 'now playing', meta: '', min: [225, 215] },
       { id: 'capi', title: 'capi', meta: 'toggles', min: [185, 64] },
-      { id: 'dock', title: 'quick launch', meta: 'F1–F5', min: [300, 60] },
+      { id: 'dock', title: 'quick launch', meta: 'F1–F6', min: [300, 60] },
       { id: 'vol', title: 'volume', meta: 'wasapi', min: [210, 56] },
     ],
   },
@@ -50,21 +52,22 @@ export const WORKSPACES: WsDef[] = [
       { id: 'np', title: 'now playing', meta: 'smtc', min: [230, 300] },
       { id: 'vis', title: 'spectrum', meta: '40 bands · fft', min: [300, 110] },
       { id: 'lyrics', title: 'lyrics', meta: '', min: [240, 120] },
-      { id: 'mixer', title: 'mixer', meta: 'per-app', min: [270, 150] },
+      { id: 'mixer', title: 'mixer', meta: 'apps · out · in', min: [270, 150], scroll: true },
     ],
   },
   {
     key: 'perf',
     name: 'performance',
-    cols: '1.05fr 1fr 1.1fr',
+    cols: '1.2fr 1fr 1.1fr',
     rows: '1fr 1fr .78fr',
-    areas: ['cpu mem procs', 'cpu gpu procs', 'net net disk'],
+    areas: ['cpu mem procs', 'cpu gpu procs', 'net fps disk'],
     panes: [
       { id: 'cpu', title: 'cpu', meta: '', min: [200, 190] },
       { id: 'mem', title: 'memory', meta: '', min: [150, 100] },
       { id: 'gpu', title: 'gpu', meta: '', min: [150, 100] },
       { id: 'procs', title: 'processes', meta: 'sort: cpu', min: [200, 140], scroll: true },
-      { id: 'net', title: 'network', meta: '', min: [300, 100] },
+      { id: 'net', title: 'network', meta: '', min: [280, 100] },
+      { id: 'fps', title: 'fps', meta: 'etw', min: [220, 56] },
       { id: 'disk', title: 'disks', meta: 'usage', min: [230, 90] },
     ],
   },
@@ -84,9 +87,10 @@ export const WORKSPACES: WsDef[] = [
     key: 'wall',
     name: 'wallpaper',
     cols: '1fr 270px',
-    rows: '1fr 128px',
-    areas: ['grid preview', 'grid pal'],
+    rows: 'auto 1fr 128px',
+    areas: ['bar bar', 'grid preview', 'grid pal'],
     panes: [
+      { id: 'bar', title: 'wallpaper', meta: 'filter', min: [0, 0], bare: true },
       { id: 'grid', title: 'wallpapers', meta: '', min: [0, 0], scroll: true },
       { id: 'preview', title: 'preview', meta: 'live', min: [0, 0] },
       { id: 'pal', title: 'extracted palette', meta: 'k-means', min: [0, 0] },
@@ -108,12 +112,13 @@ export const WORKSPACES: WsDef[] = [
   {
     key: 'conn',
     name: 'connect',
-    cols: '1.1fr 1fr',
+    cols: '1.1fr 1fr 1fr',
     rows: '1fr 1fr',
-    areas: ['wifi bt', 'wifi info'],
+    areas: ['wifi bt hs', 'wifi info info'],
     panes: [
       { id: 'wifi', title: 'wi-fi', meta: '', min: [0, 0], scroll: true },
       { id: 'bt', title: 'bluetooth', meta: '', min: [0, 0], scroll: true },
+      { id: 'hs', title: 'hotspot', meta: '', min: [0, 0], scroll: true },
       { id: 'info', title: 'interface', meta: '', min: [0, 0], scroll: true },
     ],
   },
@@ -140,7 +145,18 @@ export const WORKSPACES: WsDef[] = [
       { id: 'side', title: 'rice', meta: '', min: [0, 0], scroll: true },
     ],
   },
+  {
+    key: 'term',
+    name: 'terminal',
+    cols: '1fr',
+    rows: '1fr',
+    areas: ['sh'],
+    gate: 'showTerminalTab',
+    panes: [{ id: 'sh', title: 'powershell', meta: 'canopy', min: [0, 0] }],
+  },
 ];
 
-export const SETTINGS_WS = WORKSPACES.length - 1;
 export const APPS_WS = WORKSPACES.findIndex((w) => w.key === 'apps');
+
+/** Keyboard label of workspace `i`: 1–9, then 0 for the tenth. */
+export const wsKey = (i: number): string => String((i + 1) % 10);
