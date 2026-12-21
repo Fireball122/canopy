@@ -55,27 +55,12 @@ public sealed class WallpaperService : IDisposable
         return Path.Combine(ThumbnailsCacheDirectory, $"{safeName}_{ticks}.jpg");
     }
 
-    /// <summary>Returns the cached JPEG thumbnail file path for a safe filename served via canopy.local/thumb/.</summary>
-    public static string? ResolveThumbnailCacheFile(string filename)
-    {
-        if (string.IsNullOrWhiteSpace(filename))
-            return null;
-
-        string leaf = Path.GetFileName(filename);
-        if (!string.Equals(leaf, filename, StringComparison.Ordinal) ||
-            !leaf.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase))
-            return null;
-
-        string fullPath = Path.Combine(ThumbnailsCacheDirectory, leaf);
-        return File.Exists(fullPath) ? fullPath : null;
-    }
-
     private static string? GetOrCreateDiskThumbnailUrl(string filePath, string cacheFile, string safeName, out bool created)
     {
         created = false;
         try
         {
-            string url = $"https://canopy.local/thumb/{Path.GetFileName(cacheFile)}";
+            string url = $"https://canopy-thumbs.local/{Path.GetFileName(cacheFile)}";
             if (File.Exists(cacheFile))
             {
                 var info = new FileInfo(cacheFile);

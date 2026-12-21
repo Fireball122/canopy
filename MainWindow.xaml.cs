@@ -480,6 +480,15 @@ public partial class MainWindow : Window
                 "canopy.local",
                 distDir,
                 CoreWebView2HostResourceAccessKind.DenyCors);
+            string thumbsDir = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Canopy",
+                "thumbnails");
+            try { Directory.CreateDirectory(thumbsDir); } catch (Exception ex) { _ = ex; }
+            core.SetVirtualHostNameToFolderMapping(
+                "canopy-thumbs.local",
+                thumbsDir,
+                CoreWebView2HostResourceAccessKind.Allow);
             string mascotDir = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "Canopy",
@@ -488,7 +497,6 @@ public partial class MainWindow : Window
 
             core.AddWebResourceRequestedFilter("https://canopy.local/mascot/*", CoreWebView2WebResourceContext.All);
             core.AddWebResourceRequestedFilter("https://canopy.local/art/*", CoreWebView2WebResourceContext.All);
-            core.AddWebResourceRequestedFilter("https://canopy.local/thumb/*", CoreWebView2WebResourceContext.All);
             core.WebResourceRequested += (sender, args) =>
             {
                 try
@@ -509,25 +517,6 @@ public partial class MainWindow : Window
                         }
                         else
                         {
-                            args.Response = core.Environment.CreateWebResourceResponse(null, 404, "Not Found", "Cache-Control: no-store");
-                        }
-                    }
-                    else if (uri.AbsolutePath.StartsWith("/thumb/", StringComparison.OrdinalIgnoreCase))
-                    {
-                        string filename = Path.GetFileName(uri.LocalPath);
-                        string? thumbPath = WallpaperService.ResolveThumbnailCacheFile(filename);
-                        if (thumbPath is not null)
-                        {
-                            byte[] bytes = File.ReadAllBytes(thumbPath);
-                            args.Response = core.Environment.CreateWebResourceResponse(
-                                new MemoryStream(bytes, writable: false),
-                                200,
-                                "OK",
-                                $"Content-Type: image/jpeg\r\nContent-Length: {bytes.Length}\r\nCache-Control: private, max-age=31536000, immutable\r\nAccess-Control-Allow-Origin: https://canopy.local\r\nX-Content-Type-Options: nosniff");
-                        }
-                        else
-                        {
-                            _log.Write($"[thumb] miss for '{filename}' (uri={uri.AbsolutePath})");
                             args.Response = core.Environment.CreateWebResourceResponse(null, 404, "Not Found", "Cache-Control: no-store");
                         }
                     }

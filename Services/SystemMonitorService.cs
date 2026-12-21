@@ -107,6 +107,7 @@ public sealed class SystemMonitorService : IDisposable
     private double _lastNetUpKbps;
     private IReadOnlyList<InstalledAppSnapshot>? _cachedInstalledApps;
     private readonly Dictionary<int, (TimeSpan TotalTime, long SampleTick)> _processCpuHistory = new();
+    private readonly HashSet<int> _inaccessiblePids = new();
     private double? _cachedGpuUsage;
     private double? _cachedGpuTempC;
     // GPU Engine instances are per process (pid_N_..._engtype_3D) and churn constantly, so the
@@ -445,24 +446,33 @@ public sealed class SystemMonitorService : IDisposable
                     double memMb = Math.Round(p.WorkingSet64 / (1024.0 * 1024.0), 1);
 
                     double cpuPercent = 0.0;
-                    try
+                    if (!_inaccessiblePids.Contains(p.Id))
                     {
-                        var totalTime = p.TotalProcessorTime;
-                        if (_processCpuHistory.TryGetValue(p.Id, out var prev))
+                        try
                         {
-                            double deltaMs = nowTick - prev.SampleTick;
-                            if (deltaMs > 250)
+                            var totalTime = p.TotalProcessorTime;
+                            if (_processCpuHistory.TryGetValue(p.Id, out var prev))
                             {
-                                double cpuDeltaMs = (totalTime - prev.TotalTime).TotalMilliseconds;
-                                cpuPercent = Math.Round(Math.Clamp((cpuDeltaMs / (deltaMs * coreCount)) * 100.0, 0.0, 100.0), 1);
+                                double deltaMs = nowTick - prev.SampleTick;
+                                if (deltaMs > 250)
+                                {
+                                    double cpuDeltaMs = (totalTime - prev.TotalTime).TotalMilliseconds;
+                                    cpuPercent = Math.Round(Math.Clamp((cpuDeltaMs / (deltaMs * coreCount)) * 100.0, 0.0, 100.0), 1);
+                                }
                             }
+                            _processCpuHistory[p.Id] = (totalTime, nowTick);
                         }
-                        _processCpuHistory[p.Id] = (totalTime, nowTick);
-                    }
-                    catch (Exception ex)
-                    {
-                        Log.WriteException("ProcessCpuTime", ex);
-                        cpuPercent = 0.0;
+                        catch (System.ComponentModel.Win32Exception)
+                        {
+                            // Protected OS process: remember it so we don't keep throwing every 2.5s.
+                            _inaccessiblePids.Add(p.Id);
+                            cpuPercent = 0.0;
+                        }
+                        catch (Exception ex)
+                        {
+                            Log.WriteException("ProcessCpuTime", ex);
+                            cpuPercent = 0.0;
+                        }
                     }
 
                     top.Add(new ProcessSnapshot(name, p.Id, cpuPercent, memMb));
@@ -481,6 +491,10 @@ public sealed class SystemMonitorService : IDisposable
             {
                 var stale = _processCpuHistory.Keys.Where(pid => !currentPids.Contains(pid)).ToList();
                 foreach (var pid in stale) _processCpuHistory.Remove(pid);
+            }
+            if (_inaccessiblePids.Count > 600)
+            {
+                _inaccessiblePids.RemoveWhere(pid => !currentPids.Contains(pid));
             }
 
             var topProcesses = top
