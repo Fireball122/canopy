@@ -1406,7 +1406,7 @@
   color: var(--muted);
   white-space: nowrap;
   cursor: pointer;
-  opacity: 0.5;
+  opacity: 0.7;
   transform-origin: 0 50%;
   transition:
     opacity 0.5s var(--ease),
@@ -1422,7 +1422,7 @@
   transform: scale(1.06);
 }
 .cs-island .ly[data-d="2"] {
-  opacity: 0.32;
+  opacity: 0.45;
   filter: blur(0.8px);
 }
 .cs-island .ly[data-d="3"] {
@@ -1438,7 +1438,7 @@
   background: linear-gradient(
     90deg,
     var(--text) calc(var(--p, 0%) - 5%),
-    color-mix(in srgb, var(--text) 38%, transparent) calc(var(--p, 0%) + 5%)
+    color-mix(in srgb, var(--text) 66%, transparent) calc(var(--p, 0%) + 5%)
   );
   -webkit-background-clip: text;
   background-clip: text;
@@ -1476,6 +1476,7 @@
   transition: opacity 0.25s;
 }
 .cs-island .ly-vp {
+  z-index: 1;
   transition: opacity 0.4s;
 }
 .cs-island .mx {
@@ -1518,7 +1519,8 @@
   height: 96px;
   width: 100%;
   pointer-events: none;
-  opacity: 0.5;
+  /* Ambience only: any stronger and the bars run through the lyric lines above them. */
+  opacity: 0.18;
 }
 .cs-island .m-bar {
   grid-column: 1 / -1;

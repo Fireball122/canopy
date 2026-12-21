@@ -398,8 +398,18 @@ export function Viz({ kind, count = 40, gap = 3, className }: VizProps) {
   const theme = useBentoTheme();
   const store = useLiveStore();
   const active = useViewActive();
-  const colors = useRef<VizColors>({ accent: theme.accentCss, warm: theme.warmCss, hue: 112 });
-  colors.current = { accent: theme.accentCss, warm: theme.warmCss, hue: theme.accent.h };
+  const colors = useRef<VizColors>({
+    accent: theme.accentCss,
+    warm: theme.warmCss,
+    hue: 112,
+    light: theme.light,
+  });
+  colors.current = {
+    accent: theme.accentCss,
+    warm: theme.warmCss,
+    hue: theme.accent.h,
+    light: theme.light,
+  };
 
   useTick(() => {
     const canvas = ref.current;

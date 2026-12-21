@@ -29,6 +29,7 @@ import {
   triggerScreenSnip,
   type WallpaperEntry,
 } from '../../services/hostBridge';
+import { getSpectrum } from '../../services/spectrum';
 import { useMotionEnabled } from './motion';
 import { customAppItems, dockApps, placeInDock, runningIds } from './tiling/appModel';
 import { StatusBar, TopBar } from './tiling/Chrome';
@@ -71,7 +72,7 @@ import {
 } from './tiling/palettes';
 import { QUIPS } from './tiling/panes/Settings';
 import { POWER_ITEMS, type PowerItem } from './tiling/power';
-import { isRecentIds, isRecord, sanitizePrefs } from './tiling/prefs';
+import { DEFAULT_PREFS, isRecentIds, isRecord, sanitizePrefs } from './tiling/prefs';
 import { isoDate, type RemindDraft, relDay } from './tiling/remind';
 import { Spectrum } from './tiling/spectrum';
 import { loadStored, saveStored } from './tiling/storage';
@@ -85,6 +86,7 @@ import { Workspace } from './tiling/Workspace';
 import { useReminders } from './useReminders';
 import './tiling/tiling.css';
 import type { StyleShellProps } from './types';
+import { systemPrefersLight, useAppThemeMode } from './useAppThemeMode';
 import { useThemeLightnessLock } from './useThemeLightnessLock';
 
 type CoreProps = Pick<
@@ -222,14 +224,14 @@ const TilingCore = memo(function TilingCore(p: CoreProps) {
   useEffect(() => pushHistory(hist, p.stats), [hist, p.stats]);
   const live = useMemo(
     () => ({
-      getBands: () => propsRef.current.spectrumBands,
+      getBands: getSpectrum,
       spectrum,
       hist,
       panelOpen: panelOpenRef,
       colors: colorsRef,
       sensitivity: sensitivityRef,
     }),
-    [propsRef, spectrum, hist],
+    [spectrum, hist],
   );
 
   /* ── status message + toasts ── */
@@ -865,6 +867,13 @@ const TilingCore = memo(function TilingCore(p: CoreProps) {
   }, [insert]);
 
   useThemeLightnessLock(PAL[prefs.palette].light);
+  // Only cross the light/dark line: a dark palette the user picked survives other dark modes.
+  useAppThemeMode('tiling', (mode) => {
+    if (mode === 'adaptive') return;
+    const light = mode === 'light' || (mode === 'auto' && systemPrefersLight());
+    if (PAL[prefs.palette].light === light) return;
+    actions.setPref('palette', light ? 'latte' : DEFAULT_PREFS.palette);
+  });
 
   const rootClass = [
     'cs-tiling',

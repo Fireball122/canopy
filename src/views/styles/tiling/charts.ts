@@ -31,18 +31,20 @@ function bars(
   const { colors: C, spectrum } = env;
   const n = spectrum.bands.length;
   const bw = (w - gap * (n - 1)) / n;
+  // Keep the frequency labels clear of tall bars.
+  const room = big ? h - 12 : h;
   const g = ctx.createLinearGradient(0, h, 0, 0);
   g.addColorStop(0, `${C.acc}88`);
   g.addColorStop(0.55, C.acc);
   g.addColorStop(1, C.peach);
   ctx.fillStyle = g;
   for (let i = 0; i < n; i++) {
-    const bh = Math.max(1, spectrum.bands[i] * h);
+    const bh = Math.max(1, spectrum.bands[i] * room);
     ctx.fillRect(i * (bw + gap), h - bh, bw, bh);
   }
   ctx.fillStyle = C.text;
   for (let i = 0; i < n; i++) {
-    const y = h - spectrum.peaks[i] * h - 2;
+    const y = h - spectrum.peaks[i] * room - 2;
     if (spectrum.peaks[i] > 0.03) ctx.fillRect(i * (bw + gap), y, bw, 1.5);
   }
   ctx.globalCompositeOperation = 'destination-out';

@@ -44,6 +44,8 @@ export interface VizColors {
   warm: string;
   /** Accent hue in degrees, used by the radial visualizer. */
   hue: number;
+  /** Light theme: spokes are drawn on a near-white card and need a darker shade. */
+  light: boolean;
 }
 
 export function drawBars(
@@ -85,7 +87,8 @@ export function drawRing(canvas: HTMLCanvasElement, progress: number, colors: Vi
     const v = FFT[band];
     const angle = (i / spokes) * Math.PI * 2 - Math.PI / 2;
     const len = 3 + v * (outer - inner - 3);
-    ctx.strokeStyle = `hsl(${colors.hue - v * 58} ${58 + v * 22}% ${58 + v * 10}%)`;
+    const lightness = colors.light ? 36 : 58 + v * 10;
+    ctx.strokeStyle = `hsl(${colors.hue - v * 58} ${58 + v * 22}% ${lightness}%)`;
     ctx.globalAlpha = 0.55 + v * 0.45;
     ctx.beginPath();
     ctx.moveTo(cx + Math.cos(angle) * inner, cy + Math.sin(angle) * inner);

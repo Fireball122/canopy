@@ -11,7 +11,6 @@ export interface StyleShellProps {
   media: MediaInfo;
   resolvedArtwork: string | null;
   isMusicPlaying: boolean;
-  spectrumBands: number[];
   effectivePosition: number;
   effectiveDuration: number;
   volume: number;

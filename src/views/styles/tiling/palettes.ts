@@ -47,6 +47,7 @@ export const PAL: Record<PaletteKey, Palette> = {
   latte: {
     label: 'latte',
     light: true,
+    // Darker than stock Catppuccin Latte: these hues are drawn as 10-12px text here (4.5:1 minimum).
     crust: '#dce0e8',
     mantle: '#e6e9ef',
     base: '#eff1f5',
@@ -54,18 +55,18 @@ export const PAL: Record<PaletteKey, Palette> = {
     s1: '#bcc0cc',
     line: '#acb0be',
     text: '#4c4f69',
-    sub: '#5c5f77',
-    dim: '#686b81',
+    sub: '#4e5168',
+    dim: '#585b71',
     acc: 'mauve',
     c: {
       red: '#d20f39',
-      peach: '#fe640b',
-      yellow: '#df8e1d',
-      green: '#40a02b',
-      teal: '#179299',
+      peach: '#b03c04',
+      yellow: '#875600',
+      green: '#2b7320',
+      teal: '#0c6b70',
       blue: '#1e66f5',
       mauve: '#8839ef',
-      pink: '#ea76cb',
+      pink: '#ad3389',
     },
   },
   gruvbox: {
@@ -230,7 +231,7 @@ function adaptPalette(base: Palette, colors: readonly string[]): { pal: Palette;
   const [h, s] = rgb2hsl(best);
   const light = base.light;
   const accentS = s < 0.08 ? s : clamp(s, 0.42, 0.85);
-  const accent = light ? hsl2hex(h, accentS, 0.38) : hsl2hex(h, accentS, 0.7);
+  const accent = light ? hsl2hex(h, accentS, 0.32) : hsl2hex(h, accentS, 0.7);
   const tint = clamp(s * 0.5, 0.06, 0.3);
   const surf = (l: number, k = 1) => hsl2hex(h, tint * k, l);
   const c = { ...base.c };
@@ -246,7 +247,7 @@ function adaptPalette(base: Palette, colors: readonly string[]): { pal: Palette;
         line: surf(0.7),
         text: surf(0.2, 0.9),
         sub: surf(0.3, 0.8),
-        dim: surf(0.46, 0.7),
+        dim: surf(0.37, 0.7),
         c,
       }
     : {
@@ -259,7 +260,7 @@ function adaptPalette(base: Palette, colors: readonly string[]): { pal: Palette;
         line: surf(0.28),
         text: surf(0.9, 0.8),
         sub: surf(0.72, 0.7),
-        dim: surf(0.55, 0.6),
+        dim: surf(0.6, 0.6),
         c,
       };
   return { pal, accent };

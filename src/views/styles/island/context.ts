@@ -49,7 +49,7 @@ export interface IslandActions {
 
 /** Per-frame feeds kept out of React state; read inside rAF callbacks. */
 export interface LiveData {
-  bands: number[];
+  bands: readonly number[];
   /** last reported playback position (s) and the time it was reported */
   pos: number;
   at: number;

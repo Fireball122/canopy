@@ -34,7 +34,7 @@ import type React from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarCard } from '../components/CalendarCard';
 import { CanopyMascot } from '../components/CanopyMascot';
-import { RadialGauge } from '../components/RadialGauge';
+import { SpectrumBars, SpectrumRing } from '../components/SpectrumVisuals';
 import { VerticalSliders } from '../components/VerticalSliders';
 import { useSettings } from '../context/SettingsContext';
 import {
@@ -72,7 +72,6 @@ export interface DashboardViewProps {
   media: MediaInfo;
   resolvedArtwork: string | null;
   isMusicPlaying: boolean;
-  spectrumBands: number[];
   effectivePosition: number;
   effectiveDuration: number;
   onPlayPause: () => void;
@@ -118,7 +117,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   media,
   resolvedArtwork,
   isMusicPlaying,
-  spectrumBands,
   effectivePosition,
   effectiveDuration,
   onPlayPause,
@@ -327,7 +325,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     style={{ color: 'var(--theme-accent)' }}
                   />
                   <span className="truncate">
-                    {weather.isLive ? weather.locationName.split(',')[0] : 'Weather offline'}
+                    {weather.isLive ? weather.locationName.split(',')[0] : 'Weather'}
                   </span>
                 </span>
                 <div className="mt-1.5 flex items-baseline gap-1">
@@ -831,19 +829,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
 
         {/* Circular Vinyl Artwork with Interactive Circular Progress Ring */}
-        <div className="relative flex items-center justify-center my-0.5">
+        <div className="relative flex items-center justify-center my-2.5">
           <div
             className="relative flex items-center justify-center select-none"
             style={{ width: vinylSize, height: vinylSize }}
           >
-            <div className="absolute inset-0 flex items-center justify-center pointer-events-none scale-125">
-              <RadialGauge
-                bands={spectrumBands.map((b) => b * (settings.visualizerSensitivity || 1.0))}
-                active={isMusicPlaying || spectrumBands.some((b) => b > 0.02)}
-                size={110}
-                accentColor="var(--theme-accent)"
-                secondaryColor="var(--theme-accent-warm, var(--theme-accent))"
-              />
+            <div className="absolute inset-0 flex items-center justify-center pointer-events-none scale-110">
+              <SpectrumRing size={110} playing={isMusicPlaying} />
             </div>
 
             {/* Click & Drag Scrubbing SVG Progress Ring */}
@@ -941,25 +933,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
 
         {/* Audio Spectrum Bar EQ */}
-        <div className="w-full h-3.5 flex items-end justify-center gap-0.5 px-2 my-0.5 overflow-hidden">
-          {Array.from({ length: 18 }, (_, i) => {
-            const rawAmp = spectrumBands[i * 2] || 0;
-            const sensitivity = settings.visualizerSensitivity || 1;
-            const amp = rawAmp > 0.005 ? Math.min(1, rawAmp * 2.5 * sensitivity) : 0;
-            const heightPercent = Math.max(10, Math.min(100, Math.round(amp * 100)));
-            return (
-              <div
-                key={i}
-                className="flex-1 rounded-t-sm transition-[height,background-color] duration-75"
-                style={{
-                  height: `${heightPercent}%`,
-                  background: 'linear-gradient(180deg, var(--theme-accent), var(--theme-border))',
-                  opacity: amp > 0.04 ? 0.95 : 0.25,
-                }}
-              />
-            );
-          })}
-        </div>
+        <SpectrumBars count={18} stride={2} className="w-full h-3.5 gap-0.5 px-2 my-0.5" />
 
         {/* Playback Transport Controls */}
         <div className="flex items-center justify-center gap-2 my-0.5">

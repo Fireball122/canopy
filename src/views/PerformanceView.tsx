@@ -3,7 +3,6 @@ import {
   ArrowDown,
   ArrowUp,
   ChevronDown,
-  ChevronUp,
   Cpu,
   HardDrive,
   Layers,
@@ -12,7 +11,8 @@ import {
   Wifi,
 } from 'lucide-react';
 import type React from 'react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useSettings } from '../context/SettingsContext';
 import { killProcess, type ProcessEntry, type SystemStats } from '../services/hostBridge';
 
 export interface PerformanceViewProps {
@@ -229,7 +229,17 @@ const SparklineMini: React.FC<{
 };
 
 export const PerformanceView: React.FC<PerformanceViewProps> = ({ stats, initialDetailsOpen }) => {
+  const { settings } = useSettings();
   const [detailsOpen, setDetailsOpen] = useState<boolean>(Boolean(initialDetailsOpen));
+  const detailsRef = useRef<HTMLDivElement | null>(null);
+  // The drawer opens below the visible area: bring it up so the click visibly does something.
+  useEffect(() => {
+    if (!detailsOpen) return;
+    detailsRef.current?.scrollIntoView({
+      behavior: settings.animationsEnabled ? 'smooth' : 'auto',
+      block: 'start',
+    });
+  }, [detailsOpen, settings.animationsEnabled]);
 
   useEffect(() => {
     if (initialDetailsOpen) {
@@ -413,7 +423,7 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({ stats, initial
           <span className="text-[10px] font-mono font-medium text-[var(--theme-text-secondary)]">
             GPU Activity
           </span>
-          <SparklineMini data={gpuHistory} color="#89dceb" width={96} height={28} />
+          <SparklineMini data={gpuHistory} color="var(--theme-snow)" width={96} height={22} />
         </div>
 
         <div
@@ -426,7 +436,7 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({ stats, initial
           <span className="text-[10px] font-mono font-medium text-[var(--theme-text-secondary)]">
             CPU Activity
           </span>
-          <SparklineMini data={cpuHistory} color="var(--theme-accent)" height={28} />
+          <SparklineMini data={cpuHistory} color="var(--theme-accent)" height={22} />
         </div>
 
         <div
@@ -439,13 +449,13 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({ stats, initial
           <span className="text-[10px] font-mono font-medium text-[var(--theme-text-secondary)]">
             Memory Load
           </span>
-          <SparklineMini data={ramHistory} color="#a6e3a1" width={96} height={28} />
+          <SparklineMini data={ramHistory} color="var(--theme-ok)" width={96} height={22} />
         </div>
       </div>
 
       {/* Network Live Throughput & Activity Panel (Expanded to cleanly fill out vertical space) */}
       <div
-        className="bento-card p-3 flex flex-col justify-between gap-2.5 shrink-0"
+        className="bento-card px-3 py-2 flex flex-col justify-between gap-2 shrink-0"
         style={{
           background: 'var(--theme-card, rgba(255, 255, 255, 0.04))',
           borderColor: 'var(--theme-border, rgba(255, 255, 255, 0.08))',
@@ -454,7 +464,7 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({ stats, initial
         {/* Network Header with Wifi Symbol & View Mode Toggle (Bars vs Live Graph) */}
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-1.5">
-            <Wifi className="w-3.5 h-3.5 text-[#89dceb]" strokeWidth={2.2} />
+            <Wifi className="w-3.5 h-3.5 text-[var(--theme-snow)]" strokeWidth={2.2} />
             <span
               className="text-[10.5px] font-mono uppercase tracking-wider font-semibold"
               style={{ color: 'var(--theme-accent)' }}
@@ -463,28 +473,47 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({ stats, initial
             </span>
           </div>
 
-          <div className="flex items-center gap-1 bg-[var(--theme-track)] p-0.5 rounded-full border border-[var(--theme-border)]">
+          <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1 bg-[var(--theme-track)] p-0.5 rounded-full border border-[var(--theme-border)]">
+              <button
+                type="button"
+                onClick={() => toggleNetworkViewMode('bars')}
+                className={`px-2 py-0.5 rounded-full text-[10px] font-mono transition-[color,background-color,border-color,opacity,transform,box-shadow] pointer-events-auto cursor-pointer ${
+                  networkViewMode === 'bars'
+                    ? 'bg-[var(--theme-card)] font-semibold shadow-sm text-white'
+                    : 'text-[var(--theme-text-secondary)] hover:text-[var(--theme-text-primary)]'
+                }`}
+              >
+                Bars
+              </button>
+              <button
+                type="button"
+                onClick={() => toggleNetworkViewMode('graph')}
+                className={`px-2 py-0.5 rounded-full text-[10px] font-mono transition-[color,background-color,border-color,opacity,transform,box-shadow] pointer-events-auto cursor-pointer ${
+                  networkViewMode === 'graph'
+                    ? 'bg-[var(--theme-card)] font-semibold shadow-sm text-white'
+                    : 'text-[var(--theme-text-secondary)] hover:text-[var(--theme-text-primary)]'
+                }`}
+              >
+                Live Graph
+              </button>
+            </div>
             <button
               type="button"
-              onClick={() => toggleNetworkViewMode('bars')}
-              className={`px-2 py-0.5 rounded-full text-[10px] font-mono transition-[color,background-color,border-color,opacity,transform,box-shadow] pointer-events-auto cursor-pointer ${
-                networkViewMode === 'bars'
-                  ? 'bg-[var(--theme-card)] font-semibold shadow-sm text-white'
-                  : 'opacity-60 hover:opacity-100 text-[var(--theme-text-secondary)]'
-              }`}
+              aria-expanded={detailsOpen}
+              onClick={() => setDetailsOpen((prev) => !prev)}
+              className="px-2.5 py-1 rounded-full border text-[10px] font-mono font-medium flex items-center gap-1 transition-[color,background-color,border-color] pointer-events-auto cursor-pointer hover:border-[var(--theme-accent)]"
+              style={{
+                background: 'var(--theme-track)',
+                borderColor: detailsOpen ? 'var(--theme-accent)' : 'var(--theme-border)',
+                color: 'var(--theme-text-primary)',
+              }}
             >
-              Bars
-            </button>
-            <button
-              type="button"
-              onClick={() => toggleNetworkViewMode('graph')}
-              className={`px-2 py-0.5 rounded-full text-[10px] font-mono transition-[color,background-color,border-color,opacity,transform,box-shadow] pointer-events-auto cursor-pointer ${
-                networkViewMode === 'graph'
-                  ? 'bg-[var(--theme-card)] font-semibold shadow-sm text-white'
-                  : 'opacity-60 hover:opacity-100 text-[var(--theme-text-secondary)]'
-              }`}
-            >
-              Live Graph
+              <span>{detailsOpen ? 'Hide' : 'Show'} Cores &amp; Processes</span>
+              <ChevronDown
+                className={`w-3 h-3 transition-transform ${detailsOpen ? 'rotate-180' : ''}`}
+                style={{ color: 'var(--theme-accent)' }}
+              />
             </button>
           </div>
         </div>
@@ -573,7 +602,7 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({ stats, initial
                   className="flex items-center gap-1 text-[11px] font-mono font-medium"
                   style={{ color: 'var(--theme-text-secondary, rgba(205, 214, 244, 0.72))' }}
                 >
-                  <ArrowDown className="w-3 h-3 text-[#89dceb]" strokeWidth={2.2} />
+                  <ArrowDown className="w-3 h-3 text-[var(--theme-snow)]" strokeWidth={2.2} />
                   <span>Down</span>
                 </span>
                 <span
@@ -583,7 +612,12 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({ stats, initial
                   {downFormatted}
                 </span>
               </div>
-              <SparklineMini data={netDownHistory} color="#89dceb" width={140} height={26} />
+              <SparklineMini
+                data={netDownHistory}
+                color="var(--theme-snow)"
+                width={140}
+                height={26}
+              />
             </div>
 
             <div
@@ -598,7 +632,7 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({ stats, initial
                   className="flex items-center gap-1 text-[11px] font-mono font-medium"
                   style={{ color: 'var(--theme-text-secondary, rgba(205, 214, 244, 0.72))' }}
                 >
-                  <ArrowUp className="w-3 h-3 text-[#a6e3a1]" strokeWidth={2.2} />
+                  <ArrowUp className="w-3 h-3 text-[var(--theme-ok)]" strokeWidth={2.2} />
                   <span>Up</span>
                 </span>
                 <span
@@ -608,41 +642,18 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({ stats, initial
                   {upFormatted}
                 </span>
               </div>
-              <SparklineMini data={netUpHistory} color="#a6e3a1" width={140} height={26} />
+              <SparklineMini data={netUpHistory} color="var(--theme-ok)" width={140} height={26} />
             </div>
           </div>
         )}
       </div>
 
-      {/* Centered Subtle Chevron Drawer Toggle Button Sitting Comfortably at the Bottom of Open Space */}
-      <div className="flex items-center justify-center shrink-0 mt-auto pt-1">
-        <button
-          type="button"
-          onClick={() => setDetailsOpen((prev) => !prev)}
-          className="px-4 py-1 rounded-full border text-xs font-mono font-medium flex items-center gap-1.5 transition-[color,background-color,border-color,opacity,transform,box-shadow] hover:scale-[1.02] active:scale-95 pointer-events-auto cursor-pointer"
-          style={{
-            background: 'var(--theme-card, rgba(255, 255, 255, 0.04))',
-            borderColor: detailsOpen ? 'var(--theme-accent)' : 'var(--theme-border)',
-            color: 'var(--theme-text-primary)',
-          }}
-        >
-          {detailsOpen ? (
-            <>
-              <ChevronUp className="w-3.5 h-3.5" style={{ color: 'var(--theme-accent)' }} />
-              <span>Hide Cores &amp; Details</span>
-            </>
-          ) : (
-            <>
-              <ChevronDown className="w-3.5 h-3.5" style={{ color: 'var(--theme-accent)' }} />
-              <span>View Cores &amp; Details</span>
-            </>
-          )}
-        </button>
-      </div>
-
       {/* Expandable Details Drawer: Per-Core CPU Thread Bars + Top 5 Processes Table */}
       {detailsOpen && (
-        <div className="grid grid-cols-12 gap-2.5 shrink-0 pb-1 transition-[color,background-color,border-color,opacity,transform,box-shadow] duration-200">
+        <div
+          ref={detailsRef}
+          className="grid grid-cols-12 gap-2.5 shrink-0 pb-1 transition-[color,background-color,border-color,opacity,transform,box-shadow] duration-200"
+        >
           {/* Left 6 Cols: Per-Core CPU Thread Utilization Bars */}
           <div
             className="col-span-6 bento-card p-3 flex flex-col justify-between gap-2"
@@ -707,7 +718,7 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({ stats, initial
                       style={{
                         width: `${Math.max(4, load)}%`,
                         background:
-                          'linear-gradient(90deg, var(--theme-accent, #cba6f7) 0%, #89dceb 100%)',
+                          'linear-gradient(90deg, var(--theme-accent, #cba6f7) 0%, var(--theme-snow) 100%)',
                       }}
                     />
                   </div>
@@ -723,13 +734,16 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({ stats, initial
                 color: 'var(--theme-text-secondary, rgba(205, 214, 244, 0.72))',
               }}
             >
-              <span className="flex items-center gap-1">
-                <MemoryStick className="w-3 h-3 text-[#89dceb]" />
+              <span className="flex items-center gap-1 whitespace-nowrap">
+                <MemoryStick className="w-3 h-3 text-[var(--theme-snow)]" />
                 RAM: {ramUsedGb.toFixed(1)} / {ramTotalGb.toFixed(1)} GiB ({ramUsage}%)
               </span>
-              <span className="flex items-center gap-1">
-                <HardDrive className="w-3 h-3 text-[#a6e3a1]" />
-                Disk: {diskUsedGb} / {diskTotalGb} GiB ({storageFreeGb} GiB free)
+              <span
+                className="flex items-center gap-1 whitespace-nowrap"
+                title={`${storageFreeGb} GiB free`}
+              >
+                <HardDrive className="w-3 h-3 text-[var(--theme-ok)]" />
+                Disk: {diskUsedGb} / {diskTotalGb} GiB
               </span>
             </div>
           </div>

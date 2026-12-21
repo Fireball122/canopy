@@ -1,5 +1,6 @@
 import type React from 'react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { getSpectrum, subscribeSpectrum } from '../../services/spectrum';
 import { AuroraRoot } from './aurora/AuroraRoot';
 import { AuroraEngine } from './aurora/engine';
 import { createValueStore } from './aurora/runtime';
@@ -9,9 +10,9 @@ import type { StyleShellProps } from './types';
 /**
  * Aurora — album-art aurora glass.
  *
- * The app re-renders the shell at the spectrum cadence (25 Hz) and at every playhead tick, so this
- * wrapper only hands the slow-moving data to the memoised root. The spectrum goes straight to the
- * animation engine and the playhead to a tiny store that only the scrubber/lyrics subscribe to.
+ * The app re-renders the shell at every playhead tick, so this wrapper only hands the slow-moving
+ * data to the memoised root. The spectrum store feeds the animation engine directly and the playhead
+ * goes to a tiny store that only the scrubber/lyrics subscribe to.
  */
 export const AuroraShell: React.FC<StyleShellProps> = (props) => {
   const engine = useMemo(() => new AuroraEngine(), []);
@@ -22,8 +23,10 @@ export const AuroraShell: React.FC<StyleShellProps> = (props) => {
   }, [store, props.effectivePosition]);
 
   useEffect(() => {
-    engine.setBands(props.spectrumBands);
-  }, [engine, props.spectrumBands]);
+    const push = () => engine.setBands(getSpectrum());
+    push();
+    return subscribeSpectrum(push);
+  }, [engine]);
 
   // Handlers from the app are recreated on every render; expose stable wrappers that always call
   // the latest one so the memoised root never re-renders because of them.

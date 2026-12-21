@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import type React from 'react';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { ToggleSwitch } from '../components/settings/SettingsPrimitives';
 import { useSettings } from '../context/SettingsContext';
 import {
   addAndConnectWifi,
@@ -582,7 +583,7 @@ export const NetworkView: React.FC<NetworkViewProps> = ({ onToastNotification })
   );
 
   return (
-    <div className="w-full h-full flex flex-col justify-between p-2 select-none pointer-events-auto overflow-hidden relative gap-2">
+    <div className="w-full h-full flex flex-col justify-between select-none pointer-events-auto overflow-hidden relative gap-2">
       {/* ========================================================================= */}
       {/* MAIN TWO-COLUMN WORKSPACE: WI-FI CARD (LEFT) & BLUETOOTH CARD (RIGHT)    */}
       {/* ========================================================================= */}
@@ -610,7 +611,7 @@ export const NetworkView: React.FC<NetworkViewProps> = ({ onToastNotification })
                 className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border transition-[color,background-color,border-color,opacity,transform,box-shadow] duration-200 ${
                   wifiEnabled
                     ? connectedSsid
-                      ? 'bg-[var(--theme-accent)]/20 text-[var(--theme-accent)] border-[var(--theme-accent)]/40 shadow-sm'
+                      ? 'bg-[var(--theme-accent-soft)] text-[var(--theme-accent)] border-[var(--theme-accent-line)] shadow-sm'
                       : 'bg-[var(--theme-surface-hover)] text-[var(--theme-text-primary)] border-[var(--theme-border)]'
                     : 'bg-[var(--theme-track)] text-[var(--theme-text-secondary)] border-[var(--theme-border)]'
                 }`}
@@ -640,7 +641,7 @@ export const NetworkView: React.FC<NetworkViewProps> = ({ onToastNotification })
                         </span>
                         {wifiBand && (
                           <>
-                            <span className="opacity-50">•</span>
+                            <span>•</span>
                             <span className="text-[var(--theme-accent)]">{wifiBand}</span>
                           </>
                         )}
@@ -656,23 +657,11 @@ export const NetworkView: React.FC<NetworkViewProps> = ({ onToastNotification })
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                role="switch"
-                aria-checked={wifiEnabled}
-                onClick={handleToggleWifi}
-                className="w-9 h-5 rounded-full p-0.5 transition-[color,background-color,border-color,opacity,transform,box-shadow] flex items-center cursor-pointer pointer-events-auto shrink-0"
-                style={{
-                  background: wifiEnabled ? 'var(--theme-accent)' : 'rgba(255, 255, 255, 0.14)',
-                }}
-              >
-                <div
-                  className="w-4 h-4 rounded-full bg-white shadow-sm transition-transform duration-200"
-                  style={{
-                    transform: wifiEnabled ? 'translateX(16px)' : 'translateX(0px)',
-                  }}
-                />
-              </button>
+              <ToggleSwitch
+                checked={wifiEnabled}
+                onChange={() => void handleToggleWifi()}
+                aria-label="Wi-Fi"
+              />
 
               <button
                 type="button"
@@ -792,7 +781,7 @@ export const NetworkView: React.FC<NetworkViewProps> = ({ onToastNotification })
                       key={p}
                       className={`flex items-center justify-between p-1.5 px-2.5 rounded-xl border text-xs transition-[color,background-color,border-color,opacity,transform,box-shadow] ${
                         isCurrent
-                          ? 'border-[var(--theme-accent)]/50 bg-[var(--theme-accent-soft,rgba(116,168,108,0.15))] text-[var(--theme-text-primary)] shadow-sm'
+                          ? 'border-[var(--theme-accent-line)] bg-[var(--theme-accent-soft,rgba(116,168,108,0.15))] text-[var(--theme-text-primary)] shadow-sm'
                           : 'border-[var(--theme-border)] bg-[var(--theme-track)] hover:bg-[var(--theme-surface-hover)] text-[var(--theme-text-primary)]'
                       }`}
                     >
@@ -851,24 +840,28 @@ export const NetworkView: React.FC<NetworkViewProps> = ({ onToastNotification })
             </div>
           ) : (
             /* Hardware Adapter & IP Telemetry Display */
-            <div className="flex-1 flex flex-col justify-between pt-2.5 gap-2 min-h-0 overflow-y-auto canopy-scroll animate-in fade-in duration-200">
-              <div className="flex flex-col gap-2">
+            <div className="flex-1 flex flex-col justify-between pt-2 gap-1.5 min-h-0 overflow-y-auto canopy-scroll animate-in fade-in duration-200">
+              <div className="flex flex-col gap-1.5">
                 {/* Header with status pill */}
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-1.5">
-                    <Network className="w-3.5 h-3.5 text-[var(--theme-accent)]" />
-                    <span className="text-[11px] font-semibold text-[var(--theme-text-primary)] tracking-tight">
-                      Network Interface
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <Network className="w-3.5 h-3.5 text-[var(--theme-accent)] shrink-0" />
+                    <span
+                      className="text-[11px] font-semibold text-[var(--theme-text-primary)] tracking-tight truncate"
+                      title={wifiAdapter?.description}
+                    >
+                      {wifiAdapter?.description || 'No Wi-Fi adapter detected'}
                     </span>
                   </div>
-                  <span className="text-[10px] font-mono text-[var(--theme-text-secondary)]">
+                  <span
+                    className="text-[10px] font-mono flex items-center gap-1 shrink-0"
+                    style={{
+                      color: wifiLinkUp ? 'var(--theme-ok)' : 'var(--theme-text-secondary)',
+                    }}
+                  >
+                    <span className="w-1.5 h-1.5 rounded-full bg-current" />
                     {wifiLinkUp ? 'Connected' : 'Disconnected'}
                   </span>
-                </div>
-
-                {/* Adapter Description */}
-                <div className="text-[11px] text-[var(--theme-text-secondary)] truncate">
-                  {wifiAdapter?.description || 'No Wi-Fi adapter detected'}
                 </div>
 
                 {/* IP Address Card with One-Click Copy */}
@@ -897,8 +890,8 @@ export const NetworkView: React.FC<NetworkViewProps> = ({ onToastNotification })
                   </button>
                 </div>
 
-                {/* 2x2 Telemetry Grid */}
-                <div className="grid grid-cols-2 gap-2">
+                {/* Link telemetry */}
+                <div className="grid grid-cols-3 gap-1.5">
                   <div className="p-2 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-track)] flex flex-col justify-between">
                     <span className="text-[10px] font-mono uppercase tracking-wider text-[var(--theme-text-secondary)]">
                       Link Speed
@@ -922,22 +915,7 @@ export const NetworkView: React.FC<NetworkViewProps> = ({ onToastNotification })
                       Signal
                     </span>
                     <span className="text-xs font-bold font-mono text-[var(--theme-text-primary)] tabular-nums mt-0.5">
-                      {connectedSsid ? `${wifiSignal}% Quality` : '—'}
-                    </span>
-                  </div>
-
-                  <div className="p-2 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-track)] flex flex-col justify-between">
-                    <span className="text-[10px] font-mono uppercase tracking-wider text-[var(--theme-text-secondary)]">
-                      Gateway State
-                    </span>
-                    <span
-                      className="text-xs font-bold font-mono mt-0.5 flex items-center gap-1.5"
-                      style={{
-                        color: wifiLinkUp ? '#34d399' : 'var(--theme-text-secondary)',
-                      }}
-                    >
-                      <span className="w-1.5 h-1.5 rounded-full bg-current" />
-                      {wifiLinkUp ? 'Active Route' : 'No Route'}
+                      {connectedSsid ? `${wifiSignal}%` : '—'}
                     </span>
                   </div>
                 </div>
@@ -959,7 +937,7 @@ export const NetworkView: React.FC<NetworkViewProps> = ({ onToastNotification })
                       </span>
                     </span>
                   </div>
-                  <div className="h-7 w-full overflow-hidden">
+                  <div className="h-6 w-full overflow-hidden">
                     <svg className="w-full h-full" viewBox="0 0 180 32" preserveAspectRatio="none">
                       <polyline
                         points={wifiSparklineData.polyline}
@@ -1015,7 +993,7 @@ export const NetworkView: React.FC<NetworkViewProps> = ({ onToastNotification })
                 className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border transition-[color,background-color,border-color,opacity,transform,box-shadow] duration-200 ${
                   bluetoothEnabled
                     ? activeBluetoothDevice
-                      ? 'bg-[var(--theme-accent)]/20 text-[var(--theme-accent)] border-[var(--theme-accent)]/40 shadow-sm'
+                      ? 'bg-[var(--theme-accent-soft)] text-[var(--theme-accent)] border-[var(--theme-accent-line)] shadow-sm'
                       : 'bg-[var(--theme-surface-hover)] text-[var(--theme-text-primary)] border-[var(--theme-border)]'
                     : 'bg-[var(--theme-track)] text-[var(--theme-text-secondary)] border-[var(--theme-border)]'
                 }`}
@@ -1050,25 +1028,11 @@ export const NetworkView: React.FC<NetworkViewProps> = ({ onToastNotification })
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                role="switch"
-                aria-checked={bluetoothEnabled}
-                onClick={handleToggleBluetooth}
-                className="w-9 h-5 rounded-full p-0.5 transition-[color,background-color,border-color,opacity,transform,box-shadow] flex items-center cursor-pointer pointer-events-auto shrink-0"
-                style={{
-                  background: bluetoothEnabled
-                    ? 'var(--theme-accent)'
-                    : 'rgba(255, 255, 255, 0.14)',
-                }}
-              >
-                <div
-                  className="w-4 h-4 rounded-full bg-white shadow-sm transition-transform duration-200"
-                  style={{
-                    transform: bluetoothEnabled ? 'translateX(16px)' : 'translateX(0px)',
-                  }}
-                />
-              </button>
+              <ToggleSwitch
+                checked={bluetoothEnabled}
+                onChange={() => void handleToggleBluetooth()}
+                aria-label="Bluetooth"
+              />
 
               <button
                 type="button"
@@ -1120,7 +1084,7 @@ export const NetworkView: React.FC<NetworkViewProps> = ({ onToastNotification })
                       key={dev.id}
                       className={`flex items-center justify-between p-1.5 px-2.5 rounded-xl border text-xs transition-[color,background-color,border-color,opacity,transform,box-shadow] ${
                         dev.connected
-                          ? 'border-[var(--theme-accent)]/50 bg-[var(--theme-accent-soft,rgba(116,168,108,0.15))] text-[var(--theme-text-primary)] shadow-sm'
+                          ? 'border-[var(--theme-accent-line)] bg-[var(--theme-accent-soft,rgba(116,168,108,0.15))] text-[var(--theme-text-primary)] shadow-sm'
                           : 'border-[var(--theme-border)] bg-[var(--theme-track)] hover:bg-[var(--theme-surface-hover)] text-[var(--theme-text-primary)]'
                       }`}
                     >
@@ -1204,7 +1168,7 @@ export const NetworkView: React.FC<NetworkViewProps> = ({ onToastNotification })
 
                 {/* Primary Connected Peripheral or Discoverable Banner */}
                 {activeBluetoothDevice ? (
-                  <div className="flex items-center justify-between p-2 rounded-xl border border-[var(--theme-accent)]/30 bg-[var(--theme-accent)]/10">
+                  <div className="flex items-center justify-between p-2 rounded-xl border border-[var(--theme-accent-line)] bg-[var(--theme-accent-soft)]">
                     <div className="flex items-center gap-2 min-w-0">
                       <span className="text-[var(--theme-accent)] shrink-0">
                         {getDeviceIcon(activeBluetoothDevice)}
@@ -1296,7 +1260,7 @@ export const NetworkView: React.FC<NetworkViewProps> = ({ onToastNotification })
                         {(bluetoothTxKbps + bluetoothRxKbps).toFixed(1)} KB/s
                       </span>
                     </div>
-                    <div className="h-7 w-full mt-1 z-10 overflow-hidden">
+                    <div className="h-4 w-full mt-1 z-10 overflow-hidden">
                       <svg
                         className="w-full h-full"
                         viewBox="0 0 180 32"

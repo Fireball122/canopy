@@ -366,7 +366,7 @@ export const CalendarCard: React.FC<CalendarCardProps> = ({
         {weekdayHeaders.map((day) => (
           <div
             key={day}
-            className="text-center text-[10px] font-mono font-semibold uppercase tracking-wider py-0.5 opacity-70"
+            className="text-center text-[10px] font-mono font-semibold uppercase tracking-wider py-0.5"
             style={{ color: 'var(--theme-text-secondary)' }}
           >
             {day}
@@ -385,7 +385,7 @@ export const CalendarCard: React.FC<CalendarCardProps> = ({
             ? 'var(--theme-text-primary)'
             : 'var(--theme-text-secondary)';
           let btnBorder = 'transparent';
-          let btnOpacity = cell.isCurrentMonth ? 1 : 0.35;
+          let btnOpacity = cell.isCurrentMonth ? 1 : 0.6;
 
           if (isToday) {
             btnBg = 'var(--theme-accent)';

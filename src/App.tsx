@@ -3,20 +3,26 @@ import {
   AppWindow,
   Battery,
   BatteryCharging,
+  BellOff,
   CloudSun,
+  Coffee,
   Cpu,
   FolderOpen,
   Image as ImageIcon,
+  Layers,
   LayoutGrid,
   Lock,
   Mic2,
   Moon,
   Music,
+  Palette,
   Play,
   Power as PowerIcon,
   RefreshCw,
+  Scissors,
   Search,
   Settings as SettingsIcon,
+  SkipForward,
   Sliders,
   Terminal as TerminalIcon,
   Wifi,
@@ -25,8 +31,20 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { CommandPalette, type CommandPaletteItem } from './components/CommandPalette';
 import { DropletNotification } from './components/DropletNotification';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { isUiStyleId, type UiStyleId } from './components/settings/styleChoices';
-import { isTabId, SettingsProvider, type TabId, useSettings } from './context/SettingsContext';
+import {
+  isUiStyleId,
+  UI_STYLE_IDS,
+  UI_STYLE_META,
+  type UiStyleId,
+} from './components/settings/styleChoices';
+import { TabBar, type TabBarItem } from './components/TabBar';
+import {
+  type CanopySettings,
+  isTabId,
+  SettingsProvider,
+  type TabId,
+  useSettings,
+} from './context/SettingsContext';
 import { useAlbumArt } from './hooks/useAlbumArt';
 import { usePanelOpen } from './hooks/usePanelOpen';
 import { usePlaybackClock } from './hooks/usePlaybackClock';
@@ -65,6 +83,9 @@ import {
   setHostConfig,
   setMasterVolume,
   setTopHoverTrigger,
+  toggleCaffeine,
+  toggleDnd,
+  triggerScreenSnip,
   type WallpaperEntry,
   setMicMute as writeMicMute,
   setMicVolume as writeMicVolume,
@@ -75,6 +96,7 @@ import {
   applyThemePalette,
   initializeSystemThemeWatcher,
 } from './services/palette';
+import { getSpectrum, SILENT_BANDS, setSpectrum, subscribeSpectrum } from './services/spectrum';
 import { fetchWeather, type WeatherData } from './services/weather';
 import { ShellBoundary } from './shellBoundary';
 import type { StyleShellProps } from './views/styles/types';
@@ -107,9 +129,6 @@ const TerminalView = lazy(() => loadClassicViews().then((m) => ({ default: m.Ter
 const WallpaperView = lazy(() => loadClassicViews().then((m) => ({ default: m.WallpaperView })));
 const WeatherView = lazy(() => loadClassicViews().then((m) => ({ default: m.WeatherView })));
 
-/** Shared "no audio" frame: lets state setters bail out without allocating a new array. */
-const SILENT_BANDS: number[] = new Array(40).fill(0);
-
 /**
  * Structural equality for polled bridge payloads. State setters use it to return the previous
  * object when a snapshot is unchanged, so React skips the render entirely.
@@ -136,6 +155,19 @@ function samePayload(a: unknown, b: unknown): boolean {
     return false;
   }
   return aKeys.every((key) => samePayload(aRecord[key], bRecord[key]));
+}
+
+const THEME_COMMANDS: ReadonlyArray<{ mode: CanopySettings['themeMode']; label: string }> = [
+  { mode: 'canopy', label: 'Canopy Forest Theme' },
+  { mode: 'dark', label: 'Dark Theme' },
+  { mode: 'light', label: 'Light Theme' },
+  { mode: 'adaptive', label: 'Wallpaper Colors' },
+  { mode: 'auto', label: 'Windows Light/Dark Setting' },
+];
+
+/** The bridge already shows a toast for a failed command; this keeps the cause in the log. */
+function logCommandFailure(action: string): (error: unknown) => void {
+  return (error) => console.warn(`[palette] ${action} failed:`, error);
 }
 
 const DEFAULT_WEATHER: WeatherData = {
@@ -325,10 +357,9 @@ const CanopyShellContent: React.FC = () => {
   }, []);
   const isMusicPlaying = Boolean(media.is_playing);
   const resolvedArtwork = useAlbumArt(media.title, media.artist, media.artwork_url);
-  const [spectrumBands, setSpectrumBands] = useState<number[]>(SILENT_BANDS);
 
-  // The spectrum costs 25 RPCs/s plus a 25 Hz re-render of its consumers: poll only while audio
-  // is playing and visible (shared single poller for Classic Dashboard/Media and all shells).
+  // The spectrum costs 25 RPCs/s: poll only while audio is playing and visible. Frames go to the
+  // spectrum store, never to state here, so only the visualizers re-render (all styles share it).
   const spectrumWanted =
     shellActive &&
     isMusicPlaying &&
@@ -336,7 +367,7 @@ const CanopyShellContent: React.FC = () => {
   const spectrumInFlightRef = useRef<boolean>(false);
   useEffect(() => {
     if (!spectrumWanted) {
-      setSpectrumBands((prev) => (prev === SILENT_BANDS ? prev : SILENT_BANDS));
+      setSpectrum(SILENT_BANDS);
       return;
     }
     let active = true;
@@ -346,9 +377,7 @@ const CanopyShellContent: React.FC = () => {
       try {
         const bands = await getAudioSpectrum();
         if (active && Array.isArray(bands) && bands.length > 0) {
-          // Silence arrives as identical zero frames; keep the old array so consumers skip a
-          // re-render while nothing is audible.
-          setSpectrumBands((prev) => (samePayload(prev, bands) ? prev : bands));
+          setSpectrum(bands);
         }
       } catch (error) {
         console.warn('Spectrum poll failed:', error);
@@ -363,6 +392,25 @@ const CanopyShellContent: React.FC = () => {
       window.clearInterval(timer);
     };
   }, [spectrumWanted]);
+
+  // Bass glow on the Classic frame: written straight to the element for the same reason.
+  const classicShellRef = useRef<HTMLDivElement | null>(null);
+  const bassGlow = isClassic && isMusicPlaying && settings.animationsEnabled;
+  const bassGain = 0.55 * (settings.visualizerSensitivity || 1);
+  useEffect(() => {
+    const shell = classicShellRef.current;
+    if (!bassGlow || !shell) return;
+    const paint = () => {
+      const [a = 0, b = 0, c = 0, d = 0] = getSpectrum();
+      shell.style.setProperty('--canopy-bass', Math.min(1, (a + b + c + d) * bassGain).toFixed(3));
+    };
+    paint();
+    const unsubscribe = subscribeSpectrum(paint);
+    return () => {
+      unsubscribe();
+      shell.style.removeProperty('--canopy-bass');
+    };
+  }, [bassGlow, bassGain]);
 
   const [paletteOpen, setPaletteOpen] = useState<boolean>(false);
   const [paletteQuery, setPaletteQuery] = useState<string>('');
@@ -395,7 +443,12 @@ const CanopyShellContent: React.FC = () => {
     };
   }, []);
 
-  const visibleTabs = useMemo<{ id: TabId; label: string; icon: React.ReactNode }[]>(
+  const selectTab = useCallback((tab: TabId) => {
+    setActiveTab(tab);
+    void notifyTabSwitched();
+  }, []);
+
+  const visibleTabs = useMemo<TabBarItem[]>(
     () => [
       {
         id: 'dashboard',
@@ -798,6 +851,8 @@ const CanopyShellContent: React.FC = () => {
   // 10x per second during playback for nothing. Host snapshots still re-anchor it everywhere.
   const mediaClock = usePlaybackClock(media, {
     enabled: shellActive && (!isClassic || activeTab === 'dashboard' || activeTab === 'media'),
+    // The Classic dashboard only draws a progress ring, which eases over 300 ms by itself.
+    tickMs: isClassic && activeTab === 'dashboard' ? 250 : undefined,
   });
   const scrubPosition = mediaClock.position;
   // Wallpaper lists arrive as fresh arrays on every fetch; keep the old identity when the
@@ -999,11 +1054,9 @@ const CanopyShellContent: React.FC = () => {
       id: `tab:${tab.id}`,
       label: `Go to ${tab.label}`,
       hint: 'Tab',
+      keywords: [tab.label],
       icon: tab.icon,
-      run: () => {
-        setActiveTab(tab.id);
-        void notifyTabSwitched();
-      },
+      run: () => selectTab(tab.id),
     }));
     const subViewCommands: CommandPaletteItem[] = [
       {
@@ -1061,22 +1114,96 @@ const CanopyShellContent: React.FC = () => {
             });
         },
       },
+      ...UI_STYLE_IDS.filter((id) => id !== activeUiStyle).map((id) => ({
+        id: `style:${id}`,
+        label: `Switch to ${UI_STYLE_META[id].name}`,
+        hint: 'Style',
+        keywords: [UI_STYLE_META[id].shortName, 'style', 'layout'],
+        icon: <Layers className="w-3.5 h-3.5" strokeWidth={1.9} />,
+        run: () => updateSettings({ uiStyle: id }),
+      })),
+      ...THEME_COMMANDS.filter(({ mode }) => mode !== settings.themeMode).map(
+        ({ mode, label }) => ({
+          id: `theme:${mode}`,
+          label: `Use ${label}`,
+          hint: 'Theme',
+          keywords: [mode, 'theme', 'mode'],
+          icon: <Palette className="w-3.5 h-3.5" strokeWidth={1.9} />,
+          run: () => updateSettings({ themeMode: mode }),
+        }),
+      ),
+      {
+        id: 'action:awake',
+        label: caffeineActive ? 'Let the PC Sleep Again' : 'Keep the PC Awake',
+        hint: 'Toggle',
+        keywords: ['awake', 'caffeine'],
+        icon: <Coffee className="w-3.5 h-3.5" strokeWidth={1.9} />,
+        run: () => {
+          void toggleCaffeine()
+            .then((state) => setCaffeineActive(state.enabled))
+            .catch(logCommandFailure('keep awake'));
+        },
+      },
+      {
+        id: 'action:dnd',
+        label: dndActive ? 'Turn Off Do Not Disturb' : 'Turn On Do Not Disturb',
+        hint: 'Toggle',
+        keywords: ['dnd', 'quiet', 'notifications'],
+        icon: <BellOff className="w-3.5 h-3.5" strokeWidth={1.9} />,
+        run: () => {
+          void toggleDnd()
+            .then((state) => setDndActive(state.enabled))
+            .catch(logCommandFailure('do not disturb'));
+        },
+      },
+      {
+        id: 'action:snip',
+        label: 'Take a Screen Snip',
+        hint: 'Action',
+        keywords: ['screenshot', 'capture'],
+        icon: <Scissors className="w-3.5 h-3.5" strokeWidth={1.9} />,
+        run: () => {
+          void triggerScreenSnip().catch(logCommandFailure('screen snip'));
+        },
+      },
+      {
+        id: 'action:play-pause',
+        label: 'Play or Pause Media',
+        hint: 'Media',
+        keywords: ['music', 'resume', 'stop'],
+        icon: <Music className="w-3.5 h-3.5" strokeWidth={1.9} />,
+        run: () => {
+          void mediaPlayPause().catch(logCommandFailure('play or pause'));
+        },
+      },
+      {
+        id: 'action:next-track',
+        label: 'Next Track',
+        hint: 'Media',
+        keywords: ['skip', 'music'],
+        icon: <SkipForward className="w-3.5 h-3.5" strokeWidth={1.9} />,
+        run: () => {
+          void mediaNext().catch(logCommandFailure('next track'));
+        },
+      },
       {
         id: 'action:lock',
         label: 'Lock Workstation',
         hint: 'Power',
+        sensitive: true,
         icon: <Lock className="w-3.5 h-3.5" strokeWidth={1.9} />,
         run: () => {
-          void executePowerAction('lock');
+          void executePowerAction('lock').catch(logCommandFailure('lock'));
         },
       },
       {
         id: 'action:sleep',
         label: 'Sleep PC',
         hint: 'Power',
+        sensitive: true,
         icon: <Moon className="w-3.5 h-3.5" strokeWidth={1.9} />,
         run: () => {
-          void executePowerAction('sleep');
+          void executePowerAction('sleep').catch(logCommandFailure('sleep'));
         },
       },
       {
@@ -1088,17 +1215,31 @@ const CanopyShellContent: React.FC = () => {
           void reloadUi().catch(() => window.location.reload());
         },
       },
-      ...installedApps.slice(0, 25).map((app) => ({
+      ...installedApps.map((app) => ({
         id: `app:${app.id || app.name}`,
         label: `Launch ${app.name}`,
         hint: app.category || 'App',
+        keywords: [app.name],
+        searchOnly: true,
         icon: <Play className="w-3.5 h-3.5 text-emerald-400" strokeWidth={2} />,
         run: () => {
-          void launchApp(app.path || app.name);
+          void launchApp(app.path || app.name).catch(logCommandFailure(`launch ${app.name}`));
         },
       })),
     ];
-  }, [visibleTabs, installedApps, refreshWallpapersList, handleToastNotification, isClassic]);
+  }, [
+    visibleTabs,
+    installedApps,
+    refreshWallpapersList,
+    handleToastNotification,
+    isClassic,
+    selectTab,
+    activeUiStyle,
+    settings.themeMode,
+    updateSettings,
+    caffeineActive,
+    dndActive,
+  ]);
 
   // Master Volume handler
   const handleVolumeChange = useCallback(async (newVol: number) => {
@@ -1142,6 +1283,22 @@ const CanopyShellContent: React.FC = () => {
         setPaletteOpen(true);
         return;
       }
+      // Browser-style tab switching. The other styles already use bare digits for this.
+      if (isClassic && !paletteOpen && e.ctrlKey && !e.altKey && !e.metaKey) {
+        let target: TabId | undefined;
+        if (/^[0-9]$/.test(e.key)) {
+          target = visibleTabs[e.key === '0' ? 9 : Number(e.key) - 1]?.id;
+        } else if (e.key === 'Tab') {
+          const step = e.shiftKey ? -1 : 1;
+          const from = visibleTabs.findIndex((tab) => tab.id === activeTab);
+          target = visibleTabs[(from + step + visibleTabs.length) % visibleTabs.length]?.id;
+        }
+        if (target) {
+          e.preventDefault();
+          selectTab(target);
+          return;
+        }
+      }
       // Type-to-open is classic only: the other shells use bare keys for their own shortcuts.
       if (!isClassic || e.ctrlKey || e.altKey || e.metaKey || e.key.length !== 1) return;
       const target = e.target;
@@ -1159,7 +1316,7 @@ const CanopyShellContent: React.FC = () => {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [panelOpen, hasGlobalPalette, isClassic]);
+  }, [panelOpen, hasGlobalPalette, isClassic, paletteOpen, visibleTabs, activeTab, selectTab]);
 
   // Weather fetch (reactive to settings.temperatureUnit and settings.weatherLocationMode).
   // Requests are numbered so a slow reply for an outdated unit/location never overwrites a newer one.
@@ -1361,7 +1518,6 @@ const CanopyShellContent: React.FC = () => {
       media,
       resolvedArtwork,
       isMusicPlaying,
-      spectrumBands,
       effectivePosition,
       effectiveDuration,
       volume,
@@ -1432,26 +1588,10 @@ const CanopyShellContent: React.FC = () => {
       {topHoverTrigger}
       {dropletNotification}
 
-      {/* Main 850x430 Canopy Glassmorphism Dropdown Container */}
       {/* Main 850x430 Canopy Glassmorphism Dropdown Container — Always 100% visible inside window */}
       <div
+        ref={classicShellRef}
         className="canopy-shell canopy-dropdown canopy-dropdown-open w-full h-full mt-0 rounded-t-none rounded-b-[24px] flex flex-col justify-between overflow-hidden"
-        style={
-          {
-            '--canopy-bass':
-              isMusicPlaying && settings.animationsEnabled
-                ? Math.min(
-                    1,
-                    ((spectrumBands[0] || 0) +
-                      (spectrumBands[1] || 0) +
-                      (spectrumBands[2] || 0) +
-                      (spectrumBands[3] || 0)) *
-                      0.55 *
-                      (settings.visualizerSensitivity || 1),
-                  ).toFixed(3)
-                : '0',
-          } as React.CSSProperties
-        }
       >
         {/* Top Centered Navigation Bar */}
         <header
@@ -1506,54 +1646,7 @@ const CanopyShellContent: React.FC = () => {
             ) : null}
           </div>
 
-          {/* Center: Tabs sized much bigger, dividing the whole remaining width equally */}
-          <nav
-            className="flex-1 min-w-0 mx-2 flex items-center p-1 rounded-full pointer-events-auto h-9"
-            style={{
-              background: 'var(--theme-card)',
-              border: '1px solid var(--theme-border)',
-            }}
-          >
-            {visibleTabs.map((tab) => {
-              const active = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => {
-                    setActiveTab(tab.id);
-                    void notifyTabSwitched();
-                  }}
-                  className={`relative flex-1 min-w-0 h-[29px] flex items-center justify-center gap-1 px-1 rounded-full tracking-tight transition-all duration-200 pointer-events-auto cursor-pointer ${
-                    active ? 'font-semibold shadow-sm' : 'opacity-70 hover:opacity-100'
-                  }`}
-                  style={{
-                    color: active ? 'var(--theme-text-primary)' : 'var(--theme-text-secondary)',
-                    background: active ? 'var(--theme-track)' : 'transparent',
-                    border: active ? '1px solid var(--theme-accent)' : '1px solid transparent',
-                  }}
-                >
-                  <span
-                    className="w-3.5 h-3.5 flex items-center justify-center shrink-0"
-                    style={{
-                      color: active ? 'var(--theme-accent)' : 'var(--theme-text-secondary)',
-                    }}
-                  >
-                    {tab.icon}
-                  </span>
-                  <span className="truncate text-[9.5px] font-semibold tracking-tighter leading-none">
-                    {tab.label}
-                  </span>
-                  {active && (
-                    <span
-                      className="absolute -bottom-[2px] left-1/2 -translate-x-1/2 w-4 h-[2px] rounded-full"
-                      style={{ backgroundColor: 'var(--theme-accent)' }}
-                    />
-                  )}
-                </button>
-              );
-            })}
-          </nav>
+          <TabBar tabs={visibleTabs} activeTab={activeTab} onSelect={selectTab} />
 
           {/* Right Wing: Battery status (if on right) or Search Button (if battery is on left) */}
           <div className="shrink-0 flex items-center justify-end pointer-events-auto min-w-[32px]">
@@ -1635,7 +1728,6 @@ const CanopyShellContent: React.FC = () => {
                   media={media}
                   resolvedArtwork={resolvedArtwork}
                   isMusicPlaying={isMusicPlaying}
-                  spectrumBands={spectrumBands}
                   effectivePosition={effectivePosition}
                   effectiveDuration={effectiveDuration}
                   onPlayPause={handlePlayPause}
@@ -1672,7 +1764,6 @@ const CanopyShellContent: React.FC = () => {
                   onSeek={handleSeek}
                   onSelectSession={handleSelectSession}
                   initialSubView={mediaSubView}
-                  spectrumBands={spectrumBands}
                 />
               </ErrorBoundary>
             )}

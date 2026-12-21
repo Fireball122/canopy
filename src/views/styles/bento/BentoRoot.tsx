@@ -11,7 +11,9 @@ import {
   toggleDnd,
   triggerScreenSnip,
 } from '../../../services/hostBridge';
+import { getSpectrum } from '../../../services/spectrum';
 import { useMotionEnabled } from '../motion';
+import { systemPrefersLight, useAppThemeMode } from '../useAppThemeMode';
 import { useThemeLightnessLock } from '../useThemeLightnessLock';
 import { Board } from './Board';
 import { type BoardState, useBoardState } from './board-state';
@@ -155,20 +157,13 @@ export const BentoRoot = memo(function BentoRoot({
   const [prefs, patchPrefs] = usePrefs();
   const theme = useThemeState(prefs, patchPrefs, artwork, playing);
   useThemeLightnessLock(theme.info.light);
-  // Mirror app-level theme mode changes into Bento so switching themes feels consistent.
-  const prevAppThemeRef = useRef(settings.themeMode);
-  useEffect(() => {
-    if (prevAppThemeRef.current === settings.themeMode) return;
-    prevAppThemeRef.current = settings.themeMode;
-    if (settings.themeMode === 'light') patchPrefs({ theme: 'light' });
-    else if (settings.themeMode === 'adaptive') patchPrefs({ theme: 'adaptive' });
-    else if (settings.themeMode === 'dark' || settings.themeMode === 'canopy') {
-      patchPrefs({ theme: 'canopy' });
-    } else if (settings.themeMode === 'auto') {
-      const prefersLight = window.matchMedia?.('(prefers-color-scheme: light)').matches ?? false;
-      patchPrefs({ theme: prefersLight ? 'light' : 'canopy' });
+  useAppThemeMode('bento', (mode) => {
+    if (mode === 'adaptive') patchPrefs({ theme: 'adaptive' });
+    else {
+      const light = mode === 'light' || (mode === 'auto' && systemPrefersLight());
+      patchPrefs({ theme: light ? 'light' : 'canopy' });
     }
-  }, [settings.themeMode, patchPrefs]);
+  });
   const board = useBoardState(toast);
 
   const [tab, setTab] = useState<BentoTab>('dashboard');
@@ -225,7 +220,7 @@ export const BentoRoot = memo(function BentoRoot({
 
   useTick(() => {
     const live = store.get();
-    updateFFT(live.spectrumBands, live.isMusicPlaying, settings.visualizerSensitivity || 1);
+    updateFFT(getSpectrum(), live.isMusicPlaying, settings.visualizerSensitivity || 1);
   });
 
   /* ------------------------------------------------ actions */

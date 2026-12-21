@@ -519,7 +519,7 @@ export const AppsView: React.FC<AppsViewProps> = ({
                   key={app.id}
                   className={`relative bento-card bento-card-interactive p-2.5 text-left flex flex-col justify-between gap-2 group transition-[color,background-color,border-color,opacity,transform,box-shadow] hover:-translate-y-0.5 active:scale-[0.98] pointer-events-auto cursor-pointer ${
                     isPickerMode ? 'ring-1 ring-[var(--theme-accent)] shadow-md' : ''
-                  } ${isFavorite ? 'border-[var(--theme-accent)]/35' : ''}`}
+                  } ${isFavorite ? 'border-[var(--theme-accent-line)]' : ''}`}
                   style={{
                     background: isPickerMode ? 'var(--theme-track)' : 'var(--theme-card)',
                     borderColor: isLaunched

@@ -125,28 +125,32 @@ function parseHexColor(hex: string): RGBTuple | null {
   ];
 }
 
-/** WCAG 2.1 minimum for UI components and large text; accents are drawn as text and icons. */
-const MIN_ACCENT_CONTRAST = 3;
+/**
+ * WCAG 2.1 minimums. Light cards carry the accent as 10-11px text, which needs the full 4.5:1; on
+ * dark glass 3:1 keeps custom accents close to the colour the user picked.
+ */
+const MIN_ACCENT_CONTRAST = { light: 4.5, dark: 3 };
 const LIGHT_THEME_SURFACE: RGBTuple = [255, 255, 255];
 const DARK_THEME_SURFACE: RGBTuple = [18, 18, 22];
 
 /**
- * Darkens (light theme) or lightens (dark themes) an accent until it reaches 3:1 against the card
+ * Darkens (light theme) or lightens (dark themes) an accent until it is readable against the card
  * surface, keeping hue and saturation. A pale custom accent or a yellow/lime wallpaper accent was
  * otherwise nearly invisible as text on the white light-theme cards.
  */
 function ensureAccentContrast(rgb: RGBTuple, isLight: boolean): RGBTuple {
   const surface = isLight ? LIGHT_THEME_SURFACE : DARK_THEME_SURFACE;
-  if (getContrastRatio(rgb, surface) >= MIN_ACCENT_CONTRAST) return rgb;
+  const minimum = isLight ? MIN_ACCENT_CONTRAST.light : MIN_ACCENT_CONTRAST.dark;
+  if (getContrastRatio(rgb, surface) >= minimum) return rgb;
   const [h, s, l] = rgbToHsl(rgb[0], rgb[1], rgb[2]);
   const step = isLight ? -0.04 : 0.04;
   let lightness = l;
   let adjusted = rgb;
-  // 25 steps of 0.04 always reach black/white, both of which clear 3:1 on these surfaces.
+  // 25 steps of 0.04 always reach black/white, both of which clear the minimum here.
   for (let i = 0; i < 25; i++) {
     lightness = Math.min(1, Math.max(0, lightness + step));
     adjusted = hslToRgb(h, s, lightness);
-    if (getContrastRatio(adjusted, surface) >= MIN_ACCENT_CONTRAST) break;
+    if (getContrastRatio(adjusted, surface) >= minimum) break;
   }
   return adjusted;
 }
@@ -185,8 +189,8 @@ export const ALABASTER_LIGHT_THEME = {
   bg: 'rgba(238, 242, 246, 0.98)',
   card: '#ffffff',
   border: 'rgba(15, 23, 42, 0.12)',
-  accent: '#16a34a',
-  accentSoft: 'rgba(22, 163, 74, 0.12)',
+  accent: '#147638',
+  accentSoft: 'rgba(20, 118, 56, 0.12)',
   accentWarm: '#ea580c',
   textPrimary: '#0f172a',
   textSecondary: '#475569',

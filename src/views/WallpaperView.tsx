@@ -372,7 +372,7 @@ export const WallpaperView: React.FC<WallpaperViewProps> = ({
                     className="px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold tracking-wider backdrop-blur-md shadow-sm"
                     style={{
                       background: 'rgba(0, 0, 0, 0.65)',
-                      color: 'var(--theme-accent)',
+                      color: 'var(--theme-on-scrim)',
                       border: '1px solid rgba(255, 255, 255, 0.15)',
                     }}
                   >
@@ -400,7 +400,7 @@ export const WallpaperView: React.FC<WallpaperViewProps> = ({
                 </button>
                 {/* Subtle bottom scrim & friendly wallpaper name (only shown on hover or when active) */}
                 <div
-                  className={`absolute inset-x-0 bottom-0 px-3 py-2 bg-gradient-to-t from-black/75 via-black/35 to-transparent flex items-end justify-between transition-opacity duration-200 pointer-events-none ${
+                  className={`absolute inset-x-0 bottom-0 px-3 pt-6 pb-2 bg-gradient-to-t from-black/80 via-black/50 to-transparent flex items-end justify-between transition-opacity duration-200 pointer-events-none ${
                     isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
                   }`}
                 >

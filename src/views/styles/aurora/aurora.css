@@ -2876,8 +2876,8 @@ svg.au-ic.fill {
   font-style: normal;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: var(--au-ink-3);
-  background: var(--au-track);
+  color: var(--au-ink);
+  background: var(--au-glass-hi);
   transition:
     background var(--au-d-med) var(--au-ease),
     color var(--au-d-med) var(--au-ease);

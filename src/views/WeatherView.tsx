@@ -32,7 +32,8 @@ export function renderWeatherIcon(
   if (code >= 95 || lower.includes('thunder')) {
     return (
       <CloudLightning
-        className={`${sizeClass} text-[#f9e2af] drop-shadow-[0_0_8px_rgba(249,226,175,0.45)]`}
+        className={`${sizeClass} canopy-weather-icon`}
+        style={{ color: 'var(--theme-sun)' }}
         strokeWidth={1.75}
       />
     );
@@ -40,7 +41,8 @@ export function renderWeatherIcon(
   if ((code >= 71 && code <= 86) || lower.includes('snow')) {
     return (
       <CloudSnow
-        className={`${sizeClass} text-[#89dceb] drop-shadow-[0_0_8px_rgba(137,220,235,0.45)]`}
+        className={`${sizeClass} canopy-weather-icon`}
+        style={{ color: 'var(--theme-snow)' }}
         strokeWidth={1.75}
       />
     );
@@ -53,7 +55,8 @@ export function renderWeatherIcon(
   ) {
     return (
       <CloudRain
-        className={`${sizeClass} text-[#89b4fa] drop-shadow-[0_0_8px_rgba(137,180,250,0.45)]`}
+        className={`${sizeClass} canopy-weather-icon`}
+        style={{ color: 'var(--theme-rain)' }}
         strokeWidth={1.75}
       />
     );
@@ -61,7 +64,8 @@ export function renderWeatherIcon(
   if (code === 1 || code === 2 || lower.includes('partly') || lower.includes('mostly')) {
     return (
       <CloudSun
-        className={`${sizeClass} text-[#fab387] drop-shadow-[0_0_8px_rgba(250,179,135,0.45)]`}
+        className={`${sizeClass} canopy-weather-icon`}
+        style={{ color: 'var(--theme-warm)' }}
         strokeWidth={1.75}
       />
     );
@@ -69,14 +73,16 @@ export function renderWeatherIcon(
   if (code === 3 || lower.includes('cloud') || lower.includes('overcast')) {
     return (
       <Cloud
-        className={`${sizeClass} text-[#a6adc8] drop-shadow-[0_0_8px_rgba(166,173,200,0.4)]`}
+        className={`${sizeClass} canopy-weather-icon`}
+        style={{ color: 'var(--theme-cloud)' }}
         strokeWidth={1.75}
       />
     );
   }
   return (
     <Sun
-      className={`${sizeClass} text-[#f9e2af] drop-shadow-[0_0_8px_rgba(249,226,175,0.45)]`}
+      className={`${sizeClass} canopy-weather-icon`}
+      style={{ color: 'var(--theme-sun)' }}
       strokeWidth={1.75}
     />
   );
@@ -208,7 +214,7 @@ export const WeatherView: React.FC<WeatherViewProps> = ({
               style={{ color: 'var(--theme-text-secondary)' }}
             >
               Low{' '}
-              <strong className="text-[#89b4fa]">
+              <strong className="text-[var(--theme-rain)]">
                 {weather.low}
                 {tempUnit}
               </strong>
@@ -239,7 +245,7 @@ export const WeatherView: React.FC<WeatherViewProps> = ({
               style={{ color: 'var(--theme-text-secondary)' }}
             >
               High{' '}
-              <strong className="text-[#fab387]">
+              <strong className="text-[var(--theme-warm)]">
                 {weather.high}
                 {tempUnit}
               </strong>
@@ -253,7 +259,7 @@ export const WeatherView: React.FC<WeatherViewProps> = ({
                 className="text-[10px] font-mono uppercase tracking-wider flex items-center gap-1"
                 style={{ color: 'var(--theme-text-secondary)' }}
               >
-                <Thermometer className="w-3 h-3 text-[#fab387]" /> Feels Like
+                <Thermometer className="w-3 h-3 text-[var(--theme-warm)]" /> Feels Like
               </span>
               <div className="mt-1 flex items-baseline justify-between">
                 <span
@@ -281,7 +287,7 @@ export const WeatherView: React.FC<WeatherViewProps> = ({
                 className="text-[10px] font-mono uppercase tracking-wider flex items-center gap-1"
                 style={{ color: 'var(--theme-text-secondary)' }}
               >
-                <Droplets className="w-3 h-3 text-[#89dceb]" /> Humidity
+                <Droplets className="w-3 h-3 text-[var(--theme-snow)]" /> Humidity
               </span>
               <div className="mt-1 flex items-baseline justify-between">
                 <span
@@ -304,7 +310,7 @@ export const WeatherView: React.FC<WeatherViewProps> = ({
                 className="text-[10px] font-mono uppercase tracking-wider flex items-center gap-1"
                 style={{ color: 'var(--theme-text-secondary)' }}
               >
-                <Wind className="w-3 h-3 text-[#a6e3a1]" /> Wind Speed
+                <Wind className="w-3 h-3 text-[var(--theme-ok)]" /> Wind Speed
               </span>
               <div className="mt-1 flex items-baseline justify-between">
                 <span
@@ -327,7 +333,7 @@ export const WeatherView: React.FC<WeatherViewProps> = ({
                 className="text-[10px] font-mono uppercase tracking-wider flex items-center gap-1"
                 style={{ color: 'var(--theme-text-secondary)' }}
               >
-                <Sparkles className="w-3 h-3 text-[#f9e2af]" /> UV Index
+                <Sparkles className="w-3 h-3 text-[var(--theme-sun)]" /> UV Index
               </span>
               <div className="mt-1 flex items-baseline justify-between">
                 <span

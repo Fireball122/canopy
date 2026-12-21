@@ -21,11 +21,11 @@ import {
 import type React from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CanopyMascot } from '../components/CanopyMascot';
-import { RadialGauge } from '../components/RadialGauge';
+import { SpectrumBars, SpectrumRing, SpectrumWave } from '../components/SpectrumVisuals';
 import { useSettings } from '../context/SettingsContext';
 import { useAlbumArt } from '../hooks/useAlbumArt';
 import { usePanelOpen } from '../hooks/usePanelOpen';
-import { usePlaybackClock } from '../hooks/usePlaybackClock';
+import { FALLBACK_DURATION_SECS, usePlaybackClock } from '../hooks/usePlaybackClock';
 import {
   type AudioDeviceInfo,
   type AudioSessionEntry,
@@ -41,6 +41,16 @@ import {
   setAudioSessionVolume,
   setDefaultAudioDevice,
 } from '../services/hostBridge';
+import {
+  fetchTrackLyrics,
+  findLyricIndexAt,
+  getCachedLyrics,
+  type LyricsLookupResult,
+} from '../services/lyrics';
+
+interface LyricsState extends LyricsLookupResult {
+  status: 'loading' | 'ready' | 'failed';
+}
 
 export interface MediaViewProps {
   media: MediaInfo;
@@ -50,135 +60,12 @@ export interface MediaViewProps {
   onSeek?: (seconds: number) => void;
   onSelectSession?: (sessionId: string) => void;
   initialSubView?: 'main' | 'lyrics' | 'mixer';
-  /** Shared 40-band spectrum from App.tsx (avoids running a second 25 Hz poller). */
-  spectrumBands?: number[];
 }
 
-interface LyricLine {
-  time: number;
-  text: string;
-}
-
-const DEFAULT_FALLBACK_SESSIONS: MediaSessionItem[] = [
-  {
-    id: 'Spotify.exe',
-    app_name: 'Spotify',
-    title: 'Bad Apple!!',
-    artist: 'Alstroemeria Records',
-    is_playing: true,
-    is_current: true,
-  },
-  {
-    id: 'Feishin.exe',
-    app_name: 'Feishin',
-    title: 'Night of Nights',
-    artist: 'COOL&CREATE • BeatMARIO',
-    is_playing: false,
-    is_current: false,
-  },
-  {
-    id: 'chrome.exe',
-    app_name: 'Chrome',
-    title: 'Lofi Hip Hop Radio',
-    artist: 'ChilledCow • YouTube Music',
-    is_playing: false,
-    is_current: false,
-  },
-];
-
-const BUILTIN_SYNCED_LYRICS: Record<string, LyricLine[]> = {
-  'bad apple': [
-    { time: 0, text: '♪ Instrumental Intro — Bad Apple!! ♪' },
-    { time: 14, text: 'Ever on and on, I continue circling' },
-    { time: 21, text: 'With nothing but my hate in a carousel of agony' },
-    { time: 28, text: 'Till slowly I forget and my heart starts vanishing' },
-    { time: 35, text: 'And suddenly I see that I cannot break free — I’m' },
-    { time: 42, text: 'Slipping through the cracks of a dark eternity' },
-    { time: 49, text: 'With nothing but my pain and the paralyzing agony' },
-    { time: 56, text: 'To tell me who I am! Who I was!' },
-    { time: 63, text: 'Uncertainty enveloping my mind' },
-    { time: 70, text: 'Till I cannot break free, and Maybe it’s a dream' },
-    { time: 78, text: 'Maybe nothing else is real' },
-    { time: 86, text: 'But it wouldn’t mean a thing if I told you how I feel' },
-    { time: 94, text: 'So I’m tired of all the pain, all the misery inside' },
-    { time: 102, text: 'And I wish that I could live feeling nothing but the night' },
-    { time: 112, text: 'You can tell me what to say, you can tell me where to go' },
-    { time: 120, text: 'But I doubt that I would care, and my heart would never know' },
-    { time: 130, text: 'If I make another move there’ll be no more turning back' },
-    { time: 140, text: 'Everything will change and it all will fade to black' },
-    { time: 152, text: 'Will tomorrow ever come? Will I make it through the night?' },
-    { time: 164, text: 'Will there ever be a place for the broken in the light?' },
-    { time: 178, text: 'Am I hurting? Am I sad? Should I stay or should I go?' },
-    { time: 192, text: 'I’ve forgotten how to tell — did I ever even know?' },
-  ],
-  'night of nights': [
-    { time: 0, text: '♪ Flowering Night — High-BPM Touhou Arrange ♪' },
-    { time: 8, text: 'Silver blades of time flash across the scarlet hall' },
-    { time: 18, text: 'Ticking clockwork freezes under lunar waterfall' },
-    { time: 29, text: 'Step into the rhythm of the everlasting night' },
-    { time: 40, text: 'Chasing phantom shadows in a storm of danmaku light' },
-    { time: 54, text: 'Every second fractures into sixteen-bit sparks' },
-    { time: 68, text: 'Accelerating heartbeats through the velvet dark' },
-    { time: 84, text: 'Stop the dial — spin the fate — let the melody ignite' },
-    { time: 102, text: 'Dancing on the edge of the Night of Nights!' },
-    { time: 124, text: '♪ Solo — Synth & Piano Overdrive ♪' },
-    { time: 150, text: 'Endless crescendo echoing across Gensokyo' },
-    { time: 178, text: 'Until the final chime releases the dawn' },
-  ],
-  lofi: [
-    { time: 0, text: '♪ Warm vinyl crackle & rainy window ambiance ♪' },
-    { time: 12, text: 'Late night study session under soft amber light' },
-    { time: 28, text: 'Mellow Rhodes chords drifting through the quiet street' },
-    { time: 46, text: 'Coffee steam rising while the city sleeps outside' },
-    { time: 64, text: 'Dusty boom-bap snare keeping time with the rain' },
-    { time: 85, text: 'Take a breath — let the static wash the day away' },
-    { time: 108, text: 'Lo-fi tape flutter looping into midnight calm' },
-    { time: 136, text: 'Turning another page as the bassline hums along' },
-    { time: 168, text: '♪ Chillhop instrumental groove continues ♪' },
-  ],
-  'midnight city': [
-    { time: 0, text: '♪ Iconic synth riff — Midnight City ♪' },
-    { time: 18, text: 'Waiting in a car' },
-    { time: 26, text: 'Waiting for a ride in the dark' },
-    { time: 36, text: 'The night city grows' },
-    { time: 45, text: 'Look and see her eyes, they glow' },
-    { time: 58, text: 'Waiting in a car' },
-    { time: 68, text: 'Waiting for a ride in the dark' },
-    { time: 78, text: 'Drinking in the lounge' },
-    { time: 88, text: 'Following the neon signs' },
-    { time: 98, text: 'Waiting for a roar' },
-    { time: 108, text: 'Looking at the mutating skyline' },
-    { time: 120, text: 'The city is my church' },
-    { time: 132, text: 'It wraps me in its blinding twilight' },
-    { time: 148, text: 'Waiting in a car' },
-    { time: 162, text: 'Waiting for the right time' },
-    { time: 182, text: '♪ Euphoric saxophone solo ♪' },
-  ],
-  resonance: [
-    { time: 0, text: '♪ Analog synth arpeggio — HOME: Resonance ♪' },
-    { time: 16, text: 'Horizon glowing in VHS magenta and cyan' },
-    { time: 36, text: 'Warm tape saturation drifting across the coast' },
-    { time: 56, text: 'Nostalgic echoes of a summer that never existed' },
-    { time: 78, text: 'Slow gated reverb drums lock into the night drive' },
-    { time: 104, text: 'Reflections shimmering on empty midnight highways' },
-    { time: 134, text: 'Suspended in synthwave weightlessness' },
-    { time: 168, text: 'Fading into the analog twilight glow' },
-  ],
-  'after dark': [
-    { time: 0, text: '♪ Darkwave synth pulse — After Dark ♪' },
-    { time: 18, text: 'I see you, you see me' },
-    { time: 28, text: 'How pleasant, this feeling' },
-    { time: 38, text: 'The moment you hold me' },
-    { time: 48, text: 'I missed you, I’m sorry' },
-    { time: 60, text: 'I’ve given what I have' },
-    { time: 72, text: 'I showed you I’m growing' },
-    { time: 84, text: 'The ashes fall slowly' },
-    { time: 96, text: 'As your voice consoles me' },
-    { time: 110, text: 'As the hours pass, I will let you know' },
-    { time: 124, text: 'That I need to ask before I’m alone' },
-    { time: 138, text: 'How it feels to rest on your patient lips' },
-    { time: 152, text: 'To eternal bliss, I’m so glad to know' },
-  ],
+const LYRICS_EMPTY_TEXT: Record<LyricsState['status'], string> = {
+  loading: 'Looking up lyrics…',
+  ready: 'No lyrics available for this track',
+  failed: 'Could not reach the lyrics service',
 };
 
 function formatMediaTime(seconds: number): string {
@@ -207,107 +94,6 @@ function renderSessionIcon(appName?: string): React.ReactNode {
   return <Music className="w-3.5 h-3.5 text-[#cba6f7]" strokeWidth={2} />;
 }
 
-function resolveBuiltinLyrics(title: string, artist: string): LyricLine[] {
-  const haystack = `${title} ${artist}`.toLowerCase();
-  for (const [key, lines] of Object.entries(BUILTIN_SYNCED_LYRICS)) {
-    if (haystack.includes(key)) {
-      return lines;
-    }
-  }
-  return [];
-}
-
-function cleanTrackMetadata(
-  rawTitle: string,
-  rawArtist: string,
-): { cleanTitle: string; cleanArtist: string } {
-  let cleanTitle = rawTitle
-    .replace(
-      /\s*[([【](?:official\s*(?:music\s*)?(?:video|audio|lyric\s*video|lyrics|visualizer|mv)|lyric\s*video|lyrics?|audio|video|visualizer|mv|hd|hq|4k|remastered[^)\]]*|live[^)\]]*|feat\.?[^)\]]*|ft\.?[^)\]]*)[)\]】]/gi,
-      '',
-    )
-    .replace(/\s+(?:feat\.?|ft\.?|featuring)\s+.+$/i, '')
-    .replace(/\s*[-|]\s*(?:youtube(?:\s+music)?|spotify|soundcloud).*$/i, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-
-  let cleanArtist = rawArtist
-    .replace(/\s*-\s*topic$/i, '')
-    .replace(/\s*[([](?:feat\.?|ft\.?)[^)\]]*[)\]]/gi, '')
-    .replace(/\s+(?:feat\.?|ft\.?|featuring)\s+.+$/i, '')
-    .split('•')[0]
-    .replace(/\s+/g, ' ')
-    .trim();
-
-  if (
-    cleanArtist.toLowerCase() === 'windows smtc audio' ||
-    cleanArtist.toLowerCase() === 'unknown artist' ||
-    cleanArtist.toLowerCase() === 'no media playing'
-  ) {
-    cleanArtist = '';
-  }
-
-  if (cleanTitle.includes(' - ')) {
-    const parts = cleanTitle
-      .split(' - ')
-      .map((p) => p.trim())
-      .filter(Boolean);
-    if (parts.length >= 2 && (!cleanArtist || cleanArtist.toLowerCase().includes('youtube'))) {
-      cleanArtist = parts[0];
-      cleanTitle = parts.slice(1).join(' - ');
-    }
-  }
-
-  return {
-    cleanTitle: cleanTitle || rawTitle.trim(),
-    cleanArtist: cleanArtist || rawArtist.trim(),
-  };
-}
-
-function parseLrcLyrics(
-  syncedLrc?: string | null,
-  plainText?: string | null,
-  durationSecs = 210,
-): LyricLine[] {
-  if (syncedLrc && syncedLrc.trim().length > 0) {
-    const parsed: LyricLine[] = [];
-    const lineRegex = /\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\](.*)/;
-    for (const rawLine of syncedLrc.split(/\r?\n/)) {
-      const match = rawLine.match(lineRegex);
-      if (!match) continue;
-      const mins = Number(match[1]);
-      const secs = Number(match[2]);
-      const frac = match[3] ? Number(match[3].padEnd(3, '0')) / 1000 : 0;
-      const text = match[4].trim();
-      if (text.length > 0) {
-        parsed.push({
-          time: mins * 60 + secs + frac,
-          text,
-        });
-      }
-    }
-    if (parsed.length > 0) {
-      return parsed.sort((a, b) => a.time - b.time);
-    }
-  }
-
-  if (plainText && plainText.trim().length > 0) {
-    const cleanLines = plainText
-      .split(/\r?\n/)
-      .map((l) => l.trim())
-      .filter(Boolean);
-    if (cleanLines.length > 0) {
-      const span = Math.max(60, durationSecs || 210) * 0.88;
-      return cleanLines.map((text, idx) => ({
-        time: Math.floor((idx / Math.max(1, cleanLines.length)) * span),
-        text,
-      }));
-    }
-  }
-
-  return [];
-}
-
 export const MediaView: React.FC<MediaViewProps> = ({
   media,
   onPlayPause,
@@ -316,7 +102,6 @@ export const MediaView: React.FC<MediaViewProps> = ({
   onSeek,
   onSelectSession,
   initialSubView,
-  spectrumBands = [],
 }) => {
   const { settings } = useSettings();
   const isPlaying = Boolean(media.is_playing);
@@ -329,14 +114,14 @@ export const MediaView: React.FC<MediaViewProps> = ({
   const [sliderScrubSecs, setSliderScrubSecs] = useState<number | null>(null);
   const playbackClock = usePlaybackClock(media, { enabled: panelOpen, hold: isDraggingScrubber });
 
-  // Continuous rhythmic harmonic tick (dances whenever music is playing)
-  const [visualizerTick, setVisualizerTick] = useState<number>(0);
   const resolvedArtwork = useAlbumArt(media.title, media.artist, media.artwork_url);
   // Interactive Lyrics Toggle & Synced Lyrics state
   const [showLyrics, setShowLyrics] = useState<boolean>(false);
-  const [lyricsLines, setLyricsLines] = useState<LyricLine[]>([]);
-  const [lyricsSourceLabel, setLyricsSourceLabel] = useState<string>('Synced Lyrics');
-  const [inferredDuration, setInferredDuration] = useState<number>(0);
+  const [lyrics, setLyrics] = useState<LyricsState>({
+    lines: [],
+    synced: false,
+    status: 'loading',
+  });
   const [isShuffle, setIsShuffle] = useState<boolean>(Boolean(media.is_shuffle));
   const [repeatMode, setRepeatMode] = useState<number>(media.auto_repeat ?? 0);
 
@@ -377,9 +162,6 @@ export const MediaView: React.FC<MediaViewProps> = ({
       console.error('Failed to cycle repeat mode:', error);
     }
   };
-  const lyricsCacheRef = useRef<
-    Record<string, { lines: LyricLine[]; label: string; duration?: number }>
-  >({});
   const lyricsScrollRef = useRef<HTMLDivElement | null>(null);
   const activeLyricItemRef = useRef<HTMLButtonElement | null>(null);
 
@@ -408,17 +190,6 @@ export const MediaView: React.FC<MediaViewProps> = ({
     Map<string, { volume: number; muted: boolean; timestamp: number }>
   >(new Map());
   const mixerVolumeDebounceRef = useRef<Map<string, number>>(new Map());
-  // Harmonic wave ticker for the synthetic 'wave' visualizer: only ticks while that wave is on
-  // screen, otherwise it would re-render this entire view ~22 times per second for nothing.
-  const waveVisible = settings.visualizerStyle === 'wave' && !showLyrics && !showMixer;
-  useEffect(() => {
-    if (!panelOpen || !waveVisible) return;
-    const timer = window.setInterval(() => {
-      setVisualizerTick((prev) => (prev + 1) % 360);
-    }, 45);
-    return () => window.clearInterval(timer);
-  }, [panelOpen, waveVisible]);
-
   // Per-app mixer: poll host sessions only while the mixer panel is visible and the panel is
   // open. Skips a tick while the previous request is still in flight (no queueing).
   useEffect(() => {
@@ -514,8 +285,8 @@ export const MediaView: React.FC<MediaViewProps> = ({
           setFetchedSessions(list);
         }
       })
-      .catch(() => {
-        // Fallback sessions used automatically
+      .catch((error: unknown) => {
+        console.warn('Media sessions failed to load:', error);
       });
     return () => {
       mounted = false;
@@ -558,12 +329,7 @@ export const MediaView: React.FC<MediaViewProps> = ({
   }, [deviceDropdownOpen]);
 
   const sessions: MediaSessionItem[] = useMemo(() => {
-    const base =
-      media.sessions && media.sessions.length > 0
-        ? media.sessions
-        : fetchedSessions.length > 0
-          ? fetchedSessions
-          : DEFAULT_FALLBACK_SESSIONS;
+    const base = media.sessions && media.sessions.length > 0 ? media.sessions : fetchedSessions;
 
     if (!selectedSessionId) return base;
     return base.map((item) => ({
@@ -572,22 +338,20 @@ export const MediaView: React.FC<MediaViewProps> = ({
     }));
   }, [media.sessions, fetchedSessions, selectedSessionId]);
 
-  const currentSession = useMemo(() => {
-    const base = sessions && sessions.length > 0 ? sessions : DEFAULT_FALLBACK_SESSIONS;
-    const active = base.find((s) => s?.is_current);
+  const currentSession = useMemo<MediaSessionItem | undefined>(() => {
+    const active = sessions.find((s) => s?.is_current);
     if (active) return active;
     if (media.source_app) {
       const src = (media.source_app || '').toLowerCase();
-      const matched = base.find(
+      const matched = sessions.find(
         (s) => (s.app_name || '').toLowerCase() === src || (s.id || '').toLowerCase() === src,
       );
       if (matched) return matched;
     }
-    return base[0] || DEFAULT_FALLBACK_SESSIONS[0];
+    return sessions[0];
   }, [sessions, media.source_app]);
   const smtcDuration = Number(media.duration_secs) || 0;
-  const effectiveDuration =
-    smtcDuration > 2.0 ? smtcDuration : inferredDuration > 2.0 ? inferredDuration : 219;
+  const effectiveDuration = smtcDuration > 2.0 ? smtcDuration : FALLBACK_DURATION_SECS;
   const clampedPosition = Math.min(effectiveDuration, Math.max(0, playbackClock.position));
   const activePosition = sliderScrubSecs ?? clampedPosition;
   const progressPercent = Math.min(100, Math.max(0, (activePosition / effectiveDuration) * 100));
@@ -601,200 +365,39 @@ export const MediaView: React.FC<MediaViewProps> = ({
     playbackClock.seek(clamped);
     onSeek?.(clamped);
   };
-  // Read inside the lyrics fetch without re-running it (and aborting it) whenever the length
-  // settles or LRCLIB infers one.
+  // Read inside the lyrics lookup without restarting it whenever the length settles.
   const effectiveDurationRef = useRef<number>(effectiveDuration);
   effectiveDurationRef.current = effectiveDuration;
 
-  // Automatically populate built-in time-synced lyrics and fetch live lyrics from LRCLIB
   useEffect(() => {
-    const rawTitle = media.title?.trim() || '';
-    const rawArtist = media.artist?.trim() || '';
-
-    if (!rawTitle || rawTitle === 'No Media Playing') {
-      setInferredDuration(0);
-      setLyricsLines([]);
-      setLyricsSourceLabel('No Lyrics');
-      return;
-    }
-
-    const cacheKey = `${rawTitle.toLowerCase()}__${rawArtist.toLowerCase()}`;
-    const cached = lyricsCacheRef.current[cacheKey];
-    // A new track must not inherit the previous track's LRCLIB-inferred length.
-    setInferredDuration(cached?.duration ?? 0);
+    const title = media.title?.trim() || '';
+    const artist = media.artist?.trim() || '';
+    const cached = getCachedLyrics(title, artist);
     if (cached) {
-      setLyricsLines(cached.lines);
-      setLyricsSourceLabel(cached.label);
+      setLyrics({ ...cached, status: 'ready' });
       return;
     }
-
-    const builtinLines = resolveBuiltinLyrics(rawTitle, rawArtist);
-    if (builtinLines.length > 0) {
-      setLyricsLines(builtinLines);
-      setLyricsSourceLabel('Synced Lyrics');
-    } else {
-      setLyricsLines([]);
-      setLyricsSourceLabel('Searching LRCLIB...');
-    }
-
     const controller = new AbortController();
-    const { cleanTitle, cleanArtist } = cleanTrackMetadata(rawTitle, rawArtist);
-
-    interface LrclibTrackResponse {
-      syncedLyrics?: string | null;
-      plainLyrics?: string | null;
-      duration?: number;
-    }
-
-    const extractValidLyrics = (
-      item: LrclibTrackResponse | null | undefined,
-    ): { lines: LyricLine[]; label: string; duration?: number } | null => {
-      if (!item) return null;
-      const parsed = parseLrcLyrics(
-        item.syncedLyrics,
-        item.plainLyrics,
-        effectiveDurationRef.current,
-      );
-      if (parsed.length > 0) {
-        const dur =
-          typeof item.duration === 'number' && item.duration > 10
-            ? item.duration
-            : parsed[parsed.length - 1].time + 14;
-        if (!controller.signal.aborted) {
-          setInferredDuration(dur);
-        }
-        return {
-          lines: parsed,
-          label: item.syncedLyrics ? 'LRCLIB Synced' : 'LRCLIB Lyrics',
-          duration: dur,
-        };
-      }
-      return null;
-    };
-
-    const fetchFromLrclib = async () => {
-      try {
-        // 1. Primary query: /api/get?artist_name={artist}&track_name={title}
-        const getUrl = `https://lrclib.net/api/get?artist_name=${encodeURIComponent(
-          rawArtist,
-        )}&track_name=${encodeURIComponent(rawTitle)}`;
-        const getRes = await fetch(getUrl, { signal: controller.signal });
-        if (getRes.ok) {
-          const getData = (await getRes.json()) as LrclibTrackResponse;
-          const found = extractValidLyrics(getData);
-          if (found) {
-            lyricsCacheRef.current[cacheKey] = found;
-            setLyricsLines(found.lines);
-            setLyricsSourceLabel(found.label);
-            return;
-          }
-        }
-
-        // 2. If cleaned metadata differs, try /api/get with cleaned artist & title
-        if (cleanTitle !== rawTitle || cleanArtist !== rawArtist) {
-          const cleanGetUrl = `https://lrclib.net/api/get?artist_name=${encodeURIComponent(
-            cleanArtist,
-          )}&track_name=${encodeURIComponent(cleanTitle)}`;
-          const cleanGetRes = await fetch(cleanGetUrl, { signal: controller.signal });
-          if (cleanGetRes.ok) {
-            const cleanGetData = (await cleanGetRes.json()) as LrclibTrackResponse;
-            const found = extractValidLyrics(cleanGetData);
-            if (found) {
-              lyricsCacheRef.current[cacheKey] = found;
-              setLyricsLines(found.lines);
-              setLyricsSourceLabel(found.label);
-              return;
-            }
-          }
-        }
-
-        // 3. Fallback search: /api/search?track_name={cleanTitle}&artist_name={cleanArtist}
-        const searchByFieldsUrl = `https://lrclib.net/api/search?track_name=${encodeURIComponent(
-          cleanTitle,
-        )}&artist_name=${encodeURIComponent(cleanArtist)}`;
-        const searchRes = await fetch(searchByFieldsUrl, { signal: controller.signal });
-        if (searchRes.ok) {
-          const list = (await searchRes.json()) as LrclibTrackResponse[];
-          if (Array.isArray(list)) {
-            const syncedMatch = list.find((item) => item?.syncedLyrics?.trim());
-            const firstMatch = syncedMatch || list.find((item) => item?.plainLyrics?.trim());
-            const found = extractValidLyrics(firstMatch);
-            if (found) {
-              lyricsCacheRef.current[cacheKey] = found;
-              setLyricsLines(found.lines);
-              setLyricsSourceLabel(found.label);
-              return;
-            }
-          }
-        }
-
-        // 4. Broad fallback search: /api/search?q={cleanArtist} {cleanTitle}
-        const queryText = `${cleanArtist} ${cleanTitle}`.trim();
-        if (queryText) {
-          const searchByQueryUrl = `https://lrclib.net/api/search?q=${encodeURIComponent(
-            queryText,
-          )}`;
-          const queryRes = await fetch(searchByQueryUrl, { signal: controller.signal });
-          if (queryRes.ok) {
-            const list = (await queryRes.json()) as LrclibTrackResponse[];
-            if (Array.isArray(list)) {
-              const syncedMatch = list.find((item) => item?.syncedLyrics?.trim());
-              const firstMatch = syncedMatch || list.find((item) => item?.plainLyrics?.trim());
-              const found = extractValidLyrics(firstMatch);
-              if (found) {
-                lyricsCacheRef.current[cacheKey] = found;
-                setLyricsLines(found.lines);
-                setLyricsSourceLabel(found.label);
-                return;
-              }
-            }
-          }
-        }
-
-        // 5. No LRCLIB match found: keep builtinLines if present, otherwise []
-        if (builtinLines.length > 0) {
-          const fallbackEntry = { lines: builtinLines, label: 'Synced Lyrics' };
-          lyricsCacheRef.current[cacheKey] = fallbackEntry;
-          setLyricsLines(builtinLines);
-          setLyricsSourceLabel('Synced Lyrics');
-        } else {
-          const emptyEntry = { lines: [], label: 'No Lyrics' };
-          lyricsCacheRef.current[cacheKey] = emptyEntry;
-          setLyricsLines([]);
-          setLyricsSourceLabel('No Lyrics');
-        }
-      } catch (err) {
-        if ((err as Error)?.name === 'AbortError') return;
-        if (builtinLines.length > 0) {
-          setLyricsLines(builtinLines);
-          setLyricsSourceLabel('Synced Lyrics');
-        } else {
-          setLyricsLines([]);
-          setLyricsSourceLabel('No Lyrics');
-        }
-      }
-    };
-
-    void fetchFromLrclib();
-
+    setLyrics({ lines: [], synced: false, status: 'loading' });
+    fetchTrackLyrics(title, artist, effectiveDurationRef.current, controller.signal)
+      .then((found) => {
+        if (!controller.signal.aborted) setLyrics({ ...found, status: 'ready' });
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        console.warn('Lyrics lookup failed:', error);
+        setLyrics({ lines: [], synced: false, status: 'failed' });
+      });
     return () => controller.abort();
   }, [media.title, media.artist]);
 
   // Lyric highlight is a pure function of (clock position, user offset): a positive offset makes a
   // line light up later, compensating for whatever lag the source's timestamps carry.
   const lyricPosition = clampedPosition - (settings.lyricOffsetMs ?? 0) / 1000;
-  const activeLyricIndex = useMemo(() => {
-    if (lyricsLines.length === 0) return 0;
-    let idx = 0;
-    for (let i = 0; i < lyricsLines.length; i++) {
-      if (lyricPosition >= lyricsLines[i].time) {
-        idx = i;
-      } else {
-        break;
-      }
-    }
-    return idx;
-  }, [lyricsLines, lyricPosition]);
+  // Plain lyrics carry no real timestamps, so no line may pretend to follow the song.
+  const activeLyricIndex = lyrics.synced
+    ? Math.max(0, findLyricIndexAt(lyrics.lines, lyricPosition))
+    : -1;
 
   // Lyric motion gate: settings, panel visibility and transport state all have to agree before
   // anything animates.
@@ -830,13 +433,7 @@ export const MediaView: React.FC<MediaViewProps> = ({
         <div className="relative w-[190px] h-[190px] flex items-center justify-center">
           {/* 40-Spoke Radial Visualizer: the live WASAPI loopback FFT bands drive the gauge */}
           <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-            <RadialGauge
-              bands={spectrumBands}
-              active={isPlaying || spectrumBands.some((b) => b > 0.02)}
-              size={190}
-              accentColor="var(--theme-accent)"
-              secondaryColor="var(--theme-accent-warm, var(--theme-accent))"
-            />
+            <SpectrumRing size={190} playing={isPlaying} />
           </div>
 
           {/* Circular Rotating Album Thumbnail / Stylized Vinyl Disc at Center */}
@@ -991,7 +588,7 @@ export const MediaView: React.FC<MediaViewProps> = ({
                 type="button"
                 onClick={handleToggleShuffle}
                 className={`w-8 h-8 rounded-full flex items-center justify-center border transition-[color,background-color,border-color,opacity,transform,box-shadow] hover:scale-105 active:scale-95 pointer-events-auto cursor-pointer ${
-                  isShuffle ? 'shadow-sm' : 'opacity-50 hover:opacity-80'
+                  isShuffle ? 'shadow-sm' : 'opacity-85 hover:opacity-100'
                 }`}
                 style={{
                   background: isShuffle ? 'var(--theme-track)' : 'transparent',
@@ -1053,7 +650,7 @@ export const MediaView: React.FC<MediaViewProps> = ({
                 type="button"
                 onClick={handleCycleRepeat}
                 className={`w-8 h-8 rounded-full flex items-center justify-center border transition-[color,background-color,border-color,opacity,transform,box-shadow] hover:scale-105 active:scale-95 pointer-events-auto cursor-pointer relative ${
-                  repeatMode > 0 ? 'shadow-sm' : 'opacity-50 hover:opacity-80'
+                  repeatMode > 0 ? 'shadow-sm' : 'opacity-85 hover:opacity-100'
                 }`}
                 style={{
                   background: repeatMode > 0 ? 'var(--theme-track)' : 'transparent',
@@ -1134,46 +731,15 @@ export const MediaView: React.FC<MediaViewProps> = ({
 
             {/* Alternate Audio Visualizer Modes (Linear Bars vs Oscilloscope Wave) */}
             {settings.visualizerStyle === 'bars' && (
-              <div className="w-full max-w-[330px] h-9 flex items-end justify-between gap-1 px-1 pt-1.5 overflow-hidden">
-                {Array.from({ length: 32 }, (_, i) => {
-                  const rawAmp = spectrumBands[i] || 0;
-                  const amp = rawAmp > 0.005 ? Math.min(1, rawAmp * 2.5) : 0;
-                  const heightPercent = Math.max(8, Math.min(100, Math.round(amp * 100)));
-                  return (
-                    <div
-                      key={i}
-                      className="flex-1 rounded-t-sm transition-[height,background-color] duration-75"
-                      style={{
-                        height: `${heightPercent}%`,
-                        background:
-                          'linear-gradient(180deg, var(--theme-accent), var(--theme-border))',
-                        opacity: amp > 0.04 ? 0.95 : 0.3,
-                      }}
-                    />
-                  );
-                })}
-              </div>
+              <SpectrumBars count={32} className="w-full max-w-[330px] h-9 gap-1 px-1 pt-1.5" />
             )}
 
             {settings.visualizerStyle === 'wave' && (
-              <div className="w-full max-w-[330px] h-9 relative flex items-center justify-center overflow-hidden">
-                <svg className="w-full h-full" viewBox="0 0 330 36" preserveAspectRatio="none">
-                  <path
-                    d={`M 0 18 ${Array.from({ length: 22 }, (_, i) => {
-                      const x = (i / 21) * 330;
-                      const rawAmp = spectrumBands[i] || 0;
-                      const amp = rawAmp > 0.03 ? rawAmp * 2.0 : isPlaying ? 0.45 : 0.05;
-                      const y =
-                        18 +
-                        Math.sin(visualizerTick * 0.5 + i * 0.6) * (amp * 14 + (isPlaying ? 3 : 1));
-                      return `L ${x.toFixed(1)} ${y.toFixed(1)}`;
-                    }).join(' ')}`}
-                    fill="none"
-                    stroke="var(--theme-accent)"
-                    strokeWidth={2}
-                    strokeLinecap="round"
-                  />
-                </svg>
+              <div className="w-full max-w-[330px] h-9">
+                <SpectrumWave
+                  playing={isPlaying}
+                  running={panelOpen && !showLyrics && !showMixer}
+                />
               </div>
             )}
 
@@ -1194,7 +760,7 @@ export const MediaView: React.FC<MediaViewProps> = ({
               >
                 {renderSessionIcon(currentSession?.app_name)}
                 <span className="truncate max-w-[130px]">
-                  {currentSession?.app_name || 'System Audio'}
+                  {currentSession?.app_name || media.source_app || 'System Audio'}
                 </span>
                 {sessionMenuOpen ? (
                   <ChevronUp
@@ -1232,6 +798,14 @@ export const MediaView: React.FC<MediaViewProps> = ({
                   </div>
 
                   <div className="space-y-1 max-h-[140px] overflow-y-auto">
+                    {sessions.length === 0 && (
+                      <p
+                        className="px-2.5 py-2 text-[11px] font-normal"
+                        style={{ color: 'var(--theme-text-secondary)' }}
+                      >
+                        No app is playing media right now
+                      </p>
+                    )}
                     {sessions.map((session) => {
                       const isCurrent = session.id === (currentSession?.id ?? '');
                       return (
@@ -1305,7 +879,7 @@ export const MediaView: React.FC<MediaViewProps> = ({
                 showLyrics ? 'pointer-events-auto' : 'pointer-events-none'
               }`}
             >
-              {lyricsLines.length === 0 ? (
+              {lyrics.lines.length === 0 ? (
                 <div className="w-full h-full flex flex-col items-center justify-center text-center px-4 py-6 gap-1.5">
                   <Mic2
                     className="w-5 h-5 opacity-45"
@@ -1318,13 +892,13 @@ export const MediaView: React.FC<MediaViewProps> = ({
                       color: 'var(--theme-text-secondary, rgba(205, 214, 244, 0.72))',
                     }}
                   >
-                    No lyrics available for this track
+                    {LYRICS_EMPTY_TEXT[lyrics.status]}
                   </p>
                 </div>
               ) : (
-                lyricsLines.map((line, index) => {
+                lyrics.lines.map((line, index) => {
                   const isActive = index === activeLyricIndex;
-                  const isPast = index < activeLyricIndex;
+                  const isPast = lyrics.synced && index < activeLyricIndex;
                   // The line that just became active rises in. The class only ever sits on the
                   // active line, so a clock tick cannot restart the animation.
                   const riseIn = isActive && lyricMotionEnabled;
@@ -1333,10 +907,11 @@ export const MediaView: React.FC<MediaViewProps> = ({
                       key={`${line.time}-${index}`}
                       ref={isActive ? activeLyricItemRef : null}
                       type="button"
+                      disabled={!lyrics.synced}
                       onClick={() => {
                         handleUserSeek(line.time);
                       }}
-                      className={`w-full text-left px-2.5 py-1.5 rounded-lg transition-[color,background-color,border-color,opacity,transform,box-shadow] duration-200 flex items-center justify-between gap-2 pointer-events-auto cursor-pointer ${
+                      className={`w-full text-left px-2.5 py-1.5 rounded-lg transition-[color,background-color,border-color,opacity,transform,box-shadow] duration-200 flex items-center justify-between gap-2 pointer-events-auto cursor-pointer disabled:cursor-default ${
                         isActive
                           ? 'font-bold scale-[1.01]'
                           : isPast
@@ -1358,19 +933,21 @@ export const MediaView: React.FC<MediaViewProps> = ({
                             }
                           : {}),
                       }}
-                      title={`Jump to ${formatMediaTime(line.time)}`}
+                      title={lyrics.synced ? `Jump to ${formatMediaTime(line.time)}` : undefined}
                     >
                       <span className="text-xs leading-snug">{line.text}</span>
-                      <span
-                        className="text-[10px] font-mono tabular-nums shrink-0 opacity-75"
-                        style={{
-                          color: isActive
-                            ? 'var(--theme-accent, #cba6f7)'
-                            : 'var(--theme-text-secondary, rgba(205, 214, 244, 0.6))',
-                        }}
-                      >
-                        {formatMediaTime(line.time)}
-                      </span>
+                      {lyrics.synced && (
+                        <span
+                          className="text-[10px] font-mono tabular-nums shrink-0 opacity-75"
+                          style={{
+                            color: isActive
+                              ? 'var(--theme-accent, #cba6f7)'
+                              : 'var(--theme-text-secondary, rgba(205, 214, 244, 0.6))',
+                          }}
+                        >
+                          {formatMediaTime(line.time)}
+                        </span>
+                      )}
                     </button>
                   );
                 })
@@ -1384,7 +961,13 @@ export const MediaView: React.FC<MediaViewProps> = ({
                 color: 'var(--theme-text-secondary, rgba(205, 214, 244, 0.65))',
               }}
             >
-              <span>{lyricsSourceLabel}</span>
+              <span>
+                {lyrics.lines.length === 0
+                  ? 'LRCLIB'
+                  : lyrics.synced
+                    ? 'LRCLIB synced'
+                    : 'LRCLIB lyrics, not timed'}
+              </span>
               <span className="tabular-nums">
                 {formatMediaTime(clampedPosition)} / {formatMediaTime(effectiveDuration)}
               </span>

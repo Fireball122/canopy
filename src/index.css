@@ -21,11 +21,78 @@
   /* Destructive/error accent (not part of the wallpaper palette); light mode darkens it for contrast. */
   --theme-danger: #f38ba8;
   --theme-danger-soft: rgba(243, 139, 168, 0.15);
+  /* Accent hairline. Tailwind cannot apply `/40` to a var() colour (it emits no rule at all). */
+  --theme-accent-line: color-mix(in srgb, var(--theme-accent) 40%, transparent);
+  /* Fixed-meaning hues (status, weather, telemetry); light mode swaps in readable shades. */
+  --theme-ok: #34d399;
+  --theme-sun: #f9e2af;
+  --theme-warm: #fab387;
+  --theme-rain: #89b4fa;
+  --theme-snow: #89dceb;
+  --theme-cloud: #a6adc8;
+  /* Text on the dark chips drawn over wallpaper thumbnails, in either mode. */
+  --theme-on-scrim: rgba(255, 255, 255, 0.92);
+  --motion-slide: 260ms;
+  --ease-settle: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 html[data-theme="light"] {
   --theme-danger: #be123c;
   --theme-danger-soft: rgba(190, 18, 60, 0.1);
+  --theme-ok: #047857;
+  --theme-sun: #a16207;
+  --theme-warm: #c2410c;
+  --theme-rain: #1d4ed8;
+  --theme-snow: #0e7490;
+  --theme-cloud: #475569;
+}
+
+/* Written 25 times per second while music plays and read only by .canopy-shell itself. Without
+   `inherits: false` every write restyled the whole panel. */
+@property --canopy-bass {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+
+/* Header tabs: the marker slides, the labels only change colour. */
+.canopy-tabs {
+  background: var(--theme-card);
+  border: 1px solid var(--theme-border);
+}
+
+.canopy-tab {
+  color: var(--theme-text-secondary);
+}
+
+.canopy-tab:hover,
+.canopy-tab[aria-current="page"] {
+  color: var(--theme-text-primary);
+}
+
+.canopy-tab[aria-current="page"] .canopy-tab-icon {
+  color: var(--theme-accent);
+}
+
+.canopy-tab-marker {
+  position: absolute;
+  inset: 0 auto 0 0;
+  height: 29px;
+  margin-block: auto;
+  border-radius: 9999px;
+  background: var(--theme-accent-soft);
+  border: 1px solid var(--theme-accent);
+  transition:
+    transform var(--motion-slide) var(--ease-settle),
+    width var(--motion-slide) var(--ease-settle);
+}
+
+.canopy-weather-icon {
+  filter: drop-shadow(0 0 8px color-mix(in srgb, currentColor 45%, transparent));
+}
+
+html[data-theme="light"] .canopy-weather-icon {
+  filter: none;
 }
 
 /* Colour transitions live only on the theme-coloured surfaces (glass shell, cards, pills).
@@ -179,16 +246,6 @@ html[data-theme="light"] .canopy-shell nav {
   background: #ffffff !important;
   border: 1px solid rgba(15, 23, 42, 0.12) !important;
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04) !important;
-}
-
-/* Inactive tabs: high contrast and readable */
-html[data-theme="light"] .canopy-shell nav button:not([style*="var(--theme-accent)"]) {
-  color: #475569 !important;
-}
-
-html[data-theme="light"] .canopy-shell nav button:not([style*="var(--theme-accent)"]):hover {
-  color: #0f172a !important;
-  background-color: rgba(15, 23, 42, 0.04) !important;
 }
 
 /* ---------- Background fills & Nested Telemetry Surfaces ---------- */

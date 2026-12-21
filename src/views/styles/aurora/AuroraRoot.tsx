@@ -20,6 +20,7 @@ import {
 } from '../../../services/hostBridge';
 import type { WeatherData } from '../../../services/weather';
 import { useMotionEnabled } from '../motion';
+import { useAppThemeMode } from '../useAppThemeMode';
 import { useThemeLightnessLock } from '../useThemeLightnessLock';
 import './aurora.css';
 import './aurora-extra.css';
@@ -178,18 +179,10 @@ const AuroraRootImpl: React.FC<AuroraRootProps> = (props) => {
   // Keep document theme tokens aligned with Aurora's light/dark mode so embedded Settings stays legible.
   useThemeLightnessLock(mode === 'light');
 
-  // Mirror app-level Light / Dark theme changes into Aurora so switching themes feels unified.
-  const prevAppThemeRef = useRef(settings.themeMode);
-  useEffect(() => {
-    if (prevAppThemeRef.current === settings.themeMode) return;
-    prevAppThemeRef.current = settings.themeMode;
-    if (settings.themeMode === 'light') setPrefs({ mode: 'light' });
-    else if (settings.themeMode === 'dark' || settings.themeMode === 'canopy') {
-      setPrefs({ mode: 'dark' });
-    } else if (settings.themeMode === 'auto') {
-      setPrefs({ mode: 'auto' });
-    }
-  }, [settings.themeMode, setPrefs]);
+  useAppThemeMode('aurora', (next) => {
+    if (next === 'adaptive') return;
+    setPrefs({ mode: next === 'canopy' ? 'dark' : next });
+  });
 
   const theme = useMemo(() => buildTheme(palette, mode, prefs.vib), [palette, mode, prefs.vib]);
   const darkTheme = useMemo(

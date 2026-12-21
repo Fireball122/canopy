@@ -230,7 +230,7 @@
   color: var(--dim);
 }
 .cs-tiling .tray .ic {
-  opacity: 0.35;
+  opacity: 0.9;
   transition:
     transform var(--t-fast),
     opacity var(--t-fast),
@@ -241,7 +241,8 @@
   font-size: 10px;
 }
 .cs-tiling .tray .ic:hover {
-  opacity: 0.8;
+  opacity: 1;
+  color: var(--sub);
 }
 .cs-tiling .tray .ic.on {
   opacity: 1;
@@ -1324,7 +1325,7 @@
 }
 .cs-tiling .day.o {
   color: var(--dim);
-  opacity: 0.5;
+  opacity: 0.85;
   font-weight: 400;
 }
 .cs-tiling .day.we {

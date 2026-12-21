@@ -11,7 +11,14 @@ export interface CommandPaletteItem {
   icon: React.ReactNode;
   run: () => void;
   keywords?: string[];
+  /** Listed only once the user types: keeps hundreds of apps out of the opening view. */
+  searchOnly?: boolean;
+  /** Interrupts the user (lock, sleep): never the first hit for a loose match. */
+  sensitive?: boolean;
 }
+
+/** Rows rendered at once; ranking puts the best matches first, so the rest is never needed. */
+const MAX_RESULTS = 40;
 
 export interface CommandPaletteProps {
   open: boolean;
@@ -105,20 +112,37 @@ function evaluateCalculation(expr: string): CalculationResult {
   }
 }
 
-function filterPaletteCommands(
+/** Lower is better; null means no match. */
+function rankText(text: string, q: string): number | null {
+  const lower = text.toLowerCase();
+  if (lower === q) return 0;
+  if (lower.startsWith(q)) return 1;
+  if (lower.split(/[^\p{L}\p{N}]+/u).some((word) => word.startsWith(q))) return 2;
+  return lower.includes(q) ? 3 : null;
+}
+
+export function filterPaletteCommands(
   commands: CommandPaletteItem[],
   query: string,
 ): CommandPaletteItem[] {
   const q = query.trim().toLowerCase();
-  if (!q) return commands;
-  return commands.filter((cmd) => {
-    if (cmd.label.toLowerCase().includes(q)) return true;
-    if (cmd.hint.toLowerCase().includes(q)) return true;
-    if (cmd.keywords?.some((k) => k.toLowerCase().includes(q))) {
-      return true;
-    }
-    return false;
-  });
+  if (!q) return commands.filter((cmd) => !cmd.searchOnly);
+  const ranked: Array<{ cmd: CommandPaletteItem; rank: number }> = [];
+  for (const cmd of commands) {
+    const ranks = [cmd.label, ...(cmd.keywords ?? [])]
+      .map((text) => rankText(text, q))
+      .filter((rank) => rank !== null);
+    let rank = ranks.length > 0 ? Math.min(...ranks) : null;
+    if (rank === null && cmd.hint.toLowerCase().includes(q)) rank = 4;
+    if (rank === null) continue;
+    // One or two typed letters plus Enter must not put the PC to sleep.
+    ranked.push({ cmd, rank: cmd.sensitive && q.length < 3 ? rank + 10 : rank });
+  }
+  // Array.sort is stable, so equal ranks keep the order the app listed them in.
+  return ranked
+    .sort((a, b) => a.rank - b.rank)
+    .slice(0, MAX_RESULTS)
+    .map(({ cmd }) => cmd);
 }
 
 export const CommandPalette: React.FC<CommandPaletteProps> = ({
@@ -299,7 +323,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             aria-autocomplete="list"
             aria-activedescendant={matches.length > 0 ? `${listId}-${activeIndex}` : undefined}
             value={query}
-            placeholder="Type a command…"
+            placeholder="Search apps, tabs, styles and actions…"
             onChange={(e) => {
               setQuery(e.target.value);
               setSelectedIndex(0);
@@ -346,7 +370,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         >
           {matches.length === 0 ? (
             <div className="px-3 py-3 text-[11px]" style={{ color: 'var(--theme-text-secondary)' }}>
-              No matching commands
+              Nothing matches “{query.trim()}”
             </div>
           ) : (
             matches.map((command, index) => {
@@ -390,6 +414,20 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
               );
             })
           )}
+        </div>
+        <div
+          className="flex items-center justify-between gap-3 px-3 py-1.5 text-[10px]"
+          style={{
+            borderTop: '1px solid var(--theme-border)',
+            color: 'var(--theme-text-secondary)',
+          }}
+        >
+          <span className="truncate">
+            Also try <code className="font-mono">= 120 * 1.08</code>,{' '}
+            <code className="font-mono">vol 40</code> or{' '}
+            <code className="font-mono">remind call mom</code>
+          </span>
+          <span className="font-mono shrink-0">↑↓ move · Enter run</span>
         </div>
       </div>
     </div>

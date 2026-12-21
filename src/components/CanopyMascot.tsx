@@ -201,7 +201,7 @@ export const CanopyMascot: React.FC<CanopyMascotProps> = ({
         <img
           src={currentSrc}
           alt="Capi - Canopy Mushroom Mascot"
-          className={`max-h-full max-w-full h-full w-auto object-contain drop-shadow-[0_4px_16px_rgba(0,0,0,0.35)] select-none ${
+          className={`max-h-full max-w-full h-full w-auto object-contain drop-shadow-[0_3px_5px_rgba(0,0,0,0.25)] select-none ${
             !isPlaying ? 'opacity-90' : 'opacity-100'
           }`}
           draggable={false}

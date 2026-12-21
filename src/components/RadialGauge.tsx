@@ -108,7 +108,6 @@ export const RadialGauge: React.FC<RadialGaugeProps> = ({
                 style={{
                   // Idle spokes follow the theme text colour so they stay visible on light cards.
                   stroke: active ? undefined : 'var(--theme-text-secondary)',
-                  transition: 'all 85ms ease-out',
                   opacity: active ? Math.min(1, 0.55 + spoke.length / (size * 0.17)) : 0.3,
                 }}
                 strokeWidth={Math.max(1.6, (size / 190) * 2.6)}
