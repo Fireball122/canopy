@@ -514,19 +514,20 @@ public partial class MainWindow : Window
                     }
                     else if (uri.AbsolutePath.StartsWith("/thumb/", StringComparison.OrdinalIgnoreCase))
                     {
-                        string filename = uri.AbsolutePath["/thumb/".Length..];
+                        string filename = Path.GetFileName(uri.LocalPath);
                         string? thumbPath = WallpaperService.ResolveThumbnailCacheFile(filename);
                         if (thumbPath is not null)
                         {
-                            var fs = new FileStream(thumbPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                            byte[] bytes = File.ReadAllBytes(thumbPath);
                             args.Response = core.Environment.CreateWebResourceResponse(
-                                fs,
+                                new MemoryStream(bytes, writable: false),
                                 200,
                                 "OK",
-                                "Content-Type: image/jpeg\r\nCache-Control: private, max-age=31536000, immutable\r\nX-Content-Type-Options: nosniff");
+                                $"Content-Type: image/jpeg\r\nContent-Length: {bytes.Length}\r\nCache-Control: private, max-age=31536000, immutable\r\nAccess-Control-Allow-Origin: https://canopy.local\r\nX-Content-Type-Options: nosniff");
                         }
                         else
                         {
+                            _log.Write($"[thumb] miss for '{filename}' (uri={uri.AbsolutePath})");
                             args.Response = core.Environment.CreateWebResourceResponse(null, 404, "Not Found", "Cache-Control: no-store");
                         }
                     }

@@ -350,7 +350,6 @@ export const WallpaperView: React.FC<WallpaperViewProps> = ({
                     }}
                     src={entry.data_url}
                     alt={friendlyTitle}
-                    crossOrigin="anonymous"
                     loading="lazy"
                     className="w-full h-full object-cover transition-[color,background-color,border-color,opacity,transform,box-shadow] duration-300 ease-out brightness-100"
                   />

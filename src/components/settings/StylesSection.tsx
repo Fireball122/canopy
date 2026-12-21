@@ -153,123 +153,69 @@ export const StylesSection: React.FC = () => {
         </div>
       </div>
 
-      {/* Style Cards Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+      {/* Compact Style Selector Rows */}
+      <div className="grid grid-cols-1 gap-2">
         {STYLES.map((style) => {
           const isActive = currentStyle === style.id;
-
           return (
-            <div
+            <button
               key={style.id}
-              className={`bento-card p-3.5 flex flex-col justify-between gap-3 transition-[color,background-color,border-color,opacity,transform,box-shadow] ${
-                isActive ? 'ring-1' : ''
-              }`}
+              type="button"
+              onClick={() => handleApplyStyle(style.id)}
+              aria-pressed={isActive}
+              className="bento-card px-3 py-2 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer hover:bg-[var(--theme-surface-hover)]"
               style={{
-                background: isActive ? 'var(--theme-card, rgba(26, 38, 29, 0.85))' : 'transparent',
-                borderColor: isActive
-                  ? 'var(--theme-accent, #74a86c)'
-                  : 'var(--theme-border, rgba(116, 168, 108, 0.22))',
+                background: isActive ? 'var(--theme-card)' : 'var(--theme-track)',
+                borderColor: isActive ? 'var(--theme-accent)' : 'var(--theme-border)',
               }}
             >
-              <div className="flex flex-col gap-2">
-                {/* Title */}
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <div
-                      className="p-1.5 rounded-lg flex items-center justify-center"
-                      style={{ background: 'var(--theme-track, rgba(116, 168, 108, 0.12))' }}
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div
+                  className="p-1.5 rounded-lg shrink-0 flex items-center justify-center"
+                  style={{ background: 'var(--theme-card)' }}
+                >
+                  {style.icon}
+                </div>
+                <div className="min-w-0">
+                  <div
+                    className="text-xs font-semibold flex items-center gap-2"
+                    style={{ color: 'var(--theme-text-primary)' }}
+                  >
+                    <span>{style.name}</span>
+                    <span
+                      className="text-[10px] font-normal truncate"
+                      style={{ color: 'var(--theme-text-secondary)' }}
                     >
-                      {style.icon}
-                    </div>
-                    <div>
-                      <h4
-                        className="text-xs font-semibold flex items-center gap-1.5"
-                        style={{ color: 'var(--theme-text, #f5efe6)' }}
-                      >
-                        {style.name}
-                        {isActive && (
-                          <span
-                            className="text-[10px] uppercase tracking-wider font-mono px-1.5 py-0.5 rounded"
-                            style={{
-                              background: 'var(--theme-accent, #74a86c)',
-                              color: 'var(--theme-on-accent, #111913)',
-                            }}
-                          >
-                            Active
-                          </span>
-                        )}
-                      </h4>
-                      <span
-                        className="text-[10px]"
-                        style={{ color: 'var(--theme-text-secondary, #9eb09a)' }}
-                      >
-                        {style.subtitle}
-                      </span>
-                    </div>
+                      {style.subtitle}
+                    </span>
+                  </div>
+                  <div
+                    className="text-[10.5px] truncate mt-0.5"
+                    style={{ color: 'var(--theme-text-secondary)' }}
+                  >
+                    {style.highlights.slice(0, 3).join(' · ')}
                   </div>
                 </div>
-
-                {/* Description */}
-                <p
-                  className="text-[11px] leading-relaxed"
-                  style={{ color: 'var(--theme-text-secondary, #9eb09a)' }}
-                >
-                  {style.description}
-                </p>
-
-                {/* Highlights */}
-                <div className="flex flex-wrap gap-1.5 pt-1">
-                  {style.highlights.map((h) => (
-                    <span
-                      key={h}
-                      className="text-[10px] px-2 py-0.5 rounded"
-                      style={{
-                        background: 'var(--theme-track, rgba(116, 168, 108, 0.12))',
-                        color: 'var(--theme-text-secondary, #9eb09a)',
-                        border: '1px solid var(--theme-border, rgba(116, 168, 108, 0.22))',
-                      }}
-                    >
-                      • {h}
-                    </span>
-                  ))}
-                </div>
               </div>
-
-              {/* Actions */}
-              <div
-                className="flex items-center justify-end gap-2 pt-2"
-                style={{ borderTop: '1px solid var(--theme-border, rgba(116, 168, 108, 0.22))' }}
+              <span
+                className="text-[10px] font-mono px-2 py-0.5 rounded-full shrink-0 border"
+                style={
+                  isActive
+                    ? {
+                        background: 'var(--theme-accent)',
+                        color: 'var(--theme-on-accent, #111913)',
+                        borderColor: 'var(--theme-accent)',
+                      }
+                    : {
+                        background: 'transparent',
+                        color: 'var(--theme-text-secondary)',
+                        borderColor: 'var(--theme-border)',
+                      }
+                }
               >
-                <button
-                  type="button"
-                  onClick={() => handleApplyStyle(style.id)}
-                  disabled={isActive}
-                  className={`text-[11px] font-medium px-3.5 py-1.5 rounded-md transition-[color,background-color,border-color,opacity,transform,box-shadow] flex items-center gap-1.5 cursor-pointer ${
-                    isActive ? 'cursor-default opacity-80' : 'hover:brightness-110 active:scale-95'
-                  }`}
-                  style={{
-                    background: isActive
-                      ? 'var(--theme-accent, #74a86c)'
-                      : 'var(--theme-surface-hover, rgba(255, 255, 255, 0.08))',
-                    color: isActive
-                      ? 'var(--theme-on-accent, #111913)'
-                      : 'var(--theme-text, #f5efe6)',
-                    border: isActive
-                      ? 'none'
-                      : '1px solid var(--theme-border, rgba(116, 168, 108, 0.22))',
-                  }}
-                >
-                  {isActive ? (
-                    <>
-                      <Check className="w-3 h-3" />
-                      Active Shell
-                    </>
-                  ) : (
-                    <>Switch to {style.name}</>
-                  )}
-                </button>
-              </div>
-            </div>
+                {isActive ? 'Active' : 'Use'}
+              </span>
+            </button>
           );
         })}
       </div>
