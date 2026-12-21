@@ -123,8 +123,9 @@ public sealed class AudioController : IDisposable, IMMNotificationClient
 
     public AudioController()
     {
+        // Defer WASAPI loopback thread creation until ResumeCapture() so hidden launches stay idle.
+        _isCapturePaused = true;
         InitializeEndpoint();
-        StartWasapiLoopbackSpectrum();
     }
 
     private void InitializeEndpoint()
@@ -771,7 +772,7 @@ public sealed class AudioController : IDisposable, IMMNotificationClient
             string defaultId = string.Empty;
             try
             {
-                var defaultDevice = enumerator.GetDefaultAudioEndpoint(dataFlow, Role.Multimedia);
+                using var defaultDevice = enumerator.GetDefaultAudioEndpoint(dataFlow, Role.Multimedia);
                 defaultId = defaultDevice?.ID ?? string.Empty;
             }
             catch (Exception ex) { DiagnosticsLog.Log($"[AudioController] GetDefaultAudioEndpoint in devices warning: {ex.Message}"); }
@@ -779,18 +780,21 @@ public sealed class AudioController : IDisposable, IMMNotificationClient
             var devices = enumerator.EnumerateAudioEndPoints(dataFlow, DeviceState.Active);
             foreach (var dev in devices)
             {
-                try
+                using (dev)
                 {
-                    bool isDefault = !string.IsNullOrEmpty(defaultId) &&
-                                     string.Equals(dev.ID, defaultId, StringComparison.OrdinalIgnoreCase);
-                    list.Add(new AudioDeviceInfo(
-                        Id: dev.ID,
-                        Name: dev.FriendlyName,
-                        IsDefault: isDefault,
-                        Flow: dataFlow == DataFlow.Render ? "render" : "capture"
-                    ));
+                    try
+                    {
+                        bool isDefault = !string.IsNullOrEmpty(defaultId) &&
+                                         string.Equals(dev.ID, defaultId, StringComparison.OrdinalIgnoreCase);
+                        list.Add(new AudioDeviceInfo(
+                            Id: dev.ID,
+                            Name: dev.FriendlyName,
+                            IsDefault: isDefault,
+                            Flow: dataFlow == DataFlow.Render ? "render" : "capture"
+                        ));
+                    }
+                    catch (Exception ex) { DiagnosticsLog.Log($"[AudioController] Add device entry warning: {ex.Message}"); }
                 }
-                catch (Exception ex) { DiagnosticsLog.Log($"[AudioController] Add device entry warning: {ex.Message}"); }
             }
         }
         catch (Exception ex) { DiagnosticsLog.Log($"[AudioController] GetAudioDevices error: {ex.Message}"); }

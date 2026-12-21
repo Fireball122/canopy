@@ -3,7 +3,6 @@ import { useState } from 'react';
 import { CANOPY_VERSION, openExternalUrl } from '../../../../services/hostBridge';
 import { SettingsView } from '../../../SettingsView';
 import { useActions, useMeta } from '../context';
-import { APPS_WS } from '../layout';
 import { ACCENT_KEYS, type AccentChoice, PAL, PALETTE_KEYS } from '../palettes';
 import { Capi, type SegOption, Segs, Slider, Tgl } from '../ui';
 
@@ -12,10 +11,7 @@ export const SettingsHostPane: React.FC = () => {
   const a = useActions();
   return (
     <div className="tl-native" data-tl-native="">
-      <SettingsView
-        onDirectoryChanged={() => a.refreshWallpapers()}
-        onStartAddQuickLaunch={() => a.goWs(APPS_WS)}
-      />
+      <SettingsView onDirectoryChanged={() => a.refreshWallpapers()} />
     </div>
   );
 };

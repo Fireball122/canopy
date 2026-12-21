@@ -11,7 +11,7 @@ import { applyThemeModeFallback } from '../../services/palette';
  */
 export function useThemeLightnessLock(shellIsLight: boolean): void {
   const { settings } = useSettings();
-  const { themeMode, glassOpacity, glassBlurStrength, customAccentColor, trueOledMode } = settings;
+  const { glassOpacity, glassBlurStrength, customAccentColor, trueOledMode } = settings;
 
   useEffect(() => {
     const root = document.documentElement;
@@ -38,14 +38,8 @@ export function useThemeLightnessLock(shellIsLight: boolean): void {
     return () => {
       observer.disconnect();
       if (!overridden) return;
-      const mode = themeMode === 'adaptive' ? 'canopy' : themeMode;
-      applyThemeModeFallback(
-        mode,
-        glassOpacity,
-        glassBlurStrength,
-        customAccentColor,
-        trueOledMode,
-      );
+      // Ask App.tsx to re-apply its live theme (preserving 'adaptive' wallpaper extraction).
+      window.dispatchEvent(new CustomEvent('canopy:refresh-theme'));
     };
-  }, [shellIsLight, themeMode, glassOpacity, glassBlurStrength, customAccentColor, trueOledMode]);
+  }, [shellIsLight, glassOpacity, glassBlurStrength, customAccentColor, trueOledMode]);
 }

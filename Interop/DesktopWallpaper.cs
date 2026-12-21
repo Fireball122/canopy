@@ -353,6 +353,9 @@ public sealed class DesktopWallpaperController : IDisposable
         }
     }
 
+    /// <summary>True when the desktop wallpaper is currently running as an active slideshow.</summary>
+    public bool IsSlideshowActive => _desktopWallpaper is not null && IsSlideshowRunning(_desktopWallpaper);
+
     /// <summary>True when the desktop wallpaper is currently being run as a slideshow.</summary>
     private static bool IsSlideshowRunning(IDesktopWallpaper wallpaper)
     {

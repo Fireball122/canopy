@@ -265,7 +265,12 @@ export function AppearanceSection({
                     boxShadow: isSelected ? '0 0 8px var(--theme-accent)' : 'none',
                   }}
                 >
-                  {isSelected && <span className="w-1.5 h-1.5 rounded-full bg-white shadow-sm" />}
+                  {isSelected && (
+                    <span
+                      className="w-1.5 h-1.5 rounded-full shadow-sm"
+                      style={{ background: c.hex === '#e4e4e7' ? '#18181b' : '#ffffff' }}
+                    />
+                  )}
                 </button>
               );
             })}
@@ -351,36 +356,16 @@ export function AppearanceSection({
                 borderColor: 'var(--theme-border, rgba(255, 255, 255, 0.15))',
               }}
             >
-              <option value={1} style={{ background: '#181825', color: '#ffffff' }}>
-                1 minute (Fast / Test)
-              </option>
-              <option value={5} style={{ background: '#181825', color: '#ffffff' }}>
-                5 minutes
-              </option>
-              <option value={10} style={{ background: '#181825', color: '#ffffff' }}>
-                10 minutes
-              </option>
-              <option value={15} style={{ background: '#181825', color: '#ffffff' }}>
-                15 minutes
-              </option>
-              <option value={30} style={{ background: '#181825', color: '#ffffff' }}>
-                30 minutes
-              </option>
-              <option value={60} style={{ background: '#181825', color: '#ffffff' }}>
-                1 hour
-              </option>
-              <option value={120} style={{ background: '#181825', color: '#ffffff' }}>
-                2 hours
-              </option>
-              <option value={360} style={{ background: '#181825', color: '#ffffff' }}>
-                6 hours
-              </option>
-              <option value={720} style={{ background: '#181825', color: '#ffffff' }}>
-                12 hours
-              </option>
-              <option value={1440} style={{ background: '#181825', color: '#ffffff' }}>
-                24 hours
-              </option>
+              <option value={1}>1 minute (Fast / Test)</option>
+              <option value={5}>5 minutes</option>
+              <option value={10}>10 minutes</option>
+              <option value={15}>15 minutes</option>
+              <option value={30}>30 minutes</option>
+              <option value={60}>1 hour</option>
+              <option value={120}>2 hours</option>
+              <option value={360}>6 hours</option>
+              <option value={720}>12 hours</option>
+              <option value={1440}>24 hours</option>
             </select>
           </SettingRow>
           <SettingRow
@@ -399,17 +384,18 @@ export function AppearanceSection({
               }}
             />
           </SettingRow>
-          <SettingRow
-            title="Per-Monitor Wallpapers"
-            description="Assign different wallpapers to each display"
-          >
-            <ToggleSwitch
-              checked={settings.wallpaperPerMonitor}
-              onChange={(val) => updateSettings({ wallpaperPerMonitor: val })}
-            />
-          </SettingRow>
         </div>
       )}
+
+      <SettingRow
+        title="Per-Monitor Wallpapers"
+        description="Assign different wallpapers to each display"
+      >
+        <ToggleSwitch
+          checked={settings.wallpaperPerMonitor}
+          onChange={(val) => updateSettings({ wallpaperPerMonitor: val })}
+        />
+      </SettingRow>
 
       {/* Mascot Customization */}
       <SettingRow

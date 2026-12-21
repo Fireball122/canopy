@@ -1325,14 +1325,29 @@ export async function getInstalledApps(force = false): Promise<InstalledAppItem[
     force ? { force: true } : undefined,
     () => FALLBACK_INSTALLED_APPS.map((item) => ({ ...item })),
   );
-  if (!Array.isArray(list) || list.length === 0) {
+  if (!Array.isArray(list)) {
+    return isWebViewHost() ? [] : FALLBACK_INSTALLED_APPS.map((item) => ({ ...item }));
+  }
+  if (list.length === 0 && !isWebViewHost()) {
     return FALLBACK_INSTALLED_APPS.map((item) => ({ ...item }));
   }
   return list;
 }
 
 export async function launchApp(target: string): Promise<boolean> {
-  return invokeBridge<boolean>('launch_app', { target, path: target }, () => true);
+  const trimmed = target.trim();
+  if (/^https?:\/\//i.test(trimmed)) {
+    return openExternalUrl(trimmed);
+  }
+  return invokeBridge<boolean>('launch_app', { target: trimmed, path: trimmed }, () => true);
+}
+
+export async function killProcess(pid: number): Promise<{ ok: boolean; error?: string }> {
+  return invokeBridge<{ ok: boolean; error?: string }>(
+    'kill_process',
+    { pid: Math.round(pid) },
+    () => ({ ok: true }),
+  );
 }
 
 export async function executePowerAction(

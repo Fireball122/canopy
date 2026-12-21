@@ -8,11 +8,12 @@ import {
   HardDrive,
   Layers,
   MemoryStick,
+  Trash2,
   Wifi,
 } from 'lucide-react';
 import type React from 'react';
 import { useEffect, useMemo, useState } from 'react';
-import type { ProcessEntry, SystemStats } from '../services/hostBridge';
+import { killProcess, type ProcessEntry, type SystemStats } from '../services/hostBridge';
 
 export interface PerformanceViewProps {
   stats: SystemStats;
@@ -324,6 +325,29 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({ stats, initial
     () => (Array.isArray(stats.top_processes) ? stats.top_processes.slice(0, 5) : []),
     [stats.top_processes],
   );
+
+  // Local kill-process confirmation state (one row armed at a time)
+  const [confirmKillPid, setConfirmKillPid] = useState<number | null>(null);
+  const [killStatus, setKillStatus] = useState<{ text: string; error: boolean } | null>(null);
+
+  const handleConfirmKill = async (proc: ProcessEntry) => {
+    setConfirmKillPid(null);
+    setKillStatus(null);
+    try {
+      const res = await killProcess(proc.pid);
+      if (res.ok) {
+        setKillStatus({ text: `Ended ${proc.name} (${proc.pid})`, error: false });
+      } else {
+        setKillStatus({ text: res.error || `Could not end ${proc.name}`, error: true });
+      }
+    } catch (error: unknown) {
+      setKillStatus({
+        text: error instanceof Error ? error.message : `Could not end ${proc.name}`,
+        error: true,
+      });
+    }
+    window.setTimeout(() => setKillStatus(null), 3500);
+  };
 
   return (
     <div className="w-full h-full flex flex-col gap-2 overflow-y-auto pr-0.5 pointer-events-auto select-none">
@@ -742,10 +766,11 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({ stats, initial
                 color: 'var(--theme-text-secondary, rgba(205, 214, 244, 0.68))',
               }}
             >
-              <span className="col-span-6">Process Name</span>
+              <span className="col-span-5">Process Name</span>
               <span className="col-span-2 text-right">PID</span>
               <span className="col-span-2 text-right">CPU %</span>
-              <span className="col-span-2 text-right">Memory</span>
+              <span className="col-span-2 text-right">Mem</span>
+              <span className="col-span-1 text-right" aria-hidden="true" />
             </div>
 
             {/* Process Rows */}
@@ -768,7 +793,7 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({ stats, initial
                   }}
                 >
                   <span
-                    className="col-span-6 truncate font-medium pr-2"
+                    className="col-span-5 truncate font-medium pr-2"
                     style={{ color: 'var(--theme-text-primary, #cdd6f4)' }}
                     title={proc.name}
                   >
@@ -790,10 +815,48 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({ stats, initial
                     className="col-span-2 text-right text-[10px]"
                     style={{ color: 'var(--theme-text-secondary)' }}
                   >
-                    {Math.round(proc.memory_mb)} MB
+                    {Math.round(proc.memory_mb)}M
+                  </span>
+                  <span className="col-span-1 flex justify-end">
+                    {confirmKillPid === proc.pid ? (
+                      <button
+                        type="button"
+                        onClick={() => void handleConfirmKill(proc)}
+                        className="px-1 py-0.5 rounded text-[9px] font-bold border pointer-events-auto cursor-pointer"
+                        style={{
+                          background: 'var(--theme-danger-soft)',
+                          borderColor: 'var(--theme-danger)',
+                          color: 'var(--theme-danger)',
+                        }}
+                        title={`Confirm ending ${proc.name}`}
+                      >
+                        End
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmKillPid(proc.pid)}
+                        aria-label={`End ${proc.name}`}
+                        title={`End ${proc.name} (PID ${proc.pid})`}
+                        className="p-0.5 rounded text-[var(--theme-text-secondary)] hover:text-[var(--theme-danger)] transition-colors pointer-events-auto cursor-pointer"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    )}
                   </span>
                 </div>
               ))}
+              {killStatus && (
+                <div
+                  role={killStatus.error ? 'alert' : 'status'}
+                  className="text-[10px] font-mono text-center pt-0.5"
+                  style={{
+                    color: killStatus.error ? 'var(--theme-danger)' : 'var(--theme-accent)',
+                  }}
+                >
+                  {killStatus.text}
+                </div>
+              )}
             </div>
           </div>
         </div>

@@ -1,5 +1,9 @@
 import { type ReactNode, useEffect, useState } from 'react';
-import { UI_STYLE_IDS, type UiStyleId } from '../../../../components/settings/styleChoices';
+import {
+  UI_STYLE_IDS,
+  UI_STYLE_META,
+  type UiStyleId,
+} from '../../../../components/settings/styleChoices';
 import { type CanopySettings, useSettings } from '../../../../context/SettingsContext';
 import {
   applyUpdate,
@@ -43,17 +47,10 @@ const NAV: ReadonlyArray<{ id: Section; icon: IconName; label: string }> = [
   { id: 'about', icon: 'info', label: 'About' },
 ];
 
-const STYLE_LABELS: Record<UiStyleId, { name: string; note: string }> = {
-  classic: { name: 'Canopy Classic', note: 'Frosted glass three-column HUD' },
-  island: { name: 'Dynamic Island', note: 'Spring-morphing pill with a magnifying dock' },
-  tiling: { name: 'Tiling Shell', note: 'Keyboard-first panes and workspaces' },
-  aurora: { name: 'Aurora Glass', note: 'Album-art mesh gradient and big type' },
-  bento: { name: 'Bento Board', note: 'Drag-and-drop widget grid with profiles' },
-};
-
-type ThemeChoice = 'canopy' | 'adaptive' | 'light' | 'auto';
+type ThemeChoice = 'canopy' | 'dark' | 'adaptive' | 'light' | 'auto';
 const THEME_OPTIONS = [
   { value: 'canopy', label: 'Canopy' },
+  { value: 'dark', label: 'Obsidian' },
   { value: 'adaptive', label: 'Adaptive' },
   { value: 'light', label: 'Light' },
   { value: 'auto', label: 'Auto' },
@@ -288,7 +285,7 @@ export const SettingsScene = () => {
 
   const accent = (settings.customAccentColor || prefs.look.accent).toLowerCase();
   const activeStyle: UiStyleId = settings.uiStyle ?? 'classic';
-  const themeChoice: ThemeChoice = settings.themeMode === 'dark' ? 'canopy' : settings.themeMode;
+  const themeChoice: ThemeChoice = settings.themeMode;
 
   return (
     <div className={`set${section === 'all' ? ' slim' : ''}`}>
@@ -342,8 +339,8 @@ export const SettingsScene = () => {
                       onClick={() => updateSettings({ uiStyle: id })}
                     >
                       <span className="sty-t">
-                        <b>{STYLE_LABELS[id].name}</b>
-                        <span>{STYLE_LABELS[id].note}</span>
+                        <b>{UI_STYLE_META[id].name}</b>
+                        <span>{UI_STYLE_META[id].blurb}</span>
                       </span>
                       <span className="sty-tag">{on ? 'Active' : 'Switch'}</span>
                     </button>

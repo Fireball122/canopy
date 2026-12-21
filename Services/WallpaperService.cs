@@ -55,17 +55,32 @@ public sealed class WallpaperService : IDisposable
         return Path.Combine(ThumbnailsCacheDirectory, $"{safeName}_{ticks}.jpg");
     }
 
-    private static string? GetOrCreateDiskThumbnailDataUrl(string filePath, string cacheFile, string safeName, out bool created)
+    /// <summary>Returns the cached JPEG thumbnail file path for a safe filename served via canopy.local/thumb/.</summary>
+    public static string? ResolveThumbnailCacheFile(string filename)
+    {
+        if (string.IsNullOrWhiteSpace(filename))
+            return null;
+
+        string leaf = Path.GetFileName(filename);
+        if (!string.Equals(leaf, filename, StringComparison.Ordinal) ||
+            !leaf.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase))
+            return null;
+
+        string fullPath = Path.Combine(ThumbnailsCacheDirectory, leaf);
+        return File.Exists(fullPath) ? fullPath : null;
+    }
+
+    private static string? GetOrCreateDiskThumbnailUrl(string filePath, string cacheFile, string safeName, out bool created)
     {
         created = false;
         try
         {
+            string url = $"https://canopy.local/thumb/{Path.GetFileName(cacheFile)}";
             if (File.Exists(cacheFile))
             {
-                byte[] cachedBytes = File.ReadAllBytes(cacheFile);
-                // An empty entry is an interrupted write; fall through and re-encode it.
-                if (cachedBytes.Length > 0)
-                    return $"data:image/jpeg;base64,{Convert.ToBase64String(cachedBytes)}";
+                var info = new FileInfo(cacheFile);
+                if (info.Length > 0)
+                    return url;
             }
 
             BitmapSource? bmp = DecodeThumbnail(filePath);
@@ -81,15 +96,17 @@ public sealed class WallpaperService : IDisposable
                 bytes = ms.ToArray();
             }
 
-            // A failed cache write still returns the freshly encoded thumbnail.
+            // Write atomically so canopy.local/thumb/ never reads a truncated JPEG.
             created = TryWriteThumbnailAtomically(cacheFile, bytes);
             if (created)
                 DeleteStaleThumbnailVariants(safeName, cacheFile);
+            if (created || File.Exists(cacheFile))
+                return url;
             return $"data:image/jpeg;base64,{Convert.ToBase64String(bytes)}";
         }
         catch (Exception ex)
         {
-            DiagnosticsLog.Log($"[WallpaperService] GetOrCreateDiskThumbnailDataUrl error: {ex.Message}");
+            DiagnosticsLog.Log($"[WallpaperService] GetOrCreateDiskThumbnailUrl error: {ex.Message}");
         }
         return null;
     }
@@ -938,7 +955,7 @@ public sealed class WallpaperService : IDisposable
                     string cacheFile = GetThumbnailCachePath(file, ticks, out string safeName);
                     thumbnailsInUse.Add(cacheFile);
 
-                    string? dataUrl = GetOrCreateDiskThumbnailDataUrl(file, cacheFile, safeName, out bool created);
+                    string? dataUrl = GetOrCreateDiskThumbnailUrl(filePath: file, cacheFile: cacheFile, safeName: safeName, out bool created);
                     createdAny |= created;
 
                     string resolution = GetImageResolution(file, ticks);

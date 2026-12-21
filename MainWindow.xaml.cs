@@ -274,7 +274,7 @@ public partial class MainWindow : Window
             }
         }
 
-        if (scaleX <= 0.0 || scaleY <= 0.0 || Math.Abs(scaleX - 1.0) < 0.001)
+        if (scaleX <= 0.0 || scaleY <= 0.0)
         {
             try
             {
@@ -412,7 +412,8 @@ public partial class MainWindow : Window
                 // WebView2 cannot reliably share a user-data folder between elevated and normal processes.
                 Win32.IsProcessElevated() ? "WebView2Data-admin" : "WebView2Data");
 
-            var envOptions = new CoreWebView2EnvironmentOptions("--disable-features=HardwareMediaKeyHandling,MediaSessionService");
+            var envOptions = new CoreWebView2EnvironmentOptions(
+                "--disable-background-networking --disable-component-update --disable-extensions --disable-sync --disable-default-apps --disable-features=HardwareMediaKeyHandling,MediaSessionService,Translate,msWebOOUI,msPdfOOUI");
             CoreWebView2Environment env = await CoreWebView2Environment.CreateAsync(null, userDataFolder, envOptions);
             await ShellWebView.EnsureCoreWebView2Async(env);
             ShellWebView.DefaultBackgroundColor = System.Drawing.Color.FromArgb(0, 0, 0, 0);
@@ -487,6 +488,7 @@ public partial class MainWindow : Window
 
             core.AddWebResourceRequestedFilter("https://canopy.local/mascot/*", CoreWebView2WebResourceContext.All);
             core.AddWebResourceRequestedFilter("https://canopy.local/art/*", CoreWebView2WebResourceContext.All);
+            core.AddWebResourceRequestedFilter("https://canopy.local/thumb/*", CoreWebView2WebResourceContext.All);
             core.WebResourceRequested += (sender, args) =>
             {
                 try
@@ -504,6 +506,24 @@ public partial class MainWindow : Window
                                 200,
                                 "OK",
                                 $"Content-Type: {art.Mime}\r\nCache-Control: private, max-age=31536000, immutable\r\nX-Content-Type-Options: nosniff");
+                        }
+                        else
+                        {
+                            args.Response = core.Environment.CreateWebResourceResponse(null, 404, "Not Found", "Cache-Control: no-store");
+                        }
+                    }
+                    else if (uri.AbsolutePath.StartsWith("/thumb/", StringComparison.OrdinalIgnoreCase))
+                    {
+                        string filename = uri.AbsolutePath["/thumb/".Length..];
+                        string? thumbPath = WallpaperService.ResolveThumbnailCacheFile(filename);
+                        if (thumbPath is not null)
+                        {
+                            var fs = new FileStream(thumbPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                            args.Response = core.Environment.CreateWebResourceResponse(
+                                fs,
+                                200,
+                                "OK",
+                                "Content-Type: image/jpeg\r\nCache-Control: private, max-age=31536000, immutable\r\nX-Content-Type-Options: nosniff");
                         }
                         else
                         {
@@ -1350,7 +1370,7 @@ public partial class MainWindow : Window
                 {
                     per_monitor_supported = _desktopWallpaper.IsSupported,
                     monitors,
-                    slideshow_enabled = intervalMs > 0,
+                    slideshow_enabled = _desktopWallpaper.IsSupported && _desktopWallpaper.IsSlideshowActive,
                     slideshow_minutes = (int)Math.Max(1, Math.Round(intervalMs / 60000.0)),
                     shuffle = _slideshowShuffle || (_desktopWallpaper.IsSupported && _desktopWallpaper.GetShuffle()),
                 };
@@ -1757,6 +1777,38 @@ public partial class MainWindow : Window
                 return launched;
             }
 
+            case "kill_process":
+            {
+                if (!TryGetInt(args, "pid", out int pid) || pid <= 4 || pid == Environment.ProcessId)
+                {
+                    return new { ok = false, error = "Refusing to terminate protected or current process." };
+                }
+                try
+                {
+                    using var proc = Process.GetProcessById(pid);
+                    string name = proc.ProcessName;
+                    if (string.Equals(name, "explorer", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(name, "csrss", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(name, "wininit", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(name, "winlogon", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(name, "services", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(name, "lsass", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(name, "smss", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(name, "dwm", StringComparison.OrdinalIgnoreCase))
+                    {
+                        return new { ok = false, error = $"Refusing to terminate critical process ({name})." };
+                    }
+                    proc.Kill(entireProcessTree: false);
+                    _log.Write($"terminated process {name} (pid {pid})");
+                    return new { ok = true, error = string.Empty };
+                }
+                catch (Exception ex)
+                {
+                    _log.WriteException($"kill_process pid={pid}", ex);
+                    return new { ok = false, error = ex.Message };
+                }
+            }
+
             case "execute_power_action":
             {
                 if (args.ValueKind == JsonValueKind.Object && args.TryGetProperty("action", out JsonElement actEl))
@@ -1785,7 +1837,7 @@ public partial class MainWindow : Window
                     }
                     else if (open && !_isExpanded)
                     {
-                        ExpandPanel(GetActiveMonitorBounds());
+                        ExpandPanel(GetPanelMonitor());
                     }
                 }
                 return null;
@@ -2390,8 +2442,12 @@ public partial class MainWindow : Window
 
             if (islandPill)
             {
-                // The Island page just mounted (or the preference changed): tell it where the window is.
-                EmitOpenState(_isExpanded);
+                // Avoid a duplicate false event when ReconcilePill is about to transition into pill mode.
+                bool willReconcileShow = !_isExpanded && PillModeActive && !_pillResident;
+                if (!willReconcileShow)
+                {
+                    EmitOpenState(_isExpanded);
+                }
             }
         }
 
@@ -2828,6 +2884,7 @@ public partial class MainWindow : Window
             await Task.Delay(100, token);
             if (!_isExpanded && !_pillResident && !_slideTargetExpanded && ShellWebView.CoreWebView2 is not null)
             {
+                ShellWebView.CoreWebView2.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Low;
                 await ShellWebView.CoreWebView2.TrySuspendAsync();
             }
         }
@@ -2859,6 +2916,7 @@ public partial class MainWindow : Window
 
         try
         {
+            ShellWebView.CoreWebView2.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Normal;
             ShellWebView.CoreWebView2.Resume();
         }
         catch (Exception ex)
@@ -3228,7 +3286,6 @@ public partial class MainWindow : Window
         bool scopeAllows = string.Equals(_triggerMonitorScope, "all", StringComparison.OrdinalIgnoreCase) || onPrimary;
         Win32.RECT evaluationMonitor = _isExpanded && _expandedMonitor.Width > 0 ? _expandedMonitor : cursorMonitor;
         int effectiveTriggerWidth = Math.Clamp(_topTriggerWidthPx, 100, evaluationMonitor.Width);
-        int centerX = evaluationMonitor.Left + (evaluationMonitor.Width / 2);
         int triggerHeight = Math.Max(26, _topTriggerHeightPx);
         bool inTopTriggerZone;
         if (!_isExpanded)
@@ -3245,7 +3302,7 @@ public partial class MainWindow : Window
         {
             // Expanded: keep open while hovering inside the card (plus margin) or the trigger band on the active panel display
             bool inTriggerBand = cursor.Y >= (evaluationMonitor.Top - 10) && cursor.Y <= (evaluationMonitor.Top + triggerHeight);
-            inTopTriggerZone = scopeAllows && inTriggerBand && Math.Abs(cursor.X - centerX) <= (effectiveTriggerWidth / 2);
+            inTopTriggerZone = scopeAllows && inTriggerBand && IsCursorInTriggerWidth(cursor.X, evaluationMonitor, effectiveTriggerWidth);
         }
         // If user set panelMonitorMode to "primary" but the primary monitor has a fullscreen game running,
         // automatically fall back to cursorMonitor so the panel can open on the non-gaming screen.
@@ -3368,7 +3425,6 @@ public partial class MainWindow : Window
         {
             Win32.RECT monitor = _expandedMonitor.Width > 0 ? _expandedMonitor : GetActiveMonitorBounds();
             int effectiveTriggerWidth = Math.Clamp(_topTriggerWidthPx, 100, monitor.Width);
-            int centerX = monitor.Left + (monitor.Width / 2);
             int triggerHeight = Math.Max(26, _topTriggerHeightPx);
             bool inTrigger = cursor.Y >= (monitor.Top - 12) &&
                              cursor.Y <= (monitor.Top + triggerHeight) &&
@@ -3470,6 +3526,13 @@ public partial class MainWindow : Window
         _slideTargetExpanded = false;
         // Re-seats the window when the monitor changed; the full-size window stays where it is.
         PositionWindowAtTopCenter(monitor, offscreen: false);
+        // Pause background polling not needed by the compact pill; WebView2 stays live in low-memory mode.
+        _audioSessions.Pause();
+        _systemMonitorService.Pause();
+        if (ShellWebView.CoreWebView2 is not null)
+        {
+            ShellWebView.CoreWebView2.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Low;
+        }
         _pillRegionTimer.Stop();
         _pillRegionTimer.Start();
     }

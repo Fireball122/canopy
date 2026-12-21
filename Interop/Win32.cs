@@ -820,7 +820,11 @@ public static class Win32
         {
             int diameter = Math.Max(2, Math.Min(right - left, bottom - top));
             IntPtr rgn = CreateRoundRectRgn(left, top, right + 1, bottom + 1, diameter, diameter);
-            SetWindowRgn(hwnd, rgn, true);
+            if (SetWindowRgn(hwnd, rgn, true) == 0 && rgn != IntPtr.Zero)
+            {
+                // Ownership passes to the window only on success; otherwise the region must be freed here.
+                _ = DeleteObject(rgn);
+            }
         }
         catch (Exception ex)
         {
@@ -859,8 +863,6 @@ public static class Win32
     {
         if (hwnd == IntPtr.Zero)
             return;
-
-        DisableNativeWindowFrameAndShadow(hwnd);
 
         long exStyle = GetWindowLongPtr(hwnd, GWL_EXSTYLE).ToInt64();
         exStyle |= WS_EX_TOOLWINDOW;

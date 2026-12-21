@@ -678,20 +678,13 @@ export const IslandCore = memo(function IslandCore({ data, actions, live }: Isla
     setMode(stayPill || !prefs.flags.expandOnSummon ? 'pill' : 'full');
   }, [panelOpen, hostOpen, stayPill, prefs.flags.expandOnSummon, setMode]);
 
-  // Tell the host whether the island keeps a pill on screen; reverts when the style is switched away.
+  // Tell the host whether the island keeps a pill on screen. App.tsx owns releasing it when
+  // switching away from Island so transient remounts never clear the saved preference.
   useEffect(() => {
     setHostConfig({ islandPill: stayPill }).catch((err: unknown) =>
       warn('could not sync pill preference', err),
     );
   }, [stayPill]);
-  useEffect(
-    () => () => {
-      setHostConfig({ islandPill: false }).catch((err: unknown) =>
-        warn('could not release pill preference', err),
-      );
-    },
-    [],
-  );
 
   // Region of the collapsed island (viewport px): the host clips the window to it while closed so
   // everything around the pill stays click-through. Grows at once, shrinks after the morph settled.

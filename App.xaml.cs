@@ -483,6 +483,7 @@ public partial class App : Application
     }
 
     private const long MaxErrorLogBytes = 1024 * 1024;
+    private static readonly object ErrorLogLock = new();
 
     private static void LogFatalError(string category, object? exceptionObject)
     {
@@ -491,15 +492,18 @@ public partial class App : Application
             string dir = System.IO.Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "Canopy");
-            System.IO.Directory.CreateDirectory(dir);
             string path = System.IO.Path.Combine(dir, "error.log");
-            var info = new System.IO.FileInfo(path);
-            if (info.Exists && info.Length > MaxErrorLogBytes)
+            lock (ErrorLogLock)
             {
-                System.IO.File.Delete(path);
-            }
+                System.IO.Directory.CreateDirectory(dir);
+                var info = new System.IO.FileInfo(path);
+                if (info.Exists && info.Length > MaxErrorLogBytes)
+                {
+                    System.IO.File.Delete(path);
+                }
 
-            System.IO.File.AppendAllText(path, $"[{DateTime.Now:O}] [{category}] {exceptionObject}\r\n");
+                System.IO.File.AppendAllText(path, $"[{DateTime.Now:O}] [{category}] {exceptionObject}\r\n");
+            }
         }
         catch
         {

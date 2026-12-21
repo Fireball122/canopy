@@ -15,6 +15,7 @@ import {
   Disc,
   FileText,
   FolderOpen,
+  Globe,
   Headphones,
   MapPin,
   Monitor,
@@ -627,7 +628,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       key={`empty-${slotIdx}`}
                       type="button"
                       onClick={() => onNavigateTab('settings')}
-                      className="w-6 h-6 rounded-md border border-dashed border-white/20 flex items-center justify-center text-white/30 hover:text-white/70 hover:border-white/40 transition-[color,background-color,border-color,opacity,transform,box-shadow] pointer-events-auto cursor-pointer"
+                      className="w-6 h-6 rounded-md border border-dashed flex items-center justify-center transition-[color,background-color,border-color,opacity,transform,box-shadow] pointer-events-auto cursor-pointer hover:border-[var(--theme-accent)]"
+                      style={{
+                        borderColor: 'var(--theme-border)',
+                        color: 'var(--theme-text-muted)',
+                      }}
                       title={`Slot ${slotIdx + 1} Empty — Click to configure in Settings`}
                     >
                       <Plus className="w-2.5 h-2.5" />
@@ -635,6 +640,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   );
                 }
                 const custom = settings.customApps?.[appId];
+                const isWebUrl = /^https?:\/\//i.test(custom?.path || '');
                 const app = QUICK_APP_CATALOGUE[appId] || {
                   label: custom?.label || appId,
                   icon: custom?.icon_data_url ? (
@@ -643,6 +649,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       alt={custom.label}
                       className="w-3.5 h-3.5 object-contain"
                     />
+                  ) : isWebUrl ? (
+                    <Globe className="w-3.5 h-3.5" />
                   ) : (
                     <AppWindow className="w-3.5 h-3.5" />
                   ),
@@ -936,7 +944,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         <div className="w-full h-3.5 flex items-end justify-center gap-0.5 px-2 my-0.5 overflow-hidden">
           {Array.from({ length: 18 }, (_, i) => {
             const rawAmp = spectrumBands[i * 2] || 0;
-            const amp = rawAmp > 0.005 ? Math.min(1, rawAmp * 2.5) : 0;
+            const sensitivity = settings.visualizerSensitivity || 1;
+            const amp = rawAmp > 0.005 ? Math.min(1, rawAmp * 2.5 * sensitivity) : 0;
             const heightPercent = Math.max(10, Math.min(100, Math.round(amp * 100)));
             return (
               <div

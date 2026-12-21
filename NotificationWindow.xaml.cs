@@ -19,6 +19,7 @@ public partial class NotificationWindow : Window
     private double _targetWidth = 380;
     private readonly TimeSpan _dismissDuration = TimeSpan.FromSeconds(6.0);
     private DateTime _dismissDueTime;
+    private DateTime _hoverStartedUtc;
     private Storyboard? _countdownStoryboard;
 
     public NotificationWindow(string message, string? title = "Canopy Reminder", string? accentColorHex = null, string? bgColorHex = null)
@@ -118,7 +119,11 @@ public partial class NotificationWindow : Window
         if (string.IsNullOrWhiteSpace(message))
             return;
 
-        Application.Current.Dispatcher.Invoke(() =>
+        var dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher is null || dispatcher.HasShutdownStarted)
+            return;
+
+        dispatcher.BeginInvoke(() =>
         {
             try
             {
@@ -133,12 +138,7 @@ public partial class NotificationWindow : Window
             }
             catch (Exception ex)
             {
-                try
-                {
-                    string p = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Canopy", "error.log");
-                    System.IO.File.AppendAllText(p, $"[{DateTime.Now:O}] [ShowNotification Error] {ex}\r\n");
-                }
-                catch (Exception logEx) { DiagnosticsLog.Log($"[NotificationWindow] Fallback log error: {logEx.Message}"); }
+                DiagnosticsLog.Log($"[NotificationWindow] ShowNotification error: {ex}");
             }
         });
     }
@@ -176,7 +176,10 @@ public partial class NotificationWindow : Window
     {
         CenterAtTopBezel();
         PlayRaindropToPillAnimation();
-        _dismissDueTime = DateTime.UtcNow.Add(_dismissDuration);
+        // Match the countdown storyboard's 420ms begin offset so bar and timer finish together.
+        TimeSpan total = _dismissDuration + TimeSpan.FromMilliseconds(420);
+        _dismissDueTime = DateTime.UtcNow.Add(total);
+        _autoDismissTimer.Interval = total;
         _autoDismissTimer.Start();
     }
 
@@ -364,13 +367,22 @@ public partial class NotificationWindow : Window
 
     private void OnMouseEnterPill(object sender, MouseEventArgs e)
     {
-        _isHovered = true;
+        if (!_isHovered)
+        {
+            _isHovered = true;
+            _hoverStartedUtc = DateTime.UtcNow;
+        }
         _autoDismissTimer.Stop();
         _countdownStoryboard?.Pause(this);
     }
 
     private void OnMouseLeavePill(object sender, MouseEventArgs e)
     {
+        if (_isHovered && _hoverStartedUtc != default)
+        {
+            _dismissDueTime += DateTime.UtcNow - _hoverStartedUtc;
+            _hoverStartedUtc = default;
+        }
         _isHovered = false;
         if (!_isClosing)
         {

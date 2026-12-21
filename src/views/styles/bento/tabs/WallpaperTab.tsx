@@ -11,7 +11,6 @@ import {
   setWallpaperDirectory,
   type WallpaperEntry,
 } from '../../../../services/hostBridge';
-import { applyThemeFromImageSrc } from '../../../../services/palette';
 import { hueOf } from '../format';
 import { Icon } from '../icons';
 import { useToast } from '../toast';
@@ -123,14 +122,6 @@ export function WallpaperTab() {
         icon: 'image',
         ms: 1800,
       });
-      if (entry.data_url) {
-        void applyThemeFromImageSrc(
-          entry.data_url,
-          settings.themeMode,
-          settings.customAccentColor,
-          settings.trueOledMode,
-        );
-      }
     } catch (error) {
       console.warn('[bento] could not apply wallpaper', error);
       toast('Could not apply that wallpaper', { icon: 'x' });

@@ -64,8 +64,28 @@ public sealed class SystemMonitorService : IDisposable
     // state it mutates (CPU times, NIC byte maps, counters, last snapshot) is guarded by this gate.
     private readonly object _sampleGate = new();
 
+    private bool _started;
+    private readonly object _startGate = new();
+
     public void Pause() => _isPaused = true;
-    public void Resume() => _isPaused = false;
+    public void Resume()
+    {
+        _isPaused = false;
+        EnsureStarted();
+    }
+
+    private void EnsureStarted()
+    {
+        lock (_startGate)
+        {
+            if (_started) return;
+            _started = true;
+        }
+        PrimeSystemTimes();
+        PrimeNetworkBytes();
+        _ = Task.Run(InitializePerformanceCounters);
+        TryStartHeavyRefresh(Environment.TickCount64);
+    }
     private ulong _prevIdleTime;
     private ulong _prevKernelTime;
     private ulong _prevUserTime;
@@ -123,10 +143,9 @@ public sealed class SystemMonitorService : IDisposable
     {
         int coreCount = Math.Max(1, Environment.ProcessorCount);
         _cachedCoreUsages = new double[coreCount];
-        PrimeSystemTimes();
-        PrimeNetworkBytes();
-        _ = Task.Run(InitializePerformanceCounters);
-        TryStartHeavyRefresh(Environment.TickCount64);
+        // Defer PerformanceCounter / WMI / NVML startup until first Resume() or Sample()
+        // so --hidden launches stay truly idle.
+        _isPaused = true;
     }
 
     private void InitializePerformanceCounters()

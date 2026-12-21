@@ -292,11 +292,14 @@ public sealed class SmtcMediaController : IDisposable
 
             if (!string.Equals(artworkKey, _lastArtworkKey, StringComparison.Ordinal))
             {
-                _lastArtworkKey = artworkKey;
-                ArtworkImage? image = await TryReadThumbnailAsync(props?.Thumbnail);
-                Volatile.Write(ref _artwork, image);
-                // Zero means "no artwork"; every new image gets a fresh id so the browser refetches it.
-                Volatile.Write(ref _artworkVersion, image is null ? 0 : Interlocked.Increment(ref _artworkCounter));
+                var (image, timedOut) = await TryReadThumbnailAsync(props?.Thumbnail);
+                if (!timedOut)
+                {
+                    _lastArtworkKey = artworkKey;
+                    Volatile.Write(ref _artwork, image);
+                    // Zero means "no artwork"; every new image gets a fresh id so the browser refetches it.
+                    Volatile.Write(ref _artworkVersion, image is null ? 0 : Interlocked.Increment(ref _artworkCounter));
+                }
             }
 
             return new SmtcMediaSnapshot(title, artist, album, isPlaying, positionSecs, durationSecs, Volatile.Read(ref _artworkVersion), sourceApp, sessions, isShuffle, repeatMode, anchorAgeSecs, playbackRate);
@@ -380,11 +383,13 @@ public sealed class SmtcMediaController : IDisposable
         return null;
     }
 
-    private static async Task<ArtworkImage?> TryReadThumbnailAsync(IRandomAccessStreamReference? thumbRef)
+    private static async Task<(ArtworkImage? Image, bool TimedOut)> TryReadThumbnailAsync(IRandomAccessStreamReference? thumbRef)
     {
         if (thumbRef is null)
-            return null;
+            return (null, false);
 
+        IRandomAccessStreamWithContentType? stream = null;
+        DataReader? reader = null;
         try
         {
             var openTask = thumbRef.OpenReadAsync().AsTask();
@@ -395,31 +400,50 @@ public sealed class SmtcMediaController : IDisposable
                 _ = openTask.ContinueWith(
                     static t => { if (t.Status == TaskStatus.RanToCompletion) t.Result.Dispose(); },
                     CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
-                return null;
+                return (null, true);
             }
 
-            using IRandomAccessStreamWithContentType stream = await openTask.ConfigureAwait(false);
+            stream = await openTask.ConfigureAwait(false);
             if (stream.Size == 0 || stream.Size > 2_000_000)
-                return null;
+                return (null, false);
 
-            using var reader = new DataReader(stream);
+            reader = new DataReader(stream);
             uint size = (uint)stream.Size;
             var loadTask = reader.LoadAsync(size).AsTask();
             var loadCompleted = await Task.WhenAny(loadTask, Task.Delay(500)).ConfigureAwait(false);
             if (loadCompleted != loadTask)
-                return null;
+            {
+                // Transfer ownership to the continuation so neither reader nor stream is disposed mid-read.
+                var pendingReader = reader;
+                var pendingStream = stream;
+                reader = null;
+                stream = null;
+                _ = loadTask.ContinueWith(
+                    _ =>
+                    {
+                        try { pendingReader.Dispose(); } catch { /* best effort cleanup */ }
+                        try { pendingStream.Dispose(); } catch { /* best effort cleanup */ }
+                    },
+                    CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+                return (null, true);
+            }
 
             await loadTask.ConfigureAwait(false);
             byte[] bytes = new byte[size];
             reader.ReadBytes(bytes);
 
             string mime = string.IsNullOrWhiteSpace(stream.ContentType) ? "image/png" : stream.ContentType;
-            return new ArtworkImage(bytes, mime);
+            return (new ArtworkImage(bytes, mime), false);
         }
         catch (Exception ex)
         {
             LogPollFailure("[SmtcMediaController] thumbnail read failed", ex);
-            return null;
+            return (null, false);
+        }
+        finally
+        {
+            reader?.Dispose();
+            stream?.Dispose();
         }
     }
 

@@ -4828,11 +4828,9 @@
   margin-bottom: 8px;
 }
 
-/* The embedded classic Settings reads the app's --theme-* tokens; map them to Bento's light palette. */
-.cs-bento[data-theme="light"] .set-all {
-  --theme-bg: hsl(var(--th) 28% 93%);
-  --theme-card: rgba(255, 255, 255, 0.62);
-  --theme-border: rgba(20, 45, 28, 0.14);
+/* The embedded classic Settings reads the app's --theme-* tokens; map them to Bento's active palette
+   in both light and dark modes so it never leaks an unrelated global accent. */
+.cs-bento .set-all {
   --theme-accent: var(--accent);
   --theme-accent-soft: color-mix(in oklab, var(--accent) 18%, transparent);
   --theme-on-accent: var(--on-accent);
@@ -4840,7 +4838,22 @@
   --theme-text-primary: var(--ink);
   --theme-text-muted: var(--muted);
   --theme-text-secondary: var(--muted);
+  color: var(--ink);
+}
+.cs-bento[data-theme="dark"] .set-all {
+  --theme-bg: transparent;
+  --theme-card: var(--glass, rgba(18, 28, 22, 0.72));
+  --theme-border: var(--line, rgba(255, 255, 255, 0.1));
+  --theme-track: rgba(255, 255, 255, 0.08);
+  --theme-surface-hover: rgba(255, 255, 255, 0.1);
+}
+.cs-bento[data-theme="light"] .set-all {
+  --theme-bg: hsl(var(--th) 28% 93%);
+  --theme-card: rgba(255, 255, 255, 0.62);
+  --theme-border: rgba(20, 45, 28, 0.14);
   --theme-track: rgba(20, 45, 28, 0.07);
   --theme-surface-hover: rgba(20, 45, 28, 0.09);
-  color: var(--ink);
+}
+.cs-bento .set-all .bento-card {
+  border-radius: var(--r-card);
 }

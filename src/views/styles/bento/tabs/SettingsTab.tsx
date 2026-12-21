@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useState } from 'react';
 import {
   isUiStyleId,
   UI_STYLE_IDS,
+  UI_STYLE_META,
   type UiStyleId,
 } from '../../../../components/settings/styleChoices';
 import { useSettings } from '../../../../context/SettingsContext';
@@ -36,13 +37,41 @@ type StyleMeta = {
   hue: number;
 };
 
-/** Picker copy per style. Keyed by the shared id contract, so a new style fails to compile here. */
+/** Picker copy per style. Shared names/blurbs from styleChoices.ts with Bento icon & hue. */
+const STYLE_VISUAL: Record<UiStyleId, { icon: IconName; hue: number }> = {
+  classic: { icon: 'monitor', hue: 112 },
+  island: { icon: 'apps', hue: 262 },
+  tiling: { icon: 'terminal', hue: 140 },
+  aurora: { icon: 'star', hue: 14 },
+  bento: { icon: 'grid', hue: 200 },
+};
+
 const STYLE_META: Record<UiStyleId, StyleMeta> = {
-  classic: { name: 'Classic', sub: 'Frosted three-column HUD', icon: 'monitor', hue: 112 },
-  island: { name: 'Island', sub: 'Morphing pill with a dock', icon: 'apps', hue: 262 },
-  tiling: { name: 'Tiling', sub: 'Keyboard-first tiled panes', icon: 'terminal', hue: 140 },
-  aurora: { name: 'Aurora', sub: 'Album-art mesh glass', icon: 'star', hue: 14 },
-  bento: { name: 'Bento', sub: 'Draggable widget board', icon: 'grid', hue: 200 },
+  classic: {
+    name: UI_STYLE_META.classic.shortName,
+    sub: UI_STYLE_META.classic.blurb,
+    ...STYLE_VISUAL.classic,
+  },
+  island: {
+    name: UI_STYLE_META.island.shortName,
+    sub: UI_STYLE_META.island.blurb,
+    ...STYLE_VISUAL.island,
+  },
+  tiling: {
+    name: UI_STYLE_META.tiling.shortName,
+    sub: UI_STYLE_META.tiling.blurb,
+    ...STYLE_VISUAL.tiling,
+  },
+  aurora: {
+    name: UI_STYLE_META.aurora.shortName,
+    sub: UI_STYLE_META.aurora.blurb,
+    ...STYLE_VISUAL.aurora,
+  },
+  bento: {
+    name: UI_STYLE_META.bento.shortName,
+    sub: UI_STYLE_META.bento.blurb,
+    ...STYLE_VISUAL.bento,
+  },
 };
 
 function StylesPanel() {

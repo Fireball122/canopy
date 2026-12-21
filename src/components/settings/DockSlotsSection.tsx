@@ -1,4 +1,4 @@
-import { AppWindow, FolderOpen, Plus, Search, X } from 'lucide-react';
+import { AppWindow, FolderOpen, Globe, Plus, Search, X } from 'lucide-react';
 import { useState } from 'react';
 import { useSettings } from '../../context/SettingsContext';
 import { getInstalledApps, type InstalledAppItem, pickExecutable } from '../../services/hostBridge';
@@ -20,6 +20,40 @@ export function DockSlotsSection() {
   const [availableApps, setAvailableApps] = useState<InstalledAppItem[]>([]);
   const [appSearchQuery, setAppSearchQuery] = useState<string>('');
   const [loadingApps, setLoadingApps] = useState<boolean>(false);
+  const [webUrl, setWebUrl] = useState<string>('');
+  const [webLabel, setWebLabel] = useState<string>('');
+  const [webError, setWebError] = useState<string>('');
+
+  const handleAddWebShortcut = () => {
+    if (pickerSlotIndex === null) return;
+    let raw = webUrl.trim();
+    if (!raw) {
+      setWebError('Enter a URL');
+      return;
+    }
+    if (!/^https?:\/\//i.test(raw)) raw = `https://${raw}`;
+    let parsed: URL;
+    try {
+      parsed = new URL(raw);
+    } catch {
+      setWebError('Enter a valid URL');
+      return;
+    }
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      setWebError('Only http/https URLs are supported');
+      return;
+    }
+    const label = webLabel.trim() || parsed.hostname.replace(/^www\./i, '');
+    const customId = `web-${parsed.hostname.toLowerCase().replace(/[^a-z0-9_-]/g, '-')}-${Date.now().toString(36)}`;
+    assignAppToSlot(pickerSlotIndex, {
+      id: customId,
+      name: label,
+      path: parsed.href,
+    });
+    setWebUrl('');
+    setWebLabel('');
+    setWebError('');
+  };
 
   const openAppPickerForSlot = async (slotIdx: number) => {
     setPickerSlotIndex(slotIdx);
@@ -230,6 +264,59 @@ export function DockSlotsSection() {
             >
               <FolderOpen className="w-3.5 h-3.5" />
             </button>
+          </div>
+
+          {/* Add Web Shortcut (http/https) */}
+          <div className="flex flex-col gap-1">
+            <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1.5 px-2 py-1 rounded-lg border bg-[var(--theme-track)] border-[var(--theme-border)] flex-1 min-w-0">
+                <Globe className="w-3 h-3 text-[var(--theme-accent)] shrink-0" />
+                <input
+                  type="url"
+                  value={webUrl}
+                  onChange={(e) => {
+                    setWebUrl(e.target.value);
+                    if (webError) setWebError('');
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') handleAddWebShortcut();
+                    if (e.key === 'Escape') setPickerSlotIndex(null);
+                  }}
+                  placeholder="Add web shortcut (e.g. github.com)"
+                  className="w-full bg-transparent text-[11px] focus:outline-none pointer-events-auto"
+                  style={{ color: 'var(--theme-text-primary)' }}
+                />
+              </div>
+              <input
+                type="text"
+                value={webLabel}
+                onChange={(e) => setWebLabel(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') handleAddWebShortcut();
+                  if (e.key === 'Escape') setPickerSlotIndex(null);
+                }}
+                placeholder="Label"
+                className="w-24 px-2 py-1 rounded-lg border bg-[var(--theme-track)] border-[var(--theme-border)] text-[11px] focus:outline-none pointer-events-auto"
+                style={{ color: 'var(--theme-text-primary)' }}
+              />
+              <button
+                type="button"
+                onClick={handleAddWebShortcut}
+                className="px-2.5 py-1 rounded-lg text-[10px] font-mono font-semibold border pointer-events-auto cursor-pointer hover:opacity-90 shrink-0"
+                style={{
+                  background: 'var(--theme-accent)',
+                  color: 'var(--theme-on-accent, #111913)',
+                  borderColor: 'var(--theme-accent)',
+                }}
+              >
+                Pin URL
+              </button>
+            </div>
+            {webError && (
+              <span className="text-[10px] font-mono" style={{ color: 'var(--theme-danger)' }}>
+                {webError}
+              </span>
+            )}
           </div>
 
           <div className="max-h-44 overflow-y-auto grid grid-cols-3 gap-1.5 pr-0.5">

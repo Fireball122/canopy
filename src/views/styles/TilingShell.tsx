@@ -29,6 +29,7 @@ import {
   triggerScreenSnip,
   type WallpaperEntry,
 } from '../../services/hostBridge';
+import { useMotionEnabled } from './motion';
 import { customAppItems, dockApps, placeInDock, runningIds } from './tiling/appModel';
 import { StatusBar, TopBar } from './tiling/Chrome';
 import { buildCommands, type CmdItem } from './tiling/commands';
@@ -274,15 +275,14 @@ const TilingCore = memo(function TilingCore(p: CoreProps) {
   /* ── tiling engine (workspaces, focus, swap, zoom, ring) ── */
   const contentRef = useRef<HTMLDivElement | null>(null);
   const ringRef = useRef<HTMLDivElement | null>(null);
-  const reduceMotion =
-    typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const motion = useMotionEnabled(smooth);
   const wsCount = WORKSPACES.filter((w) => !w.gate || settings[w.gate]).length;
   const engine = useTilingEngine({
     contentRef,
     ringRef,
     msg,
     layoutKey: `${prefs.gap}-${prefs.radius}-${prefs.titlebars}`,
-    animate: smooth && !reduceMotion,
+    animate: motion,
     wsCount,
   });
 

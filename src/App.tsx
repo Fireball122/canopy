@@ -62,6 +62,7 @@ import {
   setBrightness,
   setDesktopWallpaper,
   setDropdownOpen,
+  setHostConfig,
   setMasterVolume,
   setTopHoverTrigger,
   type WallpaperEntry,
@@ -201,9 +202,37 @@ const CanopyShellContent: React.FC = () => {
     ? devStyleOverride
     : (settings.uiStyle ?? 'classic');
   const isClassic = activeUiStyle === 'classic';
-  // Aurora, Bento and Tiling ship their own palette (Ctrl+K). Island has none, so it keeps this
-  // one (Ctrl+P) with the commands that do not depend on classic tab state.
-  const hasGlobalPalette = isClassic || activeUiStyle === 'island';
+  // Bento, Tiling and Island ship their own Ctrl+K/Ctrl+P command palette.
+  // Aurora currently uses Ctrl+K to jump to Apps search, so it keeps the global palette on Ctrl+P.
+  const hasGlobalPalette = isClassic || activeUiStyle === 'aurora';
+
+  // Preload alternate style shell chunks on idle so switching styles is instant with no blank flash.
+  useEffect(() => {
+    const preloadAll = () => {
+      void import('./views/styles/AuroraShell');
+      void import('./views/styles/BentoShell');
+      void import('./views/styles/IslandShell');
+      void import('./views/styles/TilingShell');
+    };
+    if (typeof window.requestIdleCallback === 'function') {
+      const id = window.requestIdleCallback(preloadAll, { timeout: 2500 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const id = window.setTimeout(preloadAll, 1200);
+    return () => window.clearTimeout(id);
+  }, []);
+
+  // Release the native Island pill state only when actually leaving the Island style (never on
+  // transient React StrictMode or ErrorBoundary remounts inside IslandCore).
+  const prevUiStyleRef = useRef<UiStyleId>(activeUiStyle);
+  useEffect(() => {
+    if (prevUiStyleRef.current === 'island' && activeUiStyle !== 'island') {
+      setHostConfig({ islandPill: false }).catch((err: unknown) =>
+        console.warn('[App] could not release island pill preference:', err),
+      );
+    }
+    prevUiStyleRef.current = activeUiStyle;
+  }, [activeUiStyle]);
 
   // Panel visibility sourced straight from the host events so every poll can stand down.
   const panelOpen = usePanelOpen();
@@ -299,8 +328,11 @@ const CanopyShellContent: React.FC = () => {
   const [spectrumBands, setSpectrumBands] = useState<number[]>(SILENT_BANDS);
 
   // The spectrum costs 25 RPCs/s plus a 25 Hz re-render of its consumers: poll only while audio
-  // is playing and visible (classic draws it on the Dashboard only; shells always do).
-  const spectrumWanted = shellActive && isMusicPlaying && (!isClassic || activeTab === 'dashboard');
+  // is playing and visible (shared single poller for Classic Dashboard/Media and all shells).
+  const spectrumWanted =
+    shellActive &&
+    isMusicPlaying &&
+    (!isClassic || activeTab === 'dashboard' || activeTab === 'media');
   const spectrumInFlightRef = useRef<boolean>(false);
   useEffect(() => {
     if (!spectrumWanted) {
@@ -685,6 +717,14 @@ const CanopyShellContent: React.FC = () => {
   useEffect(() => {
     void syncThemeWithActiveWallpaper(wallpapers, settings.themeMode);
   }, [settings.themeMode, wallpapers, syncThemeWithActiveWallpaper]);
+  // Shells with a lightness lock emit this on unmount so 'adaptive' wallpaper colors restore cleanly.
+  useEffect(() => {
+    const handleRefreshTheme = () => {
+      void syncThemeWithActiveWallpaper(wallpapers, settings.themeMode);
+    };
+    window.addEventListener('canopy:refresh-theme', handleRefreshTheme);
+    return () => window.removeEventListener('canopy:refresh-theme', handleRefreshTheme);
+  }, [settings.themeMode, wallpapers, syncThemeWithActiveWallpaper]);
   useEffect(() => {
     if (settings.themeMode === 'auto') {
       return initializeSystemThemeWatcher(() => {
@@ -757,7 +797,7 @@ const CanopyShellContent: React.FC = () => {
   // Only Dashboard and Media draw the playhead; ticking on other tabs re-rendered the whole shell
   // 10x per second during playback for nothing. Host snapshots still re-anchor it everywhere.
   const mediaClock = usePlaybackClock(media, {
-    enabled: shellActive && (activeTab === 'dashboard' || activeTab === 'media'),
+    enabled: shellActive && (!isClassic || activeTab === 'dashboard' || activeTab === 'media'),
   });
   const scrubPosition = mediaClock.position;
   // Wallpaper lists arrive as fresh arrays on every fetch; keep the old identity when the
@@ -1357,10 +1397,22 @@ const CanopyShellContent: React.FC = () => {
 
     return (
       <>
-        <div className={`style-frame${settings.animationsEnabled ? '' : ' no-motion'}`}>
+        <div
+          className={`style-frame${settings.animationsEnabled ? '' : ' no-motion'}`}
+          data-style={activeUiStyle}
+        >
           <ShellBoundary key={activeUiStyle} title="This style hit a problem">
-            <Suspense fallback={null}>
-              <ShellComponent {...shellProps} />
+            <Suspense
+              fallback={
+                <div
+                  className="w-full h-full"
+                  style={{ background: 'var(--theme-bg, rgba(9, 14, 11, 0.92))' }}
+                />
+              }
+            >
+              <div key={activeUiStyle} className="w-full h-full style-shell-enter">
+                <ShellComponent {...shellProps} />
+              </div>
             </Suspense>
           </ShellBoundary>
         </div>
@@ -1382,7 +1434,25 @@ const CanopyShellContent: React.FC = () => {
 
       {/* Main 850x430 Canopy Glassmorphism Dropdown Container */}
       {/* Main 850x430 Canopy Glassmorphism Dropdown Container — Always 100% visible inside window */}
-      <div className="canopy-shell canopy-dropdown canopy-dropdown-open w-full h-full mt-0 rounded-t-none rounded-b-[24px] flex flex-col justify-between overflow-hidden">
+      <div
+        className="canopy-shell canopy-dropdown canopy-dropdown-open w-full h-full mt-0 rounded-t-none rounded-b-[24px] flex flex-col justify-between overflow-hidden"
+        style={
+          {
+            '--canopy-bass':
+              isMusicPlaying && settings.animationsEnabled
+                ? Math.min(
+                    1,
+                    ((spectrumBands[0] || 0) +
+                      (spectrumBands[1] || 0) +
+                      (spectrumBands[2] || 0) +
+                      (spectrumBands[3] || 0)) *
+                      0.55 *
+                      (settings.visualizerSensitivity || 1),
+                  ).toFixed(3)
+                : '0',
+          } as React.CSSProperties
+        }
+      >
         {/* Top Centered Navigation Bar */}
         <header
           className="w-full shrink-0 flex items-center justify-between px-2.5 py-1.5 select-none relative"
@@ -1602,6 +1672,7 @@ const CanopyShellContent: React.FC = () => {
                   onSeek={handleSeek}
                   onSelectSession={handleSelectSession}
                   initialSubView={mediaSubView}
+                  spectrumBands={spectrumBands}
                 />
               </ErrorBoundary>
             )}

@@ -228,6 +228,15 @@ function applyThemeVariables(
     activeVars.card = 'rgba(12, 12, 15, 0.90)';
   }
 
+  // Apply user --glass-opacity to the panel background alpha so the opacity slider visibly works.
+  const rawOpacity = Number.parseFloat(root.style.getPropertyValue('--glass-opacity'));
+  if (Number.isFinite(rawOpacity) && rawOpacity >= 0.5 && rawOpacity <= 1) {
+    const bgMatch = activeVars.bg.match(/^rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*[\d.]+)?\)$/i);
+    if (bgMatch) {
+      activeVars.bg = `rgba(${bgMatch[1]}, ${bgMatch[2]}, ${bgMatch[3]}, ${rawOpacity.toFixed(2)})`;
+    }
+  }
+
   root.style.setProperty('--theme-bg', activeVars.bg);
   root.style.setProperty('--theme-card', activeVars.card);
   root.style.setProperty('--theme-border', activeVars.border);
@@ -246,29 +255,35 @@ function applyThemeVariables(
 
   // Compute perceived luminance of the accent color to guarantee high-contrast text
   let onAccent = '#ffffff';
-  const rgbMatch = activeVars.accent.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/i);
-  const hexMatch = activeVars.accent.match(/^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i);
-  if (rgbMatch) {
-    const lum =
-      0.299 * Number(rgbMatch[1]) + 0.587 * Number(rgbMatch[2]) + 0.114 * Number(rgbMatch[3]);
-    if (lum > 140) onAccent = '#111913';
-  } else if (hexMatch) {
-    const r = parseInt(hexMatch[1], 16);
-    const g = parseInt(hexMatch[2], 16);
-    const b = parseInt(hexMatch[3], 16);
-    const lum = 0.299 * r + 0.587 * g + 0.114 * b;
-    if (lum > 140) onAccent = '#111913';
+  const accentRgb = parseHexColor(activeVars.accent);
+  if (accentRgb && getLuminance(accentRgb[0], accentRgb[1], accentRgb[2]) > 0.35) {
+    onAccent = '#111913';
   }
   root.style.setProperty('--theme-on-accent', onAccent);
 
-  try {
-    setHostConfig({ themeAccent: activeVars.accent, themeBg: activeVars.bg }).catch((error) => {
-      console.warn('[palette] setHostConfig failed:', error);
-    });
-  } catch (error) {
-    // Non-fatal if host bridge is not ready
-    console.warn('[palette] setHostConfig threw synchronously:', error);
-  }
+  scheduleHostThemeSync(activeVars.accent, activeVars.bg);
+}
+
+let hostThemeTimer: number | null = null;
+let pendingHostTheme: { themeAccent: string; themeBg: string } | null = null;
+
+function scheduleHostThemeSync(themeAccent: string, themeBg: string): void {
+  pendingHostTheme = { themeAccent, themeBg };
+  if (hostThemeTimer !== null) return;
+  hostThemeTimer = window.setTimeout(() => {
+    hostThemeTimer = null;
+    const payload = pendingHostTheme;
+    pendingHostTheme = null;
+    if (!payload) return;
+    try {
+      setHostConfig(payload).catch((error) => {
+        console.warn('[palette] setHostConfig failed:', error);
+      });
+    } catch (error) {
+      // Non-fatal if host bridge is not ready
+      console.warn('[palette] setHostConfig threw synchronously:', error);
+    }
+  }, 120);
 }
 
 export function applyThemeModeFallback(

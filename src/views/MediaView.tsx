@@ -30,7 +30,6 @@ import {
   type AudioDeviceInfo,
   type AudioSessionEntry,
   getAudioSessions,
-  getAudioSpectrum,
   getMediaSessions,
   listAudioDevices,
   type MediaInfo,
@@ -51,6 +50,8 @@ export interface MediaViewProps {
   onSeek?: (seconds: number) => void;
   onSelectSession?: (sessionId: string) => void;
   initialSubView?: 'main' | 'lyrics' | 'mixer';
+  /** Shared 40-band spectrum from App.tsx (avoids running a second 25 Hz poller). */
+  spectrumBands?: number[];
 }
 
 interface LyricLine {
@@ -315,13 +316,12 @@ export const MediaView: React.FC<MediaViewProps> = ({
   onSeek,
   onSelectSession,
   initialSubView,
+  spectrumBands = [],
 }) => {
   const { settings } = useSettings();
   const isPlaying = Boolean(media.is_playing);
   // Whether the Canopy panel is currently expanded: no point polling the host while closed.
   const panelOpen = usePanelOpen();
-  // Guards against queueing spectrum polls when the host is slower than the 40 ms cadence.
-  const spectrumInFlightRef = useRef<boolean>(false);
 
   // The dashboard already runs the shared playhead and hands it to us through `media.position_secs`;
   // re-anchoring here keeps this view correct even if it is ever mounted on its own.
@@ -331,8 +331,6 @@ export const MediaView: React.FC<MediaViewProps> = ({
 
   // Continuous rhythmic harmonic tick (dances whenever music is playing)
   const [visualizerTick, setVisualizerTick] = useState<number>(0);
-  // Live 40-band WASAPI Loopback FFT spectrum amplitudes in [0.0, 1.0]
-  const [spectrumBands, setSpectrumBands] = useState<number[]>(() => new Array(40).fill(0));
   const resolvedArtwork = useAlbumArt(media.title, media.artist, media.artwork_url);
   // Interactive Lyrics Toggle & Synced Lyrics state
   const [showLyrics, setShowLyrics] = useState<boolean>(false);
@@ -410,47 +408,6 @@ export const MediaView: React.FC<MediaViewProps> = ({
     Map<string, { volume: number; muted: boolean; timestamp: number }>
   >(new Map());
   const mixerVolumeDebounceRef = useRef<Map<string, number>>(new Map());
-  // Poll the real 40-band WASAPI Loopback FFT spectrum only while music is playing AND the
-  // panel is expanded. A poll is skipped while the previous one is still in flight, so the
-  // host is never queued with more than one outstanding get_audio_spectrum request.
-  useEffect(() => {
-    if (!panelOpen || !isPlaying) {
-      // Paused/closed: settle on silence once; a no-op when already silent (no re-render).
-      setSpectrumBands((prev) => (prev.every((b) => b === 0) ? prev : new Array(40).fill(0)));
-      return;
-    }
-    let active = true;
-    const pollSpectrum = async () => {
-      // Same gate App uses: a hidden page has nothing to draw.
-      if (spectrumInFlightRef.current || document.visibilityState === 'hidden') return;
-      spectrumInFlightRef.current = true;
-      try {
-        const bands = await getAudioSpectrum();
-        if (active && Array.isArray(bands) && bands.length > 0) {
-          // Silence (every band under the 0.005 draw threshold) repeats every 40 ms: keep the old
-          // array so this whole view does not re-render.
-          setSpectrumBands((prev) =>
-            (prev.every((b) => b <= 0.005) && bands.every((b) => b <= 0.005)) ||
-            (prev.length === bands.length && prev.every((b, i) => b === bands[i]))
-              ? prev
-              : bands,
-          );
-        }
-      } catch (error) {
-        // Transient host read errors repeat at 25 Hz; one debug line is enough.
-        console.debug('[MediaView] Spectrum poll failed:', error);
-      } finally {
-        spectrumInFlightRef.current = false;
-      }
-    };
-    void pollSpectrum();
-    const timer = window.setInterval(pollSpectrum, 40);
-    return () => {
-      active = false;
-      window.clearInterval(timer);
-    };
-  }, [panelOpen, isPlaying]);
-
   // Harmonic wave ticker for the synthetic 'wave' visualizer: only ticks while that wave is on
   // screen, otherwise it would re-render this entire view ~22 times per second for nothing.
   const waveVisible = settings.visualizerStyle === 'wave' && !showLyrics && !showMixer;
@@ -703,7 +660,9 @@ export const MediaView: React.FC<MediaViewProps> = ({
           typeof item.duration === 'number' && item.duration > 10
             ? item.duration
             : parsed[parsed.length - 1].time + 14;
-        setInferredDuration(dur);
+        if (!controller.signal.aborted) {
+          setInferredDuration(dur);
+        }
         return {
           lines: parsed,
           label: item.syncedLyrics ? 'LRCLIB Synced' : 'LRCLIB Lyrics',

@@ -2743,6 +2743,12 @@ svg.au-ic.fill {
   --theme-surface-hover: var(--au-glass-hi);
   color: var(--theme-text-primary);
 }
+.cs-aurora[data-theme="light"] .au-s-host {
+  background: color-mix(in srgb, #ffffff 68%, var(--au-base));
+  --theme-accent: var(--au-accent-l, var(--au-accent-d));
+  --theme-on-accent: var(--au-accent-l-ink, #ffffff);
+  --theme-accent-soft: color-mix(in srgb, var(--au-accent-l, var(--au-accent-d)) 14%, transparent);
+}
 .au-s-inner {
   width: 100%;
   height: 100%;

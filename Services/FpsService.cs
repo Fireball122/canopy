@@ -302,15 +302,32 @@ public sealed class FpsService : IDisposable
 
     private void SetTarget(Process process)
     {
-        ResetTarget();
-        _targetProcess = process;
-        _targetName = process.ProcessName;
-        Volatile.Write(ref _targetPid, process.Id);
-        _log.Write($"[fps] target {_targetName} (pid {process.Id})");
+        lock (_lifecycle)
+        {
+            if (!_running)
+            {
+                process.Dispose();
+                return;
+            }
+
+            ResetTarget();
+            _targetProcess = process;
+            _targetName = process.ProcessName;
+            Volatile.Write(ref _targetPid, process.Id);
+            _log.Write($"[fps] target {_targetName} (pid {process.Id})");
+        }
     }
 
     private void UpdateTarget()
     {
+        lock (_lifecycle)
+        {
+            if (!_running)
+            {
+                return;
+            }
+        }
+
         // The frame source stays on the last game while Canopy (or the shell/browser) holds focus,
         // otherwise opening the panel over a game would immediately lose the game.
         if (_targetProcess is not null)

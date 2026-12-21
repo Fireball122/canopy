@@ -2916,6 +2916,21 @@
   min-height: 0;
   overflow: hidden;
   border-radius: var(--r-card);
+  --theme-bg: transparent;
+  --theme-card: var(--glass);
+  --theme-border: var(--line);
+  --theme-accent: var(--accent, var(--theme-accent));
+  --theme-accent-soft: color-mix(in srgb, var(--accent, #52b788) 18%, transparent);
+  --theme-text: var(--ink);
+  --theme-text-primary: var(--ink);
+  --theme-text-muted: var(--ink-2);
+  --theme-text-secondary: var(--ink-2);
+  --theme-track: var(--line);
+  --theme-surface-hover: var(--line-hi);
+  color: var(--ink);
+}
+.cs-island .set-app .bento-card {
+  border-radius: var(--r-card);
 }
 .cs-island .set-app > * {
   height: 100%;

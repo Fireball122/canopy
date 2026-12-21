@@ -2256,19 +2256,32 @@
   }
 }
 /* the page ships white-on-dark utilities; point them at the tiling palette so light themes work */
-.cs-tiling .tl-native .text-white {
+.cs-tiling .tl-native .text-white,
+.cs-tiling .tl-native .text-white\/90,
+.cs-tiling .tl-native .text-white\/80 {
   color: var(--text);
 }
+.cs-tiling .tl-native .text-white\/20,
 .cs-tiling .tl-native .text-white\/30,
 .cs-tiling .tl-native .text-white\/40,
 .cs-tiling .tl-native .text-white\/50,
-.cs-tiling .tl-native .text-white\/70 {
+.cs-tiling .tl-native .text-white\/60,
+.cs-tiling .tl-native .text-white\/70,
+.cs-tiling .tl-native .text-zinc-300,
+.cs-tiling .tl-native .text-zinc-400,
+.cs-tiling .tl-native .text-zinc-500 {
   color: var(--sub);
 }
 .cs-tiling .tl-native .hover\:text-white:hover {
   color: var(--text);
 }
+.cs-tiling .tl-native .bg-white\/\[0\.02\],
+.cs-tiling .tl-native .bg-white\/\[0\.03\],
+.cs-tiling .tl-native .bg-white\/\[0\.04\],
+.cs-tiling .tl-native .bg-white\/\[0\.06\],
+.cs-tiling .tl-native .bg-white\/\[0\.08\],
 .cs-tiling .tl-native .bg-white\/5,
+.cs-tiling .tl-native .bg-white\/10,
 .cs-tiling .tl-native .bg-black\/20,
 .cs-tiling .tl-native .bg-black\/30 {
   background-color: color-mix(in srgb, var(--text) 7%, transparent);
@@ -2276,6 +2289,8 @@
 .cs-tiling .tl-native .hover\:bg-white\/10:hover {
   background-color: color-mix(in srgb, var(--text) 12%, transparent);
 }
+.cs-tiling .tl-native .border-white\/\[0\.06\],
+.cs-tiling .tl-native .border-white\/\[0\.08\],
 .cs-tiling .tl-native .border-white\/10,
 .cs-tiling .tl-native .border-white\/20 {
   border-color: var(--line);

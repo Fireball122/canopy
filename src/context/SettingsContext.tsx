@@ -290,6 +290,33 @@ function isValidSettingValue(key: string, value: unknown): boolean {
   if (key === 'triggerWidth') {
     return typeof value === 'number' && Number.isFinite(value) && value >= MIN_TRIGGER_WIDTH;
   }
+  if (key === 'triggerHeight') {
+    return typeof value === 'number' && Number.isFinite(value) && value >= 1 && value <= 48;
+  }
+  if (key === 'triggerDelayMs' || key === 'hideDebounceMs') {
+    return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 5000;
+  }
+  if (key === 'animationDurationMs') {
+    return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 2000;
+  }
+  if (key === 'lyricOffsetMs') {
+    return typeof value === 'number' && Number.isFinite(value) && value >= -10000 && value <= 10000;
+  }
+  if (key === 'visualizerSensitivity') {
+    return typeof value === 'number' && Number.isFinite(value) && value >= 0.2 && value <= 3.0;
+  }
+  if (key === 'wallpaperSlideshowMinutes') {
+    return typeof value === 'number' && Number.isFinite(value) && value >= 1 && value <= 1440;
+  }
+  if (key === 'appScale') {
+    return typeof value === 'number' && Number.isFinite(value) && value >= 0.5 && value <= 2.0;
+  }
+  if (key === 'appWidth') {
+    return typeof value === 'number' && Number.isFinite(value) && value >= 700 && value <= 1600;
+  }
+  if (key === 'appHeight') {
+    return typeof value === 'number' && Number.isFinite(value) && value >= 360 && value <= 900;
+  }
   if (key === 'glassBlurStrength') {
     return typeof value === 'number' && Number.isFinite(value) && value >= 16 && value <= 32;
   }
@@ -504,8 +531,10 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     return () => window.removeEventListener('pagehide', flushPendingSave);
   }, []);
 
-  // Push every host-relevant setting to the native host in one message.
+  // Push every host-relevant setting to the native host in one message after host hydration so
+  // stale localStorage values never overwrite host state on startup.
   useEffect(() => {
+    if (!hydratedFromHost) return;
     void setHostConfig({
       triggerWidth: settings.triggerWidth,
       triggerHeight: settings.triggerHeight,
@@ -530,6 +559,7 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       diagnosticLogging: settings.diagnosticLogging,
     }).catch((error: unknown) => console.error('Failed to push host config:', error));
   }, [
+    hydratedFromHost,
     settings.triggerWidth,
     settings.triggerHeight,
     settings.triggerDelayMs,

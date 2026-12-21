@@ -209,13 +209,14 @@ export function usePlaybackClock(
     setPosition(core.sample());
   }, [core, hold, media]);
 
+  const isPlaying = Boolean(media.is_playing);
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || !isPlaying) return;
     const id = window.setInterval(() => {
       setPosition(core.sample());
     }, tickMs);
     return () => window.clearInterval(id);
-  }, [core, enabled, tickMs]);
+  }, [core, enabled, isPlaying, tickMs]);
 
   const seek = useCallback(
     (seconds: number) => {

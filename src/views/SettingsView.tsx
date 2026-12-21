@@ -2,7 +2,6 @@ import {
   Activity,
   AppWindow,
   Clock,
-  Compass,
   Download,
   ExternalLink,
   GitBranch,
@@ -12,7 +11,6 @@ import {
   RefreshCw,
   RotateCcw,
   Search,
-  ShieldCheck,
   Sliders,
   Sparkles,
   Upload,
@@ -55,14 +53,14 @@ export interface SettingsViewProps {
   onStartAddQuickLaunch?: () => void;
 }
 
-type SettingsCategory = 'general' | 'styles' | 'appearance' | 'hud' | 'dock' | 'trigger' | 'system';
+type SettingsCategory = 'styles' | 'hud' | 'trigger' | 'audio' | 'system';
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
   onDirectoryChanged,
   onThemeChanged,
 }) => {
   const { settings, updateSettings, resetSettings } = useSettings();
-  const [activeCategory, setActiveCategory] = useState<SettingsCategory>('general');
+  const [activeCategory, setActiveCategory] = useState<SettingsCategory>('styles');
   const [browsingFolder, setBrowsingFolder] = useState(false);
   const [importStatus, setImportStatus] = useState<string | null>(null);
   const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
@@ -205,13 +203,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const matches = (keywords: string[]) => !q || keywords.some((k) => k.toLowerCase().includes(q));
 
   const CATEGORY_TABS: Array<{ id: SettingsCategory; label: string; icon: React.ReactNode }> = [
-    { id: 'general', label: 'General', icon: <Compass className="w-3.5 h-3.5" /> },
-    { id: 'styles', label: 'Styles', icon: <Sparkles className="w-3.5 h-3.5" /> },
-    { id: 'appearance', label: 'Appearance', icon: <Palette className="w-3.5 h-3.5" /> },
-    { id: 'hud', label: 'Dashboard & HUD', icon: <AppWindow className="w-3.5 h-3.5" /> },
-    { id: 'dock', label: 'Tabs & Dock', icon: <Sliders className="w-3.5 h-3.5" /> },
-    { id: 'trigger', label: 'Trigger & Motion', icon: <Zap className="w-3.5 h-3.5" /> },
-    { id: 'system', label: 'System & Audio', icon: <Power className="w-3.5 h-3.5" /> },
+    { id: 'styles', label: 'Style & Look', icon: <Palette className="w-3.5 h-3.5" /> },
+    { id: 'hud', label: 'HUD & Dock', icon: <AppWindow className="w-3.5 h-3.5" /> },
+    { id: 'trigger', label: 'Trigger', icon: <Zap className="w-3.5 h-3.5" /> },
+    { id: 'audio', label: 'Audio & Time', icon: <Volume2 className="w-3.5 h-3.5" /> },
+    { id: 'system', label: 'System', icon: <Power className="w-3.5 h-3.5" /> },
   ];
   return (
     <div className="w-full h-full flex flex-col gap-2.5 overflow-hidden select-none pointer-events-auto">
@@ -232,7 +228,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             Preferences
           </span>
           <span
-            className="text-[10px] font-mono px-1.5 py-0.2 rounded border"
+            className="text-[10px] font-mono px-1.5 py-0.5 rounded border"
             style={{
               borderColor: 'var(--theme-border)',
               color: 'var(--theme-text-secondary)',
@@ -572,295 +568,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         ) : (
           /* Focused Category Tab View (Clean, Non-crowded) */
           <>
-            {/* 1. GENERAL TAB (PRIMARY ESSENTIALS & UPDATES) */}
-            {activeCategory === 'general' && (
-              <div className="grid grid-cols-2 gap-3.5 items-start">
-                {/* Left Column: Updates, Version & Core Startup */}
-                <div className="flex flex-col gap-3.5">
-                  <SettingSection
-                    title="Software Updates"
-                    icon={<RefreshCw className="w-4 h-4" />}
-                    badge={`v${currentVersion}`}
-                  >
-                    <SettingRow
-                      title="Canopy Version"
-                      description={
-                        updateInfo?.updateAvailable
-                          ? `Update ready: v${updateInfo.latestVersion} (Current: v${currentVersion})`
-                          : updateInfo?.error
-                            ? `Couldn't check for updates (v${currentVersion} installed)`
-                            : `You are on the latest build (v${currentVersion})`
-                      }
-                    >
-                      <div className="flex items-center gap-2">
-                        {updateInfo?.updateAvailable ? (
-                          <button
-                            type="button"
-                            disabled={applyingUpdate}
-                            onClick={handleApplyUpdate}
-                            className="px-3 py-1.5 rounded-xl text-xs font-semibold border flex items-center gap-1.5 transition-[color,background-color,border-color,opacity,transform,box-shadow] shadow-md active:scale-95 pointer-events-auto cursor-pointer animate-pulse"
-                            style={{
-                              background: 'var(--theme-accent, #16a34a)',
-                              color: 'var(--theme-on-accent, #ffffff)',
-                              borderColor: 'var(--theme-accent, #16a34a)',
-                            }}
-                          >
-                            <Download className="w-3.5 h-3.5" />
-                            <span>
-                              {applyingUpdate
-                                ? 'Updating...'
-                                : `Update to v${updateInfo.latestVersion}`}
-                            </span>
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            disabled={checkingUpdate}
-                            onClick={handleManualCheckUpdate}
-                            className="px-3 py-1.5 rounded-xl text-xs font-mono border flex items-center gap-1.5 transition-[color,background-color,border-color,opacity,transform,box-shadow] hover:bg-[var(--theme-track)] active:scale-95 pointer-events-auto cursor-pointer"
-                            style={{
-                              borderColor: 'var(--theme-border)',
-                              color: 'var(--theme-text-primary)',
-                            }}
-                          >
-                            <RefreshCw
-                              className={`w-3 h-3 ${checkingUpdate ? 'animate-spin' : ''}`}
-                            />
-                            <span>{checkingUpdate ? 'Checking...' : 'Check for Updates'}</span>
-                          </button>
-                        )}
-                      </div>
-                    </SettingRow>
-
-                    {updateStatus && (
-                      <div
-                        role={updateStatus.error ? 'alert' : 'status'}
-                        className={`text-[10px] font-mono text-center pt-0.5`}
-                        style={{
-                          color: updateStatus.error ? 'var(--theme-danger)' : 'var(--theme-accent)',
-                        }}
-                      >
-                        {updateStatus.text}
-                      </div>
-                    )}
-
-                    <SettingRow
-                      title="GitHub Repository"
-                      description="View release notes, changelogs, and issues"
-                    >
-                      <button
-                        type="button"
-                        onClick={() =>
-                          void openExternalUrl(
-                            updateInfo?.releaseUrl || 'https://github.com/Fireball122/canopy',
-                          )
-                        }
-                        className="px-3 py-1.5 rounded-xl text-xs font-mono border flex items-center gap-1.5 transition-[color,background-color,border-color,opacity,transform,box-shadow] hover:bg-[var(--theme-track)] hover:scale-[1.02] active:scale-95 pointer-events-auto cursor-pointer"
-                        style={{
-                          borderColor: 'var(--theme-border)',
-                          color: 'var(--theme-text-primary)',
-                        }}
-                      >
-                        <span>Fireball122/canopy</span>
-                        <ExternalLink className="w-3 h-3 text-[var(--theme-accent)]" />
-                      </button>
-                    </SettingRow>
-                  </SettingSection>
-
-                  <SettingSection
-                    title="Startup & Window Behavior"
-                    icon={<Power className="w-4 h-4" />}
-                    badge="Windows Integration"
-                  >
-                    <SettingRow
-                      title="Launch on Windows Boot"
-                      description="Start minimized in system tray when Windows boots"
-                    >
-                      <ToggleSwitch
-                        checked={settings.launchOnStartup}
-                        onChange={handleToggleStartup}
-                      />
-                    </SettingRow>
-
-                    <SettingRow
-                      title="Top Bezel Hover Trigger"
-                      description="Slide down HUD when moving cursor to top edge"
-                    >
-                      <ToggleSwitch
-                        checked={settings.topHoverTrigger}
-                        onChange={(val) => updateSettings({ topHoverTrigger: val })}
-                      />
-                    </SettingRow>
-
-                    <SettingRow
-                      title="Screen Position Anchor"
-                      description="Where the overlay aligns at the top of the monitor"
-                    >
-                      <SegmentedChoice
-                        options={[
-                          { id: 'top-center', label: 'Center' },
-                          { id: 'top-left', label: 'Left' },
-                          { id: 'top-right', label: 'Right' },
-                        ]}
-                        value={settings.panelAnchor || 'top-center'}
-                        onChange={(val) => updateSettings({ panelAnchor: val })}
-                      />
-                    </SettingRow>
-
-                    <SettingRow
-                      title="Display Monitor Target"
-                      description="Which screen the overlay attaches to"
-                    >
-                      <SegmentedChoice
-                        options={[
-                          { id: 'cursor', label: 'Active (Cursor)' },
-                          { id: 'primary', label: 'Primary Only' },
-                        ]}
-                        value={settings.panelMonitorMode || 'cursor'}
-                        onChange={(val) => updateSettings({ panelMonitorMode: val })}
-                      />
-                    </SettingRow>
-                  </SettingSection>
-                </div>
-
-                {/* Right Column: Theme Quick Switch, Diagnostics & Compatibility */}
-                <div className="flex flex-col gap-3.5">
-                  <SettingSection
-                    title="Appearance & Theme"
-                    icon={<Palette className="w-4 h-4" />}
-                    badge={settings.themeMode.toUpperCase()}
-                  >
-                    <SettingRow
-                      title="Theme Mode"
-                      description="Switch between signature Canopy, Adaptive, Dark OLED, and Light"
-                    >
-                      <SegmentedChoice
-                        options={[
-                          { id: 'canopy', label: 'Canopy' },
-                          { id: 'dark', label: 'Dark' },
-                          { id: 'light', label: 'Light' },
-                          { id: 'auto', label: 'Auto' },
-                        ]}
-                        value={settings.themeMode}
-                        onChange={(val) => {
-                          updateSettings({ themeMode: val });
-                          onThemeChanged?.();
-                        }}
-                      />
-                    </SettingRow>
-
-                    <SettingRow
-                      title="Smooth Animations"
-                      description="Hardware-accelerated slide and fade transitions"
-                    >
-                      <ToggleSwitch
-                        checked={settings.animationsEnabled !== false}
-                        onChange={(val) => updateSettings({ animationsEnabled: val })}
-                      />
-                    </SettingRow>
-
-                    <SettingRow
-                      title="Deep Sleep When Parked"
-                      description="Suspend WebView2 execution when closed to free CPU/RAM"
-                    >
-                      <ToggleSwitch
-                        checked={settings.suspendWebViewWhenClosed}
-                        onChange={(val) => updateSettings({ suspendWebViewWhenClosed: val })}
-                      />
-                    </SettingRow>
-                  </SettingSection>
-
-                  <SettingSection
-                    title="Device & Environment"
-                    icon={<ShieldCheck className="w-4 h-4" />}
-                    badge="Universal Win32"
-                  >
-                    <div
-                      className="p-2.5 rounded-xl border flex flex-col gap-2 text-xs"
-                      style={{
-                        background: 'var(--theme-track)',
-                        borderColor: 'var(--theme-border)',
-                      }}
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="font-mono text-[10.5px] text-[var(--theme-text-secondary)]">
-                          Compatibility
-                        </span>
-                        <span className="font-semibold text-emerald-500 flex items-center gap-1">
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                          Windows 10 / 11 Verified
-                        </span>
-                      </div>
-                      <div className="flex items-center justify-between">
-                        <span className="font-mono text-[10.5px] text-[var(--theme-text-secondary)]">
-                          DPI Scaling
-                        </span>
-                        <span className="font-mono text-[10.5px] text-[var(--theme-text-primary)]">
-                          PerMonitorV2 Native
-                        </span>
-                      </div>
-                      <div className="flex items-center justify-between">
-                        <span className="font-mono text-[10.5px] text-[var(--theme-text-secondary)]">
-                          UI Runtime
-                        </span>
-                        <span className="font-mono text-[10.5px] text-[var(--theme-text-primary)]">
-                          WebView2 Evergreen
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center justify-between pt-1 border-t border-[var(--theme-border)]">
-                      <button
-                        type="button"
-                        onClick={() => void openLogFolder()}
-                        className="px-3 py-1.5 rounded-xl text-xs font-mono border flex items-center gap-1.5 transition-[color,background-color,border-color,opacity,transform,box-shadow] hover:bg-[var(--theme-track)] pointer-events-auto cursor-pointer"
-                        style={{
-                          borderColor: 'var(--theme-border)',
-                          color: 'var(--theme-text-primary)',
-                        }}
-                      >
-                        <Activity className="w-3.5 h-3.5" />
-                        <span>Diagnostics Log</span>
-                      </button>
-
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={exportSettingsJson}
-                          className="px-3 py-1.5 rounded-xl text-xs font-mono border flex items-center gap-1.5 transition-[color,background-color,border-color,opacity,transform,box-shadow] hover:bg-[var(--theme-track)] pointer-events-auto cursor-pointer"
-                          style={{
-                            borderColor: 'var(--theme-border)',
-                            color: 'var(--theme-text-primary)',
-                          }}
-                          title="Export settings JSON"
-                        >
-                          <Download className="w-3.5 h-3.5" />
-                          <span>Backup</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => fileInputRef.current?.click()}
-                          className="px-3 py-1.5 rounded-xl text-xs font-mono border flex items-center gap-1.5 transition-[color,background-color,border-color,opacity,transform,box-shadow] hover:bg-[var(--theme-track)] pointer-events-auto cursor-pointer"
-                          style={{
-                            borderColor: 'var(--theme-border)',
-                            color: 'var(--theme-text-primary)',
-                          }}
-                          title="Restore settings JSON"
-                        >
-                          <Upload className="w-3.5 h-3.5" />
-                          <span>Restore</span>
-                        </button>
-                      </div>
-                    </div>
-                  </SettingSection>
-                </div>
-              </div>
-            )}
-
-            {/* 2. APPEARANCE TAB */}
-            {activeCategory === 'appearance' && (
+            {/* 1. STYLE & LOOK (Styles + Appearance combined) */}
+            {activeCategory === 'styles' && (
               <div className="flex flex-col gap-3.5">
+                <StylesSection />
                 <AppearanceSection
                   onThemeChanged={onThemeChanged}
                   onBrowseWallpaperFolder={handleBrowseWallpaperDirectory}
@@ -1019,91 +730,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </SettingSection>
 
                   <SettingSection
-                    title="Time & Weather"
-                    icon={<Clock className="w-4 h-4" />}
-                    badge="Regional"
-                  >
-                    <SettingRow title="Clock Format" description="Choose 12-hour or 24-hour clock">
-                      <SegmentedChoice
-                        options={[
-                          { id: '12h', label: '12-Hour' },
-                          { id: '24h', label: '24-Hour' },
-                        ]}
-                        value={settings.clockFormat}
-                        onChange={(val) => updateSettings({ clockFormat: val })}
-                      />
-                    </SettingRow>
-
-                    <SettingRow
-                      title="Show Seconds"
-                      description="Live second counter ticker on Dashboard clock"
-                    >
-                      <ToggleSwitch
-                        checked={settings.showSeconds}
-                        onChange={(val) => updateSettings({ showSeconds: val })}
-                      />
-                    </SettingRow>
-
-                    <SettingRow title="First Day of Week" description="Calendar week alignment">
-                      <SegmentedChoice
-                        options={[
-                          { id: 'sunday', label: 'Sun' },
-                          { id: 'monday', label: 'Mon' },
-                        ]}
-                        value={settings.calendarFirstDay}
-                        onChange={(val) => updateSettings({ calendarFirstDay: val })}
-                      />
-                    </SettingRow>
-
-                    <SettingRow
-                      title="Temperature Unit"
-                      description="Fahrenheit (°F) or Celsius (°C)"
-                    >
-                      <SegmentedChoice
-                        options={[
-                          { id: 'fahrenheit', label: '°F' },
-                          { id: 'celsius', label: '°C' },
-                        ]}
-                        value={settings.temperatureUnit}
-                        onChange={(val) => updateSettings({ temperatureUnit: val })}
-                      />
-                    </SettingRow>
-
-                    <SettingRow
-                      title="Weather Location"
-                      description="Automatic IP-based or manual city"
-                    >
-                      <SegmentedChoice
-                        options={[
-                          { id: 'auto', label: 'Auto IP' },
-                          { id: 'manual', label: 'Manual' },
-                        ]}
-                        value={settings.weatherLocationMode}
-                        onChange={(val) => updateSettings({ weatherLocationMode: val })}
-                      />
-                    </SettingRow>
-
-                    {settings.weatherLocationMode === 'manual' && (
-                      <SettingRow title="Manual City" description="City name for weather lookup">
-                        <input
-                          type="text"
-                          value={settings.manualCityName || ''}
-                          onChange={(e) => updateSettings({ manualCityName: e.target.value })}
-                          placeholder="e.g. Denver, CO"
-                          className="px-2.5 py-1 rounded-lg text-xs font-mono border bg-[var(--theme-track)] text-[var(--theme-text-primary)] border-[var(--theme-border)] outline-none w-36"
-                        />
-                      </SettingRow>
-                    )}
-                  </SettingSection>
-                </div>
-              </div>
-            )}
-
-            {/* 3. TABS & DOCK TAB */}
-            {activeCategory === 'dock' && (
-              <div className="grid grid-cols-2 gap-3.5 items-start">
-                <div className="flex flex-col gap-3.5">
-                  <SettingSection
                     title="Navigation Tabs"
                     icon={<Sliders className="w-4 h-4" />}
                     badge="Header Bar"
@@ -1216,6 +842,94 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </div>
             )}
 
+            {/* 3. AUDIO & TIME TAB */}
+            {activeCategory === 'audio' && (
+              <div className="grid grid-cols-2 gap-3.5 items-start">
+                <div className="flex flex-col gap-3.5">
+                  <AudioSection />
+                </div>
+                <div className="flex flex-col gap-3.5">
+                  <SettingSection
+                    title="Time & Weather"
+                    icon={<Clock className="w-4 h-4" />}
+                    badge="Regional"
+                  >
+                    <SettingRow title="Clock Format" description="Choose 12-hour or 24-hour clock">
+                      <SegmentedChoice
+                        options={[
+                          { id: '12h', label: '12-Hour' },
+                          { id: '24h', label: '24-Hour' },
+                        ]}
+                        value={settings.clockFormat}
+                        onChange={(val) => updateSettings({ clockFormat: val })}
+                      />
+                    </SettingRow>
+
+                    <SettingRow
+                      title="Show Seconds"
+                      description="Live second counter ticker on Dashboard clock"
+                    >
+                      <ToggleSwitch
+                        checked={settings.showSeconds}
+                        onChange={(val) => updateSettings({ showSeconds: val })}
+                      />
+                    </SettingRow>
+
+                    <SettingRow title="First Day of Week" description="Calendar week alignment">
+                      <SegmentedChoice
+                        options={[
+                          { id: 'sunday', label: 'Sun' },
+                          { id: 'monday', label: 'Mon' },
+                        ]}
+                        value={settings.calendarFirstDay}
+                        onChange={(val) => updateSettings({ calendarFirstDay: val })}
+                      />
+                    </SettingRow>
+
+                    <SettingRow
+                      title="Temperature Unit"
+                      description="Fahrenheit (°F) or Celsius (°C)"
+                    >
+                      <SegmentedChoice
+                        options={[
+                          { id: 'fahrenheit', label: '°F' },
+                          { id: 'celsius', label: '°C' },
+                        ]}
+                        value={settings.temperatureUnit}
+                        onChange={(val) => updateSettings({ temperatureUnit: val })}
+                      />
+                    </SettingRow>
+
+                    <SettingRow
+                      title="Weather Location"
+                      description="Automatic IP-based or manual city"
+                    >
+                      <SegmentedChoice
+                        options={[
+                          { id: 'auto', label: 'Auto IP' },
+                          { id: 'manual', label: 'Manual' },
+                        ]}
+                        value={settings.weatherLocationMode}
+                        onChange={(val) => updateSettings({ weatherLocationMode: val })}
+                      />
+                    </SettingRow>
+
+                    {settings.weatherLocationMode === 'manual' && (
+                      <SettingRow title="Manual City" description="City name for weather lookup">
+                        <input
+                          type="text"
+                          value={settings.manualCityName || ''}
+                          onChange={(e) => updateSettings({ manualCityName: e.target.value })}
+                          placeholder="e.g. Denver, CO"
+                          className="px-2.5 py-1 rounded-lg text-xs font-mono border bg-[var(--theme-track)] text-[var(--theme-text-primary)] border-[var(--theme-border)] outline-none w-36"
+                        />
+                      </SettingRow>
+                    )}
+                  </SettingSection>
+                </div>
+              </div>
+            )}
+
             {/* 4. TRIGGER & MOTION TAB */}
             {activeCategory === 'trigger' && (
               <div className="grid grid-cols-2 gap-3.5 items-start">
@@ -1291,8 +1005,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             {activeCategory === 'system' && (
               <div className="grid grid-cols-2 gap-3.5 items-start">
                 <div className="flex flex-col gap-3.5">
-                  <AudioSection />
-
                   <SettingSection
                     title="Notifications & Alerts"
                     icon={<Sparkles className="w-4 h-4" />}
@@ -1400,23 +1112,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           <Upload className="w-3.5 h-3.5" />
                           <span>Restore</span>
                         </button>
-                        <input
-                          ref={fileInputRef}
-                          type="file"
-                          accept=".json"
-                          onChange={handleImportJson}
-                          className="hidden"
-                        />
                       </div>
                     </div>
-                    {importStatus && (
-                      <div
-                        role="status"
-                        className="text-[10px] font-mono text-center text-[var(--theme-accent)]"
-                      >
-                        {importStatus}
-                      </div>
-                    )}
                   </SettingSection>
 
                   <SettingSection
@@ -1460,7 +1157,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                             type="button"
                             disabled={applyingUpdate}
                             onClick={handleApplyUpdate}
-                            className="px-3 py-1.5 rounded-xl text-xs font-semibold border flex items-center gap-1.5 transition-[color,background-color,border-color,opacity,transform,box-shadow] shadow-md active:scale-95 pointer-events-auto cursor-pointer animate-pulse"
+                            className="px-3 py-1.5 rounded-xl text-xs font-semibold border flex items-center gap-1.5 transition-[color,background-color,border-color,opacity,transform,box-shadow] shadow-md active:scale-95 pointer-events-auto cursor-pointer"
                             style={{
                               background: 'var(--theme-accent, #74a86c)',
                               color: 'var(--theme-on-accent, #111913)',
@@ -1509,11 +1206,26 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </div>
               </div>
             )}
-            {/* 6. STYLES TAB (LAYOUT PARADIGMS) */}
-            {activeCategory === 'styles' && <StylesSection />}
           </>
         )}
       </div>
+      {/* Shared hidden file input so Restore works from both General and System tabs */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".json"
+        onChange={handleImportJson}
+        className="hidden"
+      />
+      {importStatus && (
+        <div
+          role="status"
+          className="text-[10px] font-mono text-center pt-1 shrink-0"
+          style={{ color: 'var(--theme-accent)' }}
+        >
+          {importStatus}
+        </div>
+      )}
     </div>
   );
 };
