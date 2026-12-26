@@ -24,8 +24,9 @@ public static class HostPreferences
                 _ => true,
             };
         }
-        catch
+        catch (Exception ex)
         {
+            DiagnosticsLog.Log($"[HostPreferences] could not read show-on-launch preference: {ex.Message}");
             return true;
         }
     }
@@ -37,9 +38,10 @@ public static class HostPreferences
             using RegistryKey? key = Registry.CurrentUser.CreateSubKey(RegistryPath, writable: true);
             key?.SetValue(ShowPanelOnLaunchValue, enabled ? 1 : 0, RegistryValueKind.DWord);
         }
-        catch
+        catch (Exception ex)
         {
             // A non-writable profile should not prevent the settings UI from responding.
+            DiagnosticsLog.Log($"[HostPreferences] could not save show-on-launch preference: {ex.Message}");
         }
     }
 

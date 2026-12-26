@@ -15,7 +15,7 @@ namespace Canopy.Services;
 public sealed record ProcessSnapshot(
     string name,
     int pid,
-    double cpu_usage,
+    double? cpu_usage,
     double memory_mb);
 
 public sealed record InstalledAppSnapshot(
@@ -103,6 +103,9 @@ public sealed class SystemMonitorService : IDisposable
     private Dictionary<string, (long Rx, long Tx)> _prevNicBytes = new(StringComparer.Ordinal);
     private Dictionary<string, (long Rx, long Tx)> _nextNicBytes = new(StringComparer.Ordinal);
     private long _prevNetTick;
+    private long _lastCpuSampleTick;
+    /// <summary>A baseline older than this comes from before the panel was closed.</summary>
+    private const long MaxBaselineAgeMs = 15_000;
     private double _lastNetDownKbps;
     private double _lastNetUpKbps;
     private IReadOnlyList<InstalledAppSnapshot>? _cachedInstalledApps;
@@ -290,7 +293,8 @@ public sealed class SystemMonitorService : IDisposable
             try
             {
                 if (nic.OperationalStatus != OperationalStatus.Up ||
-                    nic.NetworkInterfaceType == NetworkInterfaceType.Loopback)
+                    nic.NetworkInterfaceType == NetworkInterfaceType.Loopback ||
+                    IsVirtualAdapter(nic))
                 {
                     continue;
                 }
@@ -305,6 +309,18 @@ public sealed class SystemMonitorService : IDisposable
         }
     }
 
+    private static readonly string[] VirtualAdapterMarkers =
+        ["Virtual", "Hyper-V", "WSL", "Tailscale", "WARP", "Wintun", "TAP", "VPN", "Tunnel", "Wi-Fi Direct"];
+
+    /// <summary>
+    /// VPN tunnels and virtual switches. Their traffic also crosses a physical adapter, so counting
+    /// both would double it.
+    /// </summary>
+    public static bool IsVirtualAdapter(NetworkInterface nic) =>
+        nic.Name.StartsWith("vEthernet", StringComparison.OrdinalIgnoreCase) ||
+        nic.Name.Contains("WSL", StringComparison.OrdinalIgnoreCase) ||
+        VirtualAdapterMarkers.Any(marker => nic.Description.Contains(marker, StringComparison.OrdinalIgnoreCase));
+
     private (double DownKbps, double UpKbps) SampleNetworkKbps()
     {
         long now = Environment.TickCount64;
@@ -315,6 +331,16 @@ public sealed class SystemMonitorService : IDisposable
         }
 
         ReadNetworkBytes(_nextNicBytes);
+        if (elapsedMs > MaxBaselineAgeMs)
+        {
+            // First sample after the panel was closed: only a new baseline, not hours averaged.
+            (_prevNicBytes, _nextNicBytes) = (_nextNicBytes, _prevNicBytes);
+            _prevNetTick = now;
+            _lastNetDownKbps = 0;
+            _lastNetUpKbps = 0;
+            return (0, 0);
+        }
+
         long diffRx = 0;
         long diffTx = 0;
         foreach (var (id, current) in _nextNicBytes)
@@ -350,6 +376,15 @@ public sealed class SystemMonitorService : IDisposable
         if (_isPaused && _lastSnapshot.HasValue)
             return _lastSnapshot.Value;
 
+        long sampleTick = Environment.TickCount64;
+        if (sampleTick - _lastCpuSampleTick > MaxBaselineAgeMs)
+        {
+            // Rate counters cover the time since the previous read, so re-read them over a short window.
+            SampleCpuPercent();
+            SampleCoreUsages();
+            Thread.Sleep(250);
+        }
+        _lastCpuSampleTick = sampleTick;
         double cpuPercent = Math.Clamp(SampleCpuPercent(), 0.0, 100.0);
         (double usedGb, double totalGb, double ramPercent) = SampleMemory();
         (double diskUsedGb, double diskTotalGb, double diskPercent) = SampleDisk();
@@ -445,7 +480,8 @@ public sealed class SystemMonitorService : IDisposable
                     currentPids.Add(p.Id);
                     double memMb = Math.Round(p.WorkingSet64 / (1024.0 * 1024.0), 1);
 
-                    double cpuPercent = 0.0;
+                    // Unknown until two readings exist, and for good for protected processes.
+                    double? cpuPercent = null;
                     if (!_inaccessiblePids.Contains(p.Id))
                     {
                         try
@@ -454,7 +490,7 @@ public sealed class SystemMonitorService : IDisposable
                             if (_processCpuHistory.TryGetValue(p.Id, out var prev))
                             {
                                 double deltaMs = nowTick - prev.SampleTick;
-                                if (deltaMs > 250)
+                                if (deltaMs is > 250 and <= MaxBaselineAgeMs)
                                 {
                                     double cpuDeltaMs = (totalTime - prev.TotalTime).TotalMilliseconds;
                                     cpuPercent = Math.Round(Math.Clamp((cpuDeltaMs / (deltaMs * coreCount)) * 100.0, 0.0, 100.0), 1);
@@ -466,12 +502,10 @@ public sealed class SystemMonitorService : IDisposable
                         {
                             // Protected OS process: remember it so we don't keep throwing every 2.5s.
                             _inaccessiblePids.Add(p.Id);
-                            cpuPercent = 0.0;
                         }
                         catch (Exception ex)
                         {
                             Log.WriteException("ProcessCpuTime", ex);
-                            cpuPercent = 0.0;
                         }
                     }
 
@@ -492,10 +526,8 @@ public sealed class SystemMonitorService : IDisposable
                 var stale = _processCpuHistory.Keys.Where(pid => !currentPids.Contains(pid)).ToList();
                 foreach (var pid in stale) _processCpuHistory.Remove(pid);
             }
-            if (_inaccessiblePids.Count > 600)
-            {
-                _inaccessiblePids.RemoveWhere(pid => !currentPids.Contains(pid));
-            }
+            // Every pass: Windows reuses pids, and a normal app must not inherit a protected one's flag.
+            _inaccessiblePids.IntersectWith(currentPids);
 
             var topProcesses = top
                 .OrderByDescending(x => x.cpu_usage)
@@ -1030,6 +1062,16 @@ public sealed class SystemMonitorService : IDisposable
             return false;
 
         string trimmed = target.Trim();
+        // The default dock slot. VS Code only puts a "code.cmd" shim on PATH, which would flash a console.
+        if (trimmed.Equals("code", StringComparison.OrdinalIgnoreCase))
+        {
+            string[] roots =
+            [
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs"),
+                Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            ];
+            trimmed = roots.Select(root => Path.Combine(root, "Microsoft VS Code", "Code.exe")).FirstOrDefault(File.Exists) ?? trimmed;
+        }
 
         if (Path.IsPathRooted(trimmed))
         {
@@ -1290,14 +1332,13 @@ public sealed class SystemMonitorService : IDisposable
         try
         {
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(8));
-            byte[] bytes = Encoding.Unicode.GetBytes(trimmed);
-            string encoded = Convert.ToBase64String(bytes);
-
             var psi = new ProcessStartInfo
             {
                 FileName = powershellPath,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
+                StandardOutputEncoding = Encoding.UTF8,
+                StandardErrorEncoding = Encoding.UTF8,
                 UseShellExecute = false,
                 CreateNoWindow = true
             };
@@ -1305,8 +1346,9 @@ public sealed class SystemMonitorService : IDisposable
             psi.ArgumentList.Add("-NonInteractive");
             psi.ArgumentList.Add("-ExecutionPolicy");
             psi.ArgumentList.Add("RemoteSigned");
-            psi.ArgumentList.Add("-EncodedCommand");
-            psi.ArgumentList.Add(encoded);
+            // Not -EncodedCommand: that makes PowerShell write errors and progress as CLIXML.
+            psi.ArgumentList.Add("-Command");
+            psi.ArgumentList.Add($"[Console]::OutputEncoding = [Text.Encoding]::UTF8; {trimmed}");
 
             proc = Process.Start(psi);
             if (proc is null)

@@ -25,7 +25,7 @@ import { SpectrumBars, SpectrumRing, SpectrumWave } from '../components/Spectrum
 import { useSettings } from '../context/SettingsContext';
 import { useAlbumArt } from '../hooks/useAlbumArt';
 import { usePanelOpen } from '../hooks/usePanelOpen';
-import { FALLBACK_DURATION_SECS, usePlaybackClock } from '../hooks/usePlaybackClock';
+import { knownDuration, usePlaybackClock } from '../hooks/usePlaybackClock';
 import {
   type AudioDeviceInfo,
   type AudioSessionEntry,
@@ -138,11 +138,7 @@ export const MediaView: React.FC<MediaViewProps> = ({
     const previous = isShuffle;
     setIsShuffle(!previous);
     try {
-      // The host answers with its authoritative state; null (fallback/no host) keeps the optimistic value.
-      const hostShuffle = await mediaToggleShuffle();
-      if (typeof hostShuffle === 'boolean') {
-        setIsShuffle(hostShuffle);
-      }
+      setIsShuffle(await mediaToggleShuffle());
     } catch (error: unknown) {
       setIsShuffle(previous);
       console.error('Failed to toggle shuffle:', error);
@@ -153,10 +149,7 @@ export const MediaView: React.FC<MediaViewProps> = ({
     const previous = repeatMode;
     setRepeatMode((previous + 1) % 3);
     try {
-      const hostMode = await mediaCycleRepeat();
-      if (typeof hostMode === 'number') {
-        setRepeatMode(hostMode);
-      }
+      setRepeatMode(await mediaCycleRepeat());
     } catch (error: unknown) {
       setRepeatMode(previous);
       console.error('Failed to cycle repeat mode:', error);
@@ -350,17 +343,21 @@ export const MediaView: React.FC<MediaViewProps> = ({
     }
     return sessions[0];
   }, [sessions, media.source_app]);
-  const smtcDuration = Number(media.duration_secs) || 0;
-  const effectiveDuration = smtcDuration > 2.0 ? smtcDuration : FALLBACK_DURATION_SECS;
-  const clampedPosition = Math.min(effectiveDuration, Math.max(0, playbackClock.position));
+  const effectiveDuration = knownDuration(media.duration_secs);
+  const durationLabel = effectiveDuration > 0 ? formatMediaTime(effectiveDuration) : '–:––';
+  const clampedPosition = playbackClock.position;
   const activePosition = sliderScrubSecs ?? clampedPosition;
-  const progressPercent = Math.min(100, Math.max(0, (activePosition / effectiveDuration) * 100));
+  const progressPercent =
+    effectiveDuration > 0
+      ? Math.min(100, Math.max(0, (activePosition / effectiveDuration) * 100))
+      : 0;
 
   const trackTitle = media.title?.trim() || 'No Media Playing';
   const trackArtist = media.artist?.trim() || 'Windows SMTC Audio';
   const trackAlbum = media.album?.trim() || '';
 
   const handleUserSeek = (targetSec: number) => {
+    if (effectiveDuration === 0) return;
     const clamped = Math.max(0, Math.min(effectiveDuration, targetSec));
     playbackClock.seek(clamped);
     onSeek?.(clamped);
@@ -668,7 +665,7 @@ export const MediaView: React.FC<MediaViewProps> = ({
                 <Repeat className="w-3.5 h-3.5" strokeWidth={2} />
                 {repeatMode === 1 && (
                   <span
-                    className="absolute text-[10px] font-bold font-mono -top-1 -right-1 px-1 rounded-full"
+                    className="absolute text-[11px] font-bold font-mono -top-1 -right-1 px-1 rounded-full"
                     style={{
                       background: 'var(--theme-accent)',
                       color: 'var(--theme-on-accent, #11111b)',
@@ -693,8 +690,9 @@ export const MediaView: React.FC<MediaViewProps> = ({
                 type="range"
                 aria-label="Seek"
                 min={0}
-                max={effectiveDuration}
-                value={activePosition}
+                max={effectiveDuration || 1}
+                value={effectiveDuration > 0 ? activePosition : 0}
+                disabled={effectiveDuration === 0}
                 onPointerDown={() => setIsDraggingScrubber(true)}
                 onPointerUp={(e) => {
                   setIsDraggingScrubber(false);
@@ -725,7 +723,7 @@ export const MediaView: React.FC<MediaViewProps> = ({
                 className="text-[11px] font-mono tabular-nums w-9 shrink-0"
                 style={{ color: 'var(--theme-text-secondary)' }}
               >
-                {formatMediaTime(effectiveDuration)}
+                {durationLabel}
               </span>
             </div>
 
@@ -787,7 +785,7 @@ export const MediaView: React.FC<MediaViewProps> = ({
                   }}
                 >
                   <div
-                    className="px-2.5 py-1 text-[10px] font-mono uppercase tracking-widest border-b mb-1 flex items-center justify-between"
+                    className="px-2.5 py-1 text-[11px] font-mono uppercase tracking-widest border-b mb-1 flex items-center justify-between"
                     style={{
                       color: 'var(--theme-text-secondary, rgba(205, 214, 244, 0.65))',
                       borderColor: 'var(--theme-border, rgba(255, 255, 255, 0.08))',
@@ -836,7 +834,7 @@ export const MediaView: React.FC<MediaViewProps> = ({
                                 {session.app_name}
                               </div>
                               <div
-                                className="text-[10px] truncate"
+                                className="text-[11px] truncate"
                                 style={{
                                   color: 'var(--theme-text-secondary, rgba(205, 214, 244, 0.65))',
                                 }}
@@ -938,7 +936,7 @@ export const MediaView: React.FC<MediaViewProps> = ({
                       <span className="text-xs leading-snug">{line.text}</span>
                       {lyrics.synced && (
                         <span
-                          className="text-[10px] font-mono tabular-nums shrink-0 opacity-75"
+                          className="text-[11px] font-mono tabular-nums shrink-0 opacity-75"
                           style={{
                             color: isActive
                               ? 'var(--theme-accent, #cba6f7)'
@@ -955,7 +953,7 @@ export const MediaView: React.FC<MediaViewProps> = ({
             </div>
 
             <div
-              className="pt-1.5 border-t flex items-center justify-between text-[10px] font-mono"
+              className="pt-1.5 border-t flex items-center justify-between text-[11px] font-mono"
               style={{
                 borderColor: 'var(--theme-border, rgba(255, 255, 255, 0.06))',
                 color: 'var(--theme-text-secondary, rgba(205, 214, 244, 0.65))',
@@ -969,7 +967,7 @@ export const MediaView: React.FC<MediaViewProps> = ({
                     : 'LRCLIB lyrics, not timed'}
               </span>
               <span className="tabular-nums">
-                {formatMediaTime(clampedPosition)} / {formatMediaTime(effectiveDuration)}
+                {formatMediaTime(clampedPosition)} / {durationLabel}
               </span>
             </div>
           </div>
@@ -984,7 +982,7 @@ export const MediaView: React.FC<MediaViewProps> = ({
               }}
             >
               <div
-                className="flex items-center justify-between pb-1.5 mb-1 border-b text-[10px] font-mono uppercase tracking-widest relative"
+                className="flex items-center justify-between pb-1.5 mb-1 border-b text-[11px] font-mono uppercase tracking-widest relative"
                 style={{
                   color: 'var(--theme-text-secondary, rgba(205, 214, 244, 0.65))',
                   borderColor: 'var(--theme-border, rgba(255, 255, 255, 0.08))',
@@ -997,7 +995,7 @@ export const MediaView: React.FC<MediaViewProps> = ({
                       <button
                         type="button"
                         onClick={() => setDeviceDropdownOpen((o) => !o)}
-                        className="flex items-center gap-1 px-1.5 py-0.5 rounded border text-[10px] font-medium tracking-normal hover:border-[var(--theme-accent)] transition-[color,background-color,border-color,opacity,transform,box-shadow] cursor-pointer pointer-events-auto"
+                        className="flex items-center gap-1 px-1.5 py-0.5 rounded border text-[11px] font-medium tracking-normal hover:border-[var(--theme-accent)] transition-[color,background-color,border-color,opacity,transform,box-shadow] cursor-pointer pointer-events-auto"
                         style={{
                           borderColor: 'var(--theme-border, rgba(255, 255, 255, 0.12))',
                           background: 'var(--theme-track, rgba(255, 255, 255, 0.04))',
@@ -1019,7 +1017,7 @@ export const MediaView: React.FC<MediaViewProps> = ({
                             borderColor: 'var(--theme-border, rgba(255, 255, 255, 0.12))',
                           }}
                         >
-                          <div className="text-[10px] uppercase tracking-wider px-2 py-1 text-[var(--theme-text-secondary)] font-mono border-b border-[var(--theme-border)]">
+                          <div className="text-[11px] uppercase tracking-wider px-2 py-1 text-[var(--theme-text-secondary)] font-mono border-b border-[var(--theme-border)]">
                             Select Output Device
                           </div>
                           <div className="max-h-36 overflow-y-auto space-y-0.5 mt-1">
@@ -1128,7 +1126,7 @@ export const MediaView: React.FC<MediaViewProps> = ({
                         title={`${session.name} — ${Math.round(session.volume)}%`}
                       />
                       <span
-                        className="w-8 shrink-0 text-right text-[10px] font-mono tabular-nums"
+                        className="w-8 shrink-0 text-right text-[11px] font-mono tabular-nums"
                         style={{ color: 'var(--theme-text-secondary, rgba(205, 214, 244, 0.7))' }}
                       >
                         {Math.round(session.volume)}%

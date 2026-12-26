@@ -133,7 +133,7 @@
   fill: currentColor;
 }
 .cs-island kbd {
-  font: 600 10px / 1 var(--mono);
+  font: 600 11px / 1 var(--mono);
   padding: 3px 5px;
   border-radius: 5px;
   background: rgba(255, 255, 255, 0.12);
@@ -143,7 +143,7 @@
   font-family: var(--mono);
 }
 .cs-island .eyebrow {
-  font: 600 10px / 1 var(--mono);
+  font: 600 11px / 1 var(--mono);
   letter-spacing: 0.17em;
   text-transform: uppercase;
   color: var(--muted);
@@ -451,7 +451,7 @@
   text-overflow: ellipsis;
 }
 .cs-island .n-tag {
-  font: 600 10px var(--mono);
+  font: 600 11px var(--mono);
   letter-spacing: 0.12em;
   text-transform: uppercase;
   padding: 5px 8px;
@@ -495,7 +495,7 @@
   min-width: 0;
 }
 .cs-island .n.vol .vl small {
-  font: 600 10px var(--mono);
+  font: 600 11px var(--mono);
   letter-spacing: 0.17em;
   text-transform: uppercase;
   color: var(--muted);
@@ -547,7 +547,7 @@
   animation: isl-titleIn 0.45s var(--ease);
 }
 .cs-island .st-title span {
-  font: 600 10px var(--mono);
+  font: 600 11px var(--mono);
   letter-spacing: 0.17em;
   color: var(--muted);
   text-transform: uppercase;
@@ -636,7 +636,7 @@
   font: 650 15px var(--font-d);
 }
 .cs-island .st-clock span {
-  font: 600 10px var(--mono);
+  font: 600 11px var(--mono);
   letter-spacing: 0.12em;
   color: var(--accent);
   display: flex;
@@ -1056,7 +1056,7 @@
   border-radius: 99px;
   background: color-mix(in srgb, var(--text) 9%, transparent);
   letter-spacing: 0.08em;
-  font-size: 10px;
+  font-size: 11px;
   color: var(--text);
 }
 .cs-island .lyric-now {
@@ -1078,7 +1078,7 @@
   display: flex;
   align-items: center;
   gap: 9px;
-  font: 500 10.5px var(--mono);
+  font: 500 11px var(--mono);
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
@@ -1154,7 +1154,7 @@
   text-overflow: ellipsis;
 }
 .cs-island .chip .eyebrow {
-  font-size: 10px;
+  font-size: 11px;
 }
 .cs-island .chip svg.spark {
   position: absolute;
@@ -1205,7 +1205,7 @@
   padding: 0 10px 0 14px;
 }
 .cs-island .week .mo {
-  font: 700 10px var(--mono);
+  font: 700 11px var(--mono);
   letter-spacing: 0.12em;
   color: var(--muted);
   width: 42px;
@@ -1226,7 +1226,7 @@
   position: relative;
 }
 .cs-island .wd small {
-  font: 600 10px var(--mono);
+  font: 600 11px var(--mono);
   letter-spacing: 0.1em;
   color: var(--muted);
 }
@@ -1499,12 +1499,12 @@
   box-shadow: 0 6px 14px -6px var(--bc);
 }
 .cs-island .mx output {
-  font: 600 10.5px var(--mono);
+  font: 600 11px var(--mono);
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
 .cs-island .mx span {
-  font: 600 10.5px var(--font);
+  font: 600 11px var(--font);
   color: var(--text);
   max-width: 100%;
   overflow: hidden;
@@ -1635,7 +1635,7 @@
   top: 3px;
 }
 .cs-island .ring-c span {
-  font: 600 10px var(--mono);
+  font: 600 11px var(--mono);
   letter-spacing: 0.16em;
   color: var(--muted);
   text-transform: uppercase;
@@ -1687,7 +1687,7 @@
   align-self: center;
 }
 .cs-island .nb-top em {
-  font: 600 10px var(--mono);
+  font: 600 11px var(--mono);
   letter-spacing: 0.14em;
   color: var(--muted);
   font-style: normal;
@@ -1699,7 +1699,7 @@
   font-variant-numeric: tabular-nums;
 }
 .cs-island .nb-top b small {
-  font: 600 10px var(--mono);
+  font: 600 11px var(--mono);
   color: var(--muted);
   margin-left: 3px;
 }
@@ -1906,7 +1906,7 @@
 }
 .cs-island .app .at span {
   display: block;
-  font: 500 10.5px var(--font);
+  font: 500 11px var(--font);
   color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
@@ -2032,7 +2032,7 @@
 .cs-island .set-nav .ver {
   margin-top: auto;
   padding: 10px 11px 2px;
-  font: 600 10px var(--mono);
+  font: 600 11px var(--mono);
   color: var(--muted);
   letter-spacing: 0.1em;
 }
@@ -2226,7 +2226,7 @@
   font: 700 17px var(--font-d);
 }
 .cs-island .wp-cap span {
-  font: 600 10px var(--mono);
+  font: 600 11px var(--mono);
   letter-spacing: 0.14em;
   opacity: 0.8;
   text-transform: uppercase;
@@ -2273,7 +2273,7 @@
   right: 0;
   bottom: 0;
   padding: 16px 9px 6px;
-  font: 600 10.5px var(--font);
+  font: 600 11px var(--font);
   color: #fff;
   background: linear-gradient(transparent, rgba(0, 0, 0, 0.55));
   white-space: nowrap;
@@ -2381,7 +2381,7 @@
   gap: 2px;
 }
 .cs-island .wx-stats small {
-  font: 600 10px var(--mono);
+  font: 600 11px var(--mono);
   letter-spacing: 0.14em;
   color: var(--muted);
   text-transform: uppercase;
@@ -2429,7 +2429,7 @@
   display: grid;
   grid-template-columns: repeat(8, 1fr);
   text-align: center;
-  font: 600 10px var(--mono);
+  font: 600 11px var(--mono);
   color: var(--muted);
 }
 .cs-island .wx-hrs b {
@@ -2461,7 +2461,7 @@
   background: var(--card-hi);
 }
 .cs-island .wxd small {
-  font: 600 10px var(--mono);
+  font: 600 11px var(--mono);
   letter-spacing: 0.14em;
   color: var(--muted);
 }
@@ -2533,7 +2533,7 @@
 }
 .cs-island .cn-row span {
   display: block;
-  font: 500 10.5px var(--font);
+  font: 500 11px var(--font);
   color: var(--muted);
 }
 .cs-island .cn-row .rt {
@@ -2576,7 +2576,7 @@
   gap: 2px;
 }
 .cs-island .cn-stat small {
-  font: 600 10px var(--mono);
+  font: 600 11px var(--mono);
   letter-spacing: 0.14em;
   color: var(--muted);
   text-transform: uppercase;
@@ -2661,7 +2661,7 @@
   z-index: 1;
 }
 .cs-island .pw span {
-  font: 500 10.5px var(--font);
+  font: 500 11px var(--font);
   color: var(--muted);
   position: relative;
   z-index: 1;
@@ -3205,7 +3205,7 @@
 }
 .cs-island .sty-tag {
   flex: none;
-  font: 600 10px / 1 var(--mono);
+  font: 600 11px / 1 var(--mono);
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--muted);
@@ -3430,7 +3430,7 @@
 }
 .cs-island .pal-row small {
   flex: none;
-  font: 600 10px var(--mono);
+  font: 600 11px var(--mono);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--muted);
@@ -3446,7 +3446,7 @@
   gap: 14px;
   padding: 8px 16px;
   border-top: 1px solid var(--line);
-  font: 500 10.5px var(--font);
+  font: 500 11px var(--font);
   color: var(--muted);
 }
 .cs-island .pal-ft kbd {
@@ -3460,7 +3460,7 @@
   padding: 0 9px;
 }
 .cs-island .pal-open kbd {
-  font-size: 9.5px;
+  font-size: 11px;
   padding: 2px 5px;
   background: color-mix(in srgb, var(--text) 10%, transparent);
   box-shadow: none;
@@ -3533,7 +3533,7 @@
   gap: 5px;
 }
 .cs-island .frm small {
-  font: 600 9.5px var(--mono);
+  font: 600 11px var(--mono);
   letter-spacing: 0.15em;
   text-transform: uppercase;
   color: var(--muted);
@@ -3642,7 +3642,7 @@
 .cs-island .rem-grid small {
   padding: 2px 0;
   text-align: center;
-  font: 600 9.5px var(--mono);
+  font: 600 11px var(--mono);
   color: var(--muted);
 }
 .cs-island .rem-grid button {
@@ -3696,7 +3696,7 @@
   font: 650 13.5px var(--font-d);
 }
 .cs-island .rem-hd span {
-  font: 600 10px var(--mono);
+  font: 600 11px var(--mono);
   letter-spacing: 0.1em;
   color: var(--muted);
   text-transform: uppercase;
@@ -3774,7 +3774,7 @@
 .cs-island .rem-presets button {
   padding: 4px 10px;
   border-radius: 99px;
-  font: 600 10.5px var(--font);
+  font: 600 11px var(--font);
   color: var(--muted);
   background: var(--card);
   box-shadow: inset 0 0 0 1px var(--line);
@@ -3817,7 +3817,7 @@
 }
 .cs-island .pop-sec small {
   padding: 5px 9px 2px;
-  font: 600 9.5px var(--mono);
+  font: 600 11px var(--mono);
   letter-spacing: 0.16em;
   text-transform: uppercase;
   color: var(--muted);
@@ -3875,7 +3875,7 @@
   box-shadow: inset 0 0 0 1px var(--line);
 }
 .cs-island .core small {
-  font: 600 9.5px var(--mono);
+  font: 600 11px var(--mono);
   color: var(--muted);
 }
 .cs-island .core-bar {
@@ -3914,7 +3914,7 @@
 .cs-island .procs th {
   padding: 4px 8px;
   text-align: left;
-  font: 600 9.5px var(--mono);
+  font: 600 11px var(--mono);
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--muted);
@@ -3994,7 +3994,7 @@
   box-shadow: inset 0 0 0 1px var(--line);
 }
 .cs-island .fps-det dt {
-  font: 600 9.5px var(--mono);
+  font: 600 11px var(--mono);
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--muted);
@@ -4194,7 +4194,7 @@
   white-space: nowrap;
 }
 .cs-island .wl-list button small {
-  font: 500 10px var(--mono);
+  font: 500 11px var(--mono);
   color: var(--muted);
 }
 
@@ -4305,7 +4305,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font: 500 10px var(--font);
+  font: 500 11px var(--font);
   color: var(--muted);
 }
 
@@ -4382,7 +4382,7 @@
 .cs-island .tm-presets button {
   padding: 4px 10px;
   border-radius: 99px;
-  font: 600 10.5px var(--mono);
+  font: 600 11px var(--mono);
   color: var(--muted);
   background: var(--card);
   box-shadow: inset 0 0 0 1px var(--line);
@@ -4426,7 +4426,7 @@
 }
 .cs-island .tm-c small {
   color: var(--muted);
-  font: 500 10px var(--mono);
+  font: 500 11px var(--mono);
 }
 .cs-island .tm-e pre {
   margin: 4px 0 0;

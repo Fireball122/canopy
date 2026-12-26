@@ -93,7 +93,7 @@ export const WeatherMiniPane: React.FC = () => {
           {sparkline(hourly)}
         </span>
       </div>
-      <pre className="pre" style={{ fontSize: 10 }}>
+      <pre className="pre" style={{ fontSize: 11 }}>
         {art.join('\n')}
       </pre>
     </div>
@@ -291,7 +291,7 @@ export const MiniMediaPane: React.FC = () => {
       <div className="seekrow">
         <span>{fmtTime(position)}</span>
         <Seek position={position} duration={duration} onSeek={a.seek} />
-        <span>{fmtTime(duration)}</span>
+        <span>{duration > 0 ? fmtTime(duration) : '–:––'}</span>
       </div>
       <div className="ctl">
         <button

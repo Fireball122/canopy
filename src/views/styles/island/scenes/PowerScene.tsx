@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { usePanelOpen } from '../../../../hooks/usePanelOpen';
 import {
   executePowerAction,
   getPowerMode,
@@ -43,11 +44,12 @@ export const PowerScene = () => {
   const [mode, setMode] = useState<PowerModeState | null>(null);
   const [switching, setSwitching] = useState(false);
   const timer = useRef(0);
+  const panelOpen = usePanelOpen();
 
-  const cancel = () => {
+  const cancel = useCallback(() => {
     window.clearTimeout(timer.current);
     setHolding(null);
-  };
+  }, []);
 
   const run = (tile: Tile) => {
     reportOk(notify, `${tile.name} confirmed`, tile.hint, 'Power', tile.icon);
@@ -72,7 +74,11 @@ export const PowerScene = () => {
     }, HOLD_MS);
   };
 
-  useEffect(() => () => window.clearTimeout(timer.current), []);
+  // Also when the panel closes: the release never arrives, and a resumed timer would fire.
+  useEffect(() => {
+    if (!panelOpen) cancel();
+    return () => window.clearTimeout(timer.current);
+  }, [panelOpen, cancel]);
 
   useEffect(() => {
     let alive = true;
@@ -121,7 +127,9 @@ export const PowerScene = () => {
               key={tile.action}
               className={`card pw${holding === tile.action ? ' holding' : ''}`}
               style={style}
-              onPointerDown={() => begin(tile)}
+              onPointerDown={(e) => {
+                if (e.button === 0) begin(tile);
+              }}
               onPointerUp={cancel}
               onPointerLeave={cancel}
               onPointerCancel={cancel}

@@ -37,7 +37,9 @@ export function useAlbumArt(
   artist?: string | null,
   smtcThumbnail?: string | null,
 ): string | null {
-  const hostThumbnail = smtcThumbnail?.trim() ? smtcThumbnail : null;
+  const [brokenThumbnail, setBrokenThumbnail] = useState<string | null>(null);
+  const hostThumbnail =
+    smtcThumbnail?.trim() && smtcThumbnail !== brokenThumbnail ? smtcThumbnail : null;
   const cleanTitle = (title || '').trim();
   const cleanArtist = (artist || '').trim();
   const lookupKey =
@@ -45,6 +47,17 @@ export function useAlbumArt(
       ? ''
       : `${cleanArtist.toLowerCase()}|${cleanTitle.toLowerCase()}`;
   const [found, setFound] = useState<{ key: string; url: string | null }>({ key: '', url: null });
+
+  // A thumbnail that does not load falls through to the online lookup instead of a broken image.
+  useEffect(() => {
+    if (!hostThumbnail) return;
+    const probe = new Image();
+    probe.onerror = () => setBrokenThumbnail(hostThumbnail);
+    probe.src = hostThumbnail;
+    return () => {
+      probe.onerror = null;
+    };
+  }, [hostThumbnail]);
 
   useEffect(() => {
     if (hostThumbnail || !lookupKey) return;

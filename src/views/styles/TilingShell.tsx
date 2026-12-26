@@ -683,13 +683,22 @@ const TilingCore = memo(function TilingCore(p: CoreProps) {
         return;
       }
       toast(`${cur.item.label}…`, '⏻');
-      void executePowerAction(cur.item.id).then(() => {
-        if (cur.item.id !== 'lock') void setDropdownOpen(false);
-      });
+      executePowerAction(cur.item.id)
+        .then(() => {
+          if (cur.item.id !== 'lock') void setDropdownOpen(false);
+        })
+        .catch((err: unknown) => {
+          console.warn(`[tiling] power action ${cur.item.id} failed`, err);
+          toast(`${cur.item.label} failed`, '!');
+        });
     },
     [msg, toast],
   );
   const powerActive = power !== null;
+  // A countdown must not survive the panel closing: it would finish the next time Canopy opens.
+  useEffect(() => {
+    if (!panelOpen) setPower(null);
+  }, [panelOpen]);
   useEffect(() => {
     if (!powerActive) return;
     const iv = window.setInterval(

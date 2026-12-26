@@ -31,6 +31,8 @@ export function AppearanceSection({
     settings.customMascotGifUrl || '',
   );
 
+  const [gifError, setGifError] = useState<string | null>(null);
+
   const handleThemeModeSelect = (mode: 'canopy' | 'adaptive' | 'dark' | 'light' | 'auto') => {
     const nextCustomAccent = mode === 'canopy' || mode === 'auto' ? '' : settings.customAccentColor;
     updateSettings({ themeMode: mode, customAccentColor: nextCustomAccent });
@@ -115,7 +117,9 @@ export function AppearanceSection({
   const handleGifUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    setGifError(null);
     const reader = new FileReader();
+    reader.onerror = () => setGifError('Could not read that file.');
     reader.onload = async () => {
       if (typeof reader.result === 'string') {
         try {
@@ -125,11 +129,10 @@ export function AppearanceSection({
             setCustomGifUrlInput('');
             return;
           }
-        } catch {
-          // Fallback to data URL
+        } catch (error) {
+          console.warn('Mascot upload failed:', error);
         }
-        updateSettings({ customMascotGifUrl: reader.result, mascotMode: 'gif' });
-        setCustomGifUrlInput('');
+        setGifError('Could not save that image. Use a GIF, WebP or PNG under 10 MB.');
       }
     };
     reader.readAsDataURL(file);
@@ -166,7 +169,7 @@ export function AppearanceSection({
             Theme Mode
           </div>
           <div
-            className="text-[10px] leading-snug mt-0.5"
+            className="text-[11px] leading-snug mt-0.5"
             style={{ color: 'var(--theme-text-secondary)' }}
           >
             Color palette source for controls & HUD
@@ -223,7 +226,7 @@ export function AppearanceSection({
                 Accent Color
               </div>
               <div
-                className="text-[10px] leading-snug mt-0.5"
+                className="text-[11px] leading-snug mt-0.5"
                 style={{ color: 'var(--theme-text-secondary)' }}
               >
                 Interactive focus, rings, and hardware luminescence
@@ -233,7 +236,7 @@ export function AppearanceSection({
               <button
                 type="button"
                 onClick={() => handleAccentColorSelect('')}
-                className="text-[10px] font-mono text-[var(--theme-text-secondary)] hover:text-[var(--theme-accent)] transition-colors cursor-pointer"
+                className="text-[11px] font-mono text-[var(--theme-text-secondary)] hover:text-[var(--theme-accent)] transition-colors cursor-pointer"
               >
                 Reset
               </button>
@@ -279,7 +282,7 @@ export function AppearanceSection({
               placeholder="#hex"
               value={settings.customAccentColor || ''}
               onChange={(e) => handleAccentColorSelect(e.target.value)}
-              className="ml-auto px-2 py-0.5 rounded-lg text-[10px] font-mono border bg-[var(--theme-track)] text-[var(--theme-text-primary)] border-[var(--theme-border)] outline-none w-20 text-center"
+              className="ml-auto px-2 py-0.5 rounded-lg text-[11px] font-mono border bg-[var(--theme-track)] text-[var(--theme-text-primary)] border-[var(--theme-border)] outline-none w-20 text-center"
             />
           </div>
         </div>
@@ -432,7 +435,7 @@ export function AppearanceSection({
               <button
                 type="button"
                 onClick={() => updateSettings({ customMascotGifUrl: '' })}
-                className="text-[10px] text-red-400 hover:text-red-300 transition-colors pointer-events-auto cursor-pointer"
+                className="text-[11px] text-red-400 hover:text-red-300 transition-colors pointer-events-auto cursor-pointer"
               >
                 Clear GIF
               </button>
@@ -448,7 +451,7 @@ export function AppearanceSection({
                   className="w-full h-full object-contain"
                 />
               ) : (
-                <span className="text-[10px] text-white/30 text-center px-1">No GIF</span>
+                <span className="text-[11px] text-white/30 text-center px-1">No GIF</span>
               )}
             </div>
 
@@ -498,6 +501,11 @@ export function AppearanceSection({
               />
             </div>
           </div>
+          {gifError && (
+            <p role="alert" className="text-xs" style={{ color: 'var(--theme-danger)' }}>
+              {gifError}
+            </p>
+          )}
         </div>
       )}
     </SettingSection>

@@ -1,5 +1,6 @@
 import type React from 'react';
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
+import { usePanelOpen } from '../../../../hooks/usePanelOpen';
 import {
   type BatteryStatus,
   executePowerAction,
@@ -34,12 +35,13 @@ const HOLD_MS = 900;
 const Tile: React.FC<{ spec: TileSpec; run: (spec: TileSpec) => void }> = ({ spec, run }) => {
   const ref = useRef<HTMLButtonElement>(null);
   const raf = useRef(0);
+  const panelOpen = usePanelOpen();
 
-  const stop = () => {
+  const stop = useCallback(() => {
     cancelAnimationFrame(raf.current);
     raf.current = 0;
     ref.current?.style.setProperty('--hold', '0');
-  };
+  }, []);
   const start = () => {
     if (raf.current !== 0) return;
     const t0 = performance.now();
@@ -56,7 +58,12 @@ const Tile: React.FC<{ spec: TileSpec; run: (spec: TileSpec) => void }> = ({ spe
     raf.current = requestAnimationFrame(step);
   };
 
-  useEffect(() => () => cancelAnimationFrame(raf.current), []);
+  // A hold must not survive the panel closing: the release never arrives and a resumed frame loop
+  // would see the full hold time as elapsed.
+  useEffect(() => {
+    if (!panelOpen) stop();
+    return () => cancelAnimationFrame(raf.current);
+  }, [panelOpen, stop]);
 
   if (!spec.hold) {
     return (
@@ -73,7 +80,9 @@ const Tile: React.FC<{ spec: TileSpec; run: (spec: TileSpec) => void }> = ({ spe
       ref={ref}
       className="au-pw-t"
       aria-label={`${spec.label} (hold to confirm)`}
-      onPointerDown={start}
+      onPointerDown={(e) => {
+        if (e.button === 0) start();
+      }}
       onPointerUp={stop}
       onPointerLeave={stop}
       onPointerCancel={stop}

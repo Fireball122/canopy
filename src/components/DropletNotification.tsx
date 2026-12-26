@@ -259,7 +259,7 @@ export const DropletNotification: React.FC<DropletNotificationProps> = ({
               <div className="flex-1 flex flex-col justify-center min-w-0 pr-2 overflow-hidden">
                 <div className="flex items-center gap-1.5 leading-none mb-0.5">
                   <span
-                    className="text-[10px] tracking-widest font-bold uppercase"
+                    className="text-[11px] tracking-widest font-bold uppercase"
                     style={{ color: 'var(--theme-accent, #74a86c)' }}
                   >
                     {category}

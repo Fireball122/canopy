@@ -120,14 +120,14 @@ export function DockSlotsSection() {
           <div className="text-xs font-medium" style={{ color: 'var(--theme-text-primary)' }}>
             Pinned Dock Apps
           </div>
-          <div className="text-[10px] text-[var(--theme-text-secondary)]">
+          <div className="text-[11px] text-[var(--theme-text-secondary)]">
             Configure the 6 app shortcuts on the Dashboard dock
           </div>
         </div>
         <button
           type="button"
           onClick={() => updateSettings({ pinnedApps: [...DEFAULT_PINNED_APPS, ''] })}
-          className="px-2 py-0.5 rounded text-[10px] font-mono border hover:bg-[var(--theme-surface-hover)] transition-[color,background-color,border-color,opacity,transform,box-shadow] pointer-events-auto cursor-pointer"
+          className="px-2 py-0.5 rounded text-[11px] font-mono border hover:bg-[var(--theme-surface-hover)] transition-[color,background-color,border-color,opacity,transform,box-shadow] pointer-events-auto cursor-pointer"
           style={{
             borderColor: 'var(--theme-border)',
             color: 'var(--theme-text-secondary)',
@@ -188,7 +188,7 @@ export function DockSlotsSection() {
                     )}
                   </div>
                   <span
-                    className="text-[10px] font-medium truncate w-full px-0.5"
+                    className="text-[11px] font-medium truncate w-full px-0.5"
                     style={{ color: 'var(--theme-text-primary)' }}
                   >
                     {label}
@@ -197,7 +197,7 @@ export function DockSlotsSection() {
               ) : (
                 <div className="flex flex-col items-center gap-1 my-auto text-[var(--theme-text-muted)] group-hover:text-[var(--theme-accent)] transition-colors">
                   <Plus className="w-3.5 h-3.5" />
-                  <span className="text-[10px]">Slot {slotIdx + 1}</span>
+                  <span className="text-[11px]">Slot {slotIdx + 1}</span>
                 </div>
               )}
             </div>
@@ -223,7 +223,7 @@ export function DockSlotsSection() {
               >
                 Choose App for Slot #{pickerSlotIndex + 1}
               </span>
-              <span className="text-[10px] text-[var(--theme-text-muted)]">
+              <span className="text-[11px] text-[var(--theme-text-muted)]">
                 Select an installed application
               </span>
             </div>
@@ -302,7 +302,7 @@ export function DockSlotsSection() {
               <button
                 type="button"
                 onClick={handleAddWebShortcut}
-                className="px-2.5 py-1 rounded-lg text-[10px] font-mono font-semibold border pointer-events-auto cursor-pointer hover:opacity-90 shrink-0"
+                className="px-2.5 py-1 rounded-lg text-[11px] font-mono font-semibold border pointer-events-auto cursor-pointer hover:opacity-90 shrink-0"
                 style={{
                   background: 'var(--theme-accent)',
                   color: 'var(--theme-on-accent, #111913)',
@@ -313,7 +313,7 @@ export function DockSlotsSection() {
               </button>
             </div>
             {webError && (
-              <span className="text-[10px] font-mono" style={{ color: 'var(--theme-danger)' }}>
+              <span className="text-[11px] font-mono" style={{ color: 'var(--theme-danger)' }}>
                 {webError}
               </span>
             )}
@@ -386,7 +386,7 @@ export function DockSlotsSection() {
                       >
                         {app.name}
                       </div>
-                      <div className="text-[10px] text-[var(--theme-text-muted)] truncate">
+                      <div className="text-[11px] text-[var(--theme-text-muted)] truncate">
                         {app.category || app.path}
                       </div>
                     </div>

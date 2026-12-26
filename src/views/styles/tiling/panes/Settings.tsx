@@ -59,7 +59,7 @@ export const ThemePane: React.FC = () => {
             cursor: 'default',
           }}
         >
-          <span className="dim" style={{ fontSize: 9 }}>
+          <span className="dim" style={{ fontSize: 11 }}>
             press <span className="k">t</span> to cycle
           </span>
         </div>
@@ -217,7 +217,7 @@ export const AboutPane: React.FC = () => {
           type="button"
           tabIndex={-1}
           className="dim"
-          style={{ fontSize: 9, textAlign: 'left' }}
+          style={{ fontSize: 11, textAlign: 'left' }}
           onClick={() => void openExternalUrl('https://github.com/Fireball122/canopy')}
         >
           Fireball122/canopy · tiling shell

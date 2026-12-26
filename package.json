@@ -8,8 +8,9 @@
     "typecheck": "tsc --noEmit",
     "lint": "biome check src",
     "lint:fix": "biome check --write src",
+    "test": "node --test tests/frontend.test.mjs",
     "build": "tsc --noEmit && vite build",
-    "verify": "npm run typecheck && npm run lint && vite build",
+    "verify": "npm run typecheck && npm run lint && npm test && vite build",
     "preview": "vite preview"
   },
   "dependencies": {

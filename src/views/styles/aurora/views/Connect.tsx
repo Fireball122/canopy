@@ -1,6 +1,7 @@
 import type React from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSettings } from '../../../../context/SettingsContext';
+import { useConfirmClick } from '../../../../hooks/useConfirmClick';
 import { usePanelOpen } from '../../../../hooks/usePanelOpen';
 import {
   addAndConnectWifi,
@@ -257,7 +258,12 @@ export const Connect: React.FC<{ toast: ToastFn }> = ({ toast }) => {
     return () => window.clearInterval(id);
   }, [open, refresh]);
 
-  /** Runs a host action, surfaces failures as a toast, then re-reads the state shortly after. */
+  const confirmClick = useConfirmClick();
+
+  /**
+   * Runs a host action, surfaces failures (including Windows refusing the change) as a toast, then
+   * re-reads the state shortly after.
+   */
   const act = async (label: string, action: () => Promise<unknown>) => {
     if (busy) return;
     setBusy(true);
@@ -358,9 +364,10 @@ export const Connect: React.FC<{ toast: ToastFn }> = ({ toast }) => {
             on={wifiOn}
             label="Wi-Fi"
             onChange={(next) => {
+              if (busy) return;
               setWifi((prev) => (prev ? { ...prev, enabled: next } : prev));
               void act('Wi-Fi switch', async () => {
-                await setWifiEnabled(next);
+                if (!(await setWifiEnabled(next))) throw new Error('Windows refused the change');
                 toast(next ? 'Wi-Fi on' : 'Wi-Fi off');
               });
             }}
@@ -402,7 +409,10 @@ export const Connect: React.FC<{ toast: ToastFn }> = ({ toast }) => {
                   className="au-net-row"
                   onClick={() => {
                     toast(`Connecting to ${ssid}…`);
-                    void act(`Connecting to ${ssid}`, () => connectWifi(ssid));
+                    void act(`Connecting to ${ssid}`, async () => {
+                      if (!(await connectWifi(ssid)))
+                        throw new Error('Windows did not start the connection');
+                    });
                   }}
                 >
                   <div>
@@ -415,12 +425,16 @@ export const Connect: React.FC<{ toast: ToastFn }> = ({ toast }) => {
                   className="au-net-x"
                   aria-label={`Forget ${ssid}`}
                   title="Forget network"
-                  onClick={() =>
+                  onClick={() => {
+                    if (!confirmClick(ssid)) {
+                      toast(`Click again to forget ${ssid}`);
+                      return;
+                    }
                     void act(`Forgetting ${ssid}`, async () => {
                       await deleteWifiProfile(ssid);
                       toast(`Removed ${ssid}`);
-                    })
-                  }
+                    });
+                  }}
                 >
                   <Ic n="trash" />
                 </button>
@@ -442,9 +456,11 @@ export const Connect: React.FC<{ toast: ToastFn }> = ({ toast }) => {
             on={btOn}
             label="Bluetooth"
             onChange={(next) => {
+              if (busy) return;
               setBt((prev) => (prev ? { ...prev, enabled: next } : prev));
               void act('Bluetooth switch', async () => {
-                await setBluetoothEnabled(next);
+                if (!(await setBluetoothEnabled(next)))
+                  throw new Error('Windows refused the change');
                 toast(next ? 'Bluetooth on' : 'Bluetooth off');
               });
             }}
@@ -461,8 +477,14 @@ export const Connect: React.FC<{ toast: ToastFn }> = ({ toast }) => {
                 className={`au-net-row${d.connected ? ' cur' : ''}`}
                 onClick={() => {
                   toast(d.connected ? `Disconnecting ${d.name}…` : `Connecting ${d.name}…`);
-                  void act(d.connected ? `Disconnecting ${d.name}` : `Connecting ${d.name}`, () =>
-                    d.connected ? disconnectBluetoothDevice(d.id) : connectBluetoothDevice(d.id),
+                  void act(
+                    d.connected ? `Disconnecting ${d.name}` : `Connecting ${d.name}`,
+                    async () => {
+                      const res = await (d.connected
+                        ? disconnectBluetoothDevice(d.id)
+                        : connectBluetoothDevice(d.id));
+                      if (!res.success) throw new Error(res.message ?? 'No response');
+                    },
                   );
                 }}
               >

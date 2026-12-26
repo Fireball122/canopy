@@ -36,6 +36,7 @@ import {
   UI_STYLE_IDS,
   UI_STYLE_META,
   type UiStyleId,
+  UNDER_DEVELOPMENT_LABEL,
 } from './components/settings/styleChoices';
 import { TabBar, type TabBarItem } from './components/TabBar';
 import {
@@ -47,7 +48,7 @@ import {
 } from './context/SettingsContext';
 import { useAlbumArt } from './hooks/useAlbumArt';
 import { usePanelOpen } from './hooks/usePanelOpen';
-import { usePlaybackClock } from './hooks/usePlaybackClock';
+import { knownDuration, usePlaybackClock } from './hooks/usePlaybackClock';
 import {
   type BatteryStatus,
   executePowerAction,
@@ -100,6 +101,7 @@ import { getSpectrum, SILENT_BANDS, setSpectrum, subscribeSpectrum } from './ser
 import { fetchWeather, type WeatherData } from './services/weather';
 import { ShellBoundary } from './shellBoundary';
 import type { StyleShellProps } from './views/styles/types';
+import { useReminderHostSync } from './views/styles/useReminders';
 
 const STYLE_SHELLS = {
   island: lazy(() =>
@@ -326,6 +328,7 @@ const CanopyShellContent: React.FC = () => {
   // Master Volume & Display Brightness state
   const [volume, setVolume] = useState<number>(68);
   const [brightness, setBrightnessState] = useState<number>(82);
+  const brightnessKnownRef = useRef(true);
 
   // Wallpapers state
   const [wallpapers, setWallpapers] = useState<WallpaperEntry[]>([]);
@@ -855,6 +858,7 @@ const CanopyShellContent: React.FC = () => {
     tickMs: isClassic && activeTab === 'dashboard' ? 250 : undefined,
   });
   const scrubPosition = mediaClock.position;
+  useReminderHostSync();
   // Wallpaper lists arrive as fresh arrays on every fetch; keep the old identity when the
   // contents are unchanged so the shell (and the theme sync) does not re-render for nothing.
   const applyWallpapers = useCallback((next: WallpaperEntry[]) => {
@@ -864,41 +868,36 @@ const CanopyShellContent: React.FC = () => {
   const refreshWallpapersList = useCallback(async () => {
     try {
       const list = await getWallpapers();
-      if (list && list.length > 0) {
-        applyWallpapers(list);
-      }
-    } catch {
-      // Ignore
+      applyWallpapers(list);
+    } catch (error) {
+      console.warn('Wallpapers failed to load:', error);
     }
   }, [applyWallpapers]);
 
   useEffect(() => {
+    void refreshWallpapersList();
+  }, [refreshWallpapersList]);
+
+  // Re-read on every open: volume and brightness keys change them while Canopy is closed.
+  useEffect(() => {
+    if (!shellActive) return;
     let active = true;
-    (async () => {
-      try {
-        const [vol, bri, wpList] = await Promise.all([
-          getMasterVolume(),
-          getBrightness(),
-          getWallpapers(),
-        ]);
+    getMasterVolume()
+      .then((level) => {
+        if (active) setVolume(level);
+      })
+      .catch((error: unknown) => console.warn('Volume failed to load:', error));
+    getBrightness()
+      .then((level) => {
         if (!active) return;
-        if (typeof vol === 'number' && !Number.isNaN(vol)) {
-          setVolume(Math.round(vol));
-        }
-        if (typeof bri === 'number' && !Number.isNaN(bri)) {
-          setBrightnessState(Math.round(bri));
-        }
-        if (wpList && wpList.length > 0) {
-          applyWallpapers(wpList);
-        }
-      } catch {
-        // Defaults remain active
-      }
-    })();
+        brightnessKnownRef.current = level !== null;
+        setBrightnessState(level ?? 0);
+      })
+      .catch((error: unknown) => console.warn('Brightness failed to load:', error));
     return () => {
       active = false;
     };
-  }, [applyWallpapers]);
+  }, [shellActive]);
 
   // Microphone state (host-backed) — fetched while the slider is enabled and re-read on re-open.
   useEffect(() => {
@@ -994,8 +993,20 @@ const CanopyShellContent: React.FC = () => {
           : 'the configured hotkey';
       handleToastNotification(`Hotkey ${hotkey} is taken by another app`);
     };
+    // SettingsContext stores the replacement; without a word the user only finds the old keys dead.
+    const onHotkeyFallback = (e: Event) => {
+      const detail = (e as CustomEvent<{ hotkey?: string; requested?: string }>).detail;
+      if (!detail?.hotkey) return;
+      handleToastNotification(
+        `Hotkey ${detail.requested ?? ''} is taken by another app, using ${detail.hotkey}`,
+      );
+    };
     window.addEventListener('hotkey-failed', onHotkeyFailed);
-    return () => window.removeEventListener('hotkey-failed', onHotkeyFailed);
+    window.addEventListener('hotkey-fallback', onHotkeyFallback);
+    return () => {
+      window.removeEventListener('hotkey-failed', onHotkeyFailed);
+      window.removeEventListener('hotkey-fallback', onHotkeyFallback);
+    };
   }, [handleToastNotification]);
 
   // Synchronize top hover trigger when toggled from the notification tray context menu
@@ -1117,7 +1128,8 @@ const CanopyShellContent: React.FC = () => {
       ...UI_STYLE_IDS.filter((id) => id !== activeUiStyle).map((id) => ({
         id: `style:${id}`,
         label: `Switch to ${UI_STYLE_META[id].name}`,
-        hint: 'Style',
+        hint: UI_STYLE_META[id].underDevelopment ? UNDER_DEVELOPMENT_LABEL : 'Style',
+        searchOnly: UI_STYLE_META[id].underDevelopment,
         keywords: [UI_STYLE_META[id].shortName, 'style', 'layout'],
         icon: <Layers className="w-3.5 h-3.5" strokeWidth={1.9} />,
         run: () => updateSettings({ uiStyle: id }),
@@ -1257,15 +1269,22 @@ const CanopyShellContent: React.FC = () => {
   }, []);
 
   // Brightness handler
-  const handleBrightnessChange = useCallback(async (newBri: number) => {
-    const clamped = Math.max(0, Math.min(100, Math.round(newBri)));
-    setBrightnessState(clamped);
-    try {
-      await setBrightness(clamped);
-    } catch {
-      // Reflected in local state
-    }
-  }, []);
+  const handleBrightnessChange = useCallback(
+    async (newBri: number) => {
+      const clamped = Math.max(0, Math.min(100, Math.round(newBri)));
+      setBrightnessState(clamped);
+      if (!brightnessKnownRef.current) {
+        brightnessKnownRef.current = true; // say it once per opening, not on every slider step
+        handleToastNotification('This display may not let Canopy change its brightness');
+      }
+      try {
+        await setBrightness(clamped);
+      } catch (error) {
+        console.warn('Brightness change failed:', error);
+      }
+    },
+    [handleToastNotification],
+  );
 
   // Typing a printable key while the panel is expanded summons the palette (` and Ctrl+P open it
   // empty, as the header search button advertises); collapsing the panel dismisses it.
@@ -1415,6 +1434,8 @@ const CanopyShellContent: React.FC = () => {
   };
 
   const handleSeek = async (seconds: number) => {
+    // Without a known length every style's 0-1 slider would seek to the start.
+    if (knownDuration(media.duration_secs) === 0) return;
     mediaActionLockUntilRef.current = Date.now() + 600;
     mediaClock.seek(seconds);
     setMedia((prev) => ({ ...prev, position_secs: seconds }));
@@ -1488,8 +1509,9 @@ const CanopyShellContent: React.FC = () => {
     }, 2500);
   };
 
-  const effectiveDuration = media.duration_secs > 2 ? media.duration_secs : 219;
-  const effectivePosition = Math.min(effectiveDuration, Math.max(0, scrubPosition));
+  const effectiveDuration = knownDuration(media.duration_secs);
+  // The clock already keeps the playhead between 0 and the track length.
+  const effectivePosition = scrubPosition;
   const tempUnit = settings.temperatureUnit === 'fahrenheit' ? '°F' : '°C';
 
   const topHoverTrigger = (
@@ -1604,7 +1626,7 @@ const CanopyShellContent: React.FC = () => {
             settings.showBatteryChip &&
             battery?.has_battery ? (
               <span
-                className="px-2 py-0.5 rounded-full text-[10px] font-mono flex items-center gap-1 shadow-sm select-none"
+                className="px-2 py-0.5 rounded-full text-[11px] font-mono flex items-center gap-1 shadow-sm select-none"
                 style={{
                   background: 'var(--theme-card)',
                   border: '1px solid var(--theme-border)',
@@ -1654,7 +1676,7 @@ const CanopyShellContent: React.FC = () => {
             settings.showBatteryChip &&
             battery?.has_battery ? (
               <span
-                className="px-2 py-0.5 rounded-full text-[10px] font-mono flex items-center gap-1 shadow-sm select-none"
+                className="px-2 py-0.5 rounded-full text-[11px] font-mono flex items-center gap-1 shadow-sm select-none"
                 style={{
                   background: 'var(--theme-card)',
                   border: '1px solid var(--theme-border)',
@@ -1754,7 +1776,7 @@ const CanopyShellContent: React.FC = () => {
                 <MediaView
                   media={{
                     ...media,
-                    artwork_url: resolvedArtwork ?? media.artwork_url,
+                    artwork_url: resolvedArtwork,
                     position_secs: effectivePosition,
                     duration_secs: effectiveDuration,
                   }}

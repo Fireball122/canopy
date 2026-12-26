@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   FPS_IDLE_STATE,
   type FpsState,
+  formatProcessCpu,
   getFpsState,
   restartElevated,
   setFpsTracking,
@@ -239,7 +240,7 @@ export const PerfDetailsSheet = ({ onClose }: { onClose: () => void }) => {
                   <tr key={`${p.pid}-${p.name}`}>
                     <td>{p.name}</td>
                     <td>{p.pid}</td>
-                    <td>{p.cpu_usage.toFixed(1)}%</td>
+                    <td>{formatProcessCpu(p.cpu_usage)}</td>
                     <td>
                       {p.memory_mb >= 1024
                         ? `${(p.memory_mb / 1024).toFixed(1)} GB`

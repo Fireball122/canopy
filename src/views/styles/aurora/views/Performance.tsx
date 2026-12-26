@@ -2,7 +2,7 @@ import type React from 'react';
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useSettings } from '../../../../context/SettingsContext';
 import { usePanelOpen } from '../../../../hooks/usePanelOpen';
-import type { SystemStats } from '../../../../services/hostBridge';
+import { formatProcessCpu, type SystemStats } from '../../../../services/hostBridge';
 import { clamp, css } from '../color';
 import { Ic, type IconName } from '../icons';
 import { useCanvasView, useFrame } from '../runtime';
@@ -319,7 +319,7 @@ export const Performance: React.FC<{ stats: SystemStats }> = ({ stats }) => {
               {procs.map((p) => (
                 <div key={p.pid} className="proc">
                   <span>{p.name}</span>
-                  <b>{p.cpu_usage.toFixed(1)}%</b>
+                  <b>{formatProcessCpu(p.cpu_usage)}</b>
                   <em>
                     {p.memory_mb >= 1024
                       ? `${(p.memory_mb / 1024).toFixed(1)} GB`

@@ -48,22 +48,22 @@ export function MediaControls({ media }: { media: MediaState }) {
 /** Elapsed / scrubber / total. */
 export function SeekRow({ media }: { media: MediaState }) {
   const [scrub, setScrub] = useState<number | null>(null);
-  const duration = Math.max(1, media.duration);
-  const shown = scrub === null ? media.position : scrub * duration;
+  const { duration } = media;
+  const shown = scrub === null || duration === 0 ? media.position : scrub * duration;
   return (
     <>
       <span>{formatClock(shown)}</span>
       <Slider
         instant
         label="Seek"
-        value={scrub ?? media.position / duration}
+        value={duration > 0 ? (scrub ?? media.position / duration) : 0}
         onChange={setScrub}
         onCommit={(v) => {
           media.seek(v * duration);
           setScrub(null);
         }}
       />
-      <span>{formatClock(duration)}</span>
+      <span>{duration > 0 ? formatClock(duration) : '–:––'}</span>
     </>
   );
 }
@@ -75,7 +75,7 @@ export function MediaWidget() {
   const prevLine = media.lyrics[media.lyricIndex - 1]?.text ?? '';
   const nextLine = media.lyrics[media.lyricIndex + 1]?.text ?? '';
   const progress: CssVars = {
-    '--v': Math.min(1, media.position / Math.max(1, media.duration)).toFixed(4),
+    '--v': (media.duration > 0 ? Math.min(1, media.position / media.duration) : 0).toFixed(4),
   };
 
   return (

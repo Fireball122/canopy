@@ -1,6 +1,7 @@
 import type React from 'react';
 import { useState } from 'react';
 import {
+  styleBadge,
   UI_STYLE_IDS,
   UI_STYLE_META,
   type UiStyleId,
@@ -128,7 +129,7 @@ export const SettingsScene: React.FC<SettingsSceneProps> = ({ prefs, onPrefs, th
               >
                 <b>{s.name}</b>
                 <span>{s.blurb}</span>
-                <em>{activeStyle === s.id ? 'Active' : 'Switch'}</em>
+                <em>{styleBadge(s.id, activeStyle === s.id)}</em>
               </button>
             ))}
           </div>

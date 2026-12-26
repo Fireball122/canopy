@@ -186,9 +186,8 @@ public sealed class FpsService : IDisposable
             }
 
             session.EnableProvider(DxgiProvider, TraceEventLevel.Verbose, ulong.MaxValue);
-            // Base (0x1) + Performance (0x2) keywords: enough for Present_Info without the full
-            // (very chatty) VidMm/scheduler firehose.
-            session.EnableProvider(DxgKrnlProvider, TraceEventLevel.Informational, 0x3);
+            // Present keyword only: it covers Present_Info without every DMA and scheduler event.
+            session.EnableProvider(DxgKrnlProvider, TraceEventLevel.Informational, 0x8000000);
             session.Source.AllEvents += OnEvent;
             _log.Write("[fps] ETW session established");
             session.Source.Process();
@@ -485,7 +484,7 @@ public sealed class FpsService : IDisposable
     }
 
     /// <summary>Mean of the slowest <paramref name="fraction"/> of the first <paramref name="length"/> frames, expressed as FPS. Deltas ascending.</summary>
-    private static double WorstMeanFps(double[] sortedDeltas, int length, double fraction)
+    internal static double WorstMeanFps(double[] sortedDeltas, int length, double fraction)
     {
         int count = Math.Max(1, (int)Math.Ceiling(length * fraction));
         double sum = 0;

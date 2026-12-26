@@ -95,7 +95,7 @@ export function useMediaState(): MediaState {
 
   const toggleShuffle = useCallback(() => {
     mediaToggleShuffle()
-      .then((value) => setShuffle((current) => (value === null ? !current : value)))
+      .then(setShuffle)
       .catch((error: unknown) => console.warn('[bento] shuffle toggle failed', error));
   }, []);
 

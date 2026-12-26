@@ -546,6 +546,8 @@ public sealed class WallpaperService : IDisposable
         }
     }
 
+    public static bool IsCurrentWallpaper(string path) => IsSameFile(path, Win32.GetCurrentDesktopWallpaper());
+
     /// <summary>True for an existing, drive-rooted local file with a supported image extension.</summary>
     public static bool IsSupportedImagePath(string? path) =>
         PathGuard.IsSafeLocalPath(path) &&
@@ -842,7 +844,7 @@ public sealed class WallpaperService : IDisposable
             DiagnosticsLog.Log($"[WallpaperService] GetImageResolution error: {ex.Message}");
         }
 
-        return "1920 × 1080";
+        return string.Empty;
     }
 
     private void PruneResolutionCache(List<string> currentFiles)
@@ -933,15 +935,30 @@ public sealed class WallpaperService : IDisposable
                 var thumbnailsInUse = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 bool createdAny = false;
 
+                // Encoding a big new folder can outlast the page's 20 s call limit, so stop starting new
+                // thumbnails after a while; those entries show a placeholder until the next refresh.
+                var thumbnailUrls = new ConcurrentDictionary<string, string?>();
+                long deadline = Environment.TickCount64 + 12_000;
+                Parallel.ForEach(
+                    files,
+                    new ParallelOptions { MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount / 2, 1, 4) },
+                    file =>
+                    {
+                        string cacheFile = GetThumbnailCachePath(file, TryGetLastWriteUtc(file).Ticks, out string safeName);
+                        if (Environment.TickCount64 > deadline && !File.Exists(cacheFile))
+                            return;
+
+                        thumbnailUrls[file] = GetOrCreateDiskThumbnailUrl(file, cacheFile, safeName, out bool created);
+                        if (created)
+                            Volatile.Write(ref createdAny, true);
+                    });
+
                 foreach (string file in files)
                 {
                     bool active = IsSameFile(file, current);
                     long ticks = TryGetLastWriteUtc(file).Ticks;
-                    string cacheFile = GetThumbnailCachePath(file, ticks, out string safeName);
-                    thumbnailsInUse.Add(cacheFile);
-
-                    string? dataUrl = GetOrCreateDiskThumbnailUrl(filePath: file, cacheFile: cacheFile, safeName: safeName, out bool created);
-                    createdAny |= created;
+                    thumbnailsInUse.Add(GetThumbnailCachePath(file, ticks, out _));
+                    thumbnailUrls.TryGetValue(file, out string? dataUrl);
 
                     string resolution = GetImageResolution(file, ticks);
                     list.Add(new

@@ -14,6 +14,7 @@ using Canopy.Interop;
 using Canopy.Services;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Win32;
+using Windows.Networking.NetworkOperators;
 
 namespace Canopy;
 
@@ -58,6 +59,20 @@ public partial class MainWindow : Window
     private Win32.RECT _expandedMonitor;
     private Win32.RECT _lastProbedMonitor;
     private bool _webViewReady;
+    private bool _isRecreatingWebView;
+    private int _browserRestarts;
+    private DateTime _browserRestartWindowStart = DateTime.MinValue;
+    private bool _dialogOpen;
+    private int _updateInProgress;
+    private volatile bool _sessionLocked;
+    // Completed by the page's first full settings push; a hidden start must not suspend before it.
+    private readonly TaskCompletionSource _hostConfigReceivedTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    /// <summary>
+    /// Origin for album art and mascot images. It must not have a folder mapping: WebView2 never
+    /// raises WebResourceRequested for a mapped virtual host.
+    /// </summary>
+    private const string MediaOrigin = "https://canopy-media.local";
     // Completed on the first successful WebView navigation; lets startup commands wait for the bundle.
     private readonly TaskCompletionSource _uiReadyTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly bool _startExpanded;
@@ -65,7 +80,6 @@ public partial class MainWindow : Window
     private CancellationTokenSource? _suspendCts;
     private volatile bool _isResizingWindow;
     private DateTime _ignoreAutoHideUntilUtc = DateTime.MinValue;
-    private int _currentBrightness = 80;
     private bool _topHoverTriggerEnabled = true;
     private bool _fullscreenAppActive;
     private int _fullscreenProbeCounter;
@@ -95,6 +109,7 @@ public partial class MainWindow : Window
     private string _panelAnchor = "top-center";
     private string _panelMonitorMode = "cursor";
     private string _triggerMonitorScope = "all";
+    private bool _placingWindow;
     private bool _suspendWhenClosed = true;
     private bool _showPanelOnLaunch = true;
     private string _hotkey = "Win+`";
@@ -104,11 +119,14 @@ public partial class MainWindow : Window
     // Host-owned reminder scheduling: the renderer is suspended while the panel is parked, so
     // calendar alerts have to be timed natively to slide the panel down on their own.
     private readonly DispatcherTimer _reminderTimer;
+    private const double MinTimerAlertWaitMs = 20;
+    private const double MaxTimerAlertWaitMs = 30_000;
+    private readonly TimerAlerts _timerAlerts = new();
+    private readonly DispatcherTimer _timerAlertTimer;
     private readonly DispatcherTimer _notificationCollapseTimer;
     private bool _slideshowShuffle;
-    private readonly List<HostReminder> _reminders = new();
-    private readonly Dictionary<string, DateTime> _pendingReminders = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, DateTime> _firedReminders = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ReminderSchedule _reminders = new(
+        Path.Combine(Path.GetDirectoryName(SettingsJsonPath)!, "reminder-state.json"), DateTime.Now);
     private bool _notificationVisible;
     private bool _caffeineEnabled;
     private long _lastNotificationTick;
@@ -118,15 +136,6 @@ public partial class MainWindow : Window
     private static readonly string[] BluetoothDeviceProperties = ["System.Devices.Aep.IsConnected", "System.Devices.Aep.Bluetooth.Le.IsConnectable"];
     private static List<string>? s_cachedWifiProfiles;
     private static long s_lastWifiProfilesTicks;
-    /// <summary>Deferred reminders are dropped once they are this stale, so a long game session never
-    /// dumps a burst of overdue alerts the moment gameplay ends.</summary>
-    private static readonly TimeSpan ReminderDeferWindow = TimeSpan.FromMinutes(10);
-    /// <summary>An alert that came due while the machine slept or was locked still fires this long after.</summary>
-    private static readonly TimeSpan ReminderCatchUpWindow = TimeSpan.FromMinutes(10);
-    private const int MaxHostReminders = 500;
-    private const int MaxReminderTextLength = 512;
-    private static readonly string[] ReminderDateTimeFormats = ["yyyy-MM-dd HH:mm", "yyyy-MM-dd H:mm"];
-
     /// <summary>
     /// Process names that must never be treated as a full-screen game. Chromium-family browsers
     /// composite through Direct3D, so the shell reports QUNS_RUNNING_D3D_FULL_SCREEN for an F11
@@ -146,14 +155,11 @@ public partial class MainWindow : Window
         "WindowsTerminal", "OpenConsole", "conhost", "taskmgr",
     };
 
-    /// <summary>
-    /// A reminder that the native host times itself, mirroring the calendar entries the UI owns.
-    /// </summary>
-    private sealed record HostReminder(string Id, string Text, string Date, string Time, DateTime Due);
-
     // VSync-locked physical pixel slide animation state
     private readonly Stopwatch _slideStopwatch = new();
     private int _slidePhysicalX;
+    private int _slideWidth;
+    private int _slideHeight;
     private int _slideFromPhysicalY;
     private int _slideToPhysicalY;
     private int _slideDurationMs;
@@ -210,6 +216,13 @@ public partial class MainWindow : Window
         };
         _reminderTimer.Tick += (_, _) => CheckDueReminders();
         _reminderTimer.Start();
+        _timerAlertTimer = new DispatcherTimer(DispatcherPriority.Normal);
+        _timerAlertTimer.Tick += (_, _) =>
+        {
+            ShowDueTimerAlert();
+            ArmTimerAlert();
+        };
+        SystemEvents.SessionSwitch += OnSessionSwitch;
 
         _notificationCollapseTimer = new DispatcherTimer(DispatcherPriority.Normal)
         {
@@ -246,7 +259,6 @@ public partial class MainWindow : Window
         Win32.RECT panelMonitor = GetPanelMonitor();
         PositionWindowAtTopCenter(panelMonitor, offscreen: !_startExpanded);
         _log.Write($"Source initialized; panel monitor {panelMonitor.Left},{panelMonitor.Top} {panelMonitor.Width}x{panelMonitor.Height}");
-        _ = Task.Run(() => _currentBrightness = QueryHardwareBrightness());
     }
 
     private const double BaseDesignWidth = 850.0;
@@ -266,7 +278,9 @@ public partial class MainWindow : Window
 
         if (_hwnd != IntPtr.Zero)
         {
-            uint dpi = Win32.GetDpiForWindow(_hwnd);
+            // The target monitor's scale, not the window's: the window may still be on another monitor.
+            uint dpi = Win32.GetDpiForMonitorBounds(monitor);
+            if (dpi == 0) dpi = Win32.GetDpiForWindow(_hwnd);
             if (dpi > 0)
             {
                 scaleX = dpi / 96.0;
@@ -309,7 +323,7 @@ public partial class MainWindow : Window
     /// </summary>
     private void ApplyAdaptiveZoom(Win32.RECT monitor)
     {
-        if (ShellWebView.CoreWebView2 is null)
+        if (!_webViewReady || ShellWebView.CoreWebView2 is null)
             return;
 
         var (scaleX, _, physicalWidth, _) = GetDpiScaleAndPhysicalSize(monitor);
@@ -387,6 +401,10 @@ public partial class MainWindow : Window
         {
             ExpandWithPreviewGrace();
         }
+        else if (_isExpanded)
+        {
+            // Opened by hotkey, tray or a second launch while WebView2 was still loading.
+        }
         else if (PillModeActive)
         {
             // Island keeps its pill on screen from launch; the page re-syncs its open state once mounted.
@@ -398,6 +416,89 @@ public partial class MainWindow : Window
             _audioController.PauseCapture();
             _audioSessions.Pause();
             _systemMonitorService.Pause();
+            // Hotkey, quiet hours and reminders only reach the host from the page, so let it push them
+            // before it is frozen; reminders follow the settings push by a render or two.
+            await Task.WhenAny(_hostConfigReceivedTcs.Task, Task.Delay(TimeSpan.FromSeconds(15)));
+            await Task.Delay(1000);
+            if (!IsOnScreen)
+                await SuspendWebViewAsync();
+        }
+    }
+
+    /// <summary>Tray and palette "reload": rebuilds the control when its browser process is gone.</summary>
+    private void ReloadInterface()
+    {
+        if (_webViewReady)
+        {
+            ShellWebView.CoreWebView2?.Reload();
+        }
+        else
+        {
+            _browserRestarts = 0;
+            _ = RecreateWebViewAsync();
+        }
+    }
+
+    /// <summary>
+    /// Replaces the WebView2 control. A browser-process exit closes the old one for good: it can
+    /// neither be reloaded nor initialized again.
+    /// </summary>
+    private async Task RecreateWebViewAsync()
+    {
+        if (_isRecreatingWebView)
+        {
+            return;
+        }
+
+        // Crash-loop guard: at most 3 rebuilds per 5 minutes; the tray's reload item resets it.
+        DateTime nowUtc = DateTime.UtcNow;
+        if (nowUtc - _browserRestartWindowStart > TimeSpan.FromMinutes(5))
+        {
+            _browserRestartWindowStart = nowUtc;
+            _browserRestarts = 0;
+        }
+        if (++_browserRestarts > 3)
+        {
+            _log.Write("WebView2 browser process keeps exiting; not rebuilding again");
+            return;
+        }
+
+        _isRecreatingWebView = true;
+        try
+        {
+            await Task.Delay(300);
+            var dead = ShellWebView;
+            ShellHost.Children.Remove(dead);
+            try
+            {
+                dead.Dispose();
+            }
+            catch (Exception ex)
+            {
+                _log.WriteException("dispose dead webview", ex);
+            }
+
+            ShellWebView = new Microsoft.Web.WebView2.Wpf.WebView2
+            {
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                VerticalAlignment = VerticalAlignment.Stretch,
+                DefaultBackgroundColor = System.Drawing.Color.Transparent,
+            };
+            ShellHost.Children.Add(ShellWebView);
+            await InitializeWebViewAsync();
+            _log.Write("webview rebuilt after browser process exit");
+        }
+        catch (Exception ex)
+        {
+            _log.WriteException("webview rebuild", ex);
+        }
+        finally
+        {
+            _isRecreatingWebView = false;
+        }
+
+        if (_webViewReady && !IsOnScreen)
+        {
             await SuspendWebViewAsync();
         }
     }
@@ -455,7 +556,9 @@ public partial class MainWindow : Window
                     invoke(cmd, args = {}) {
                       return new Promise((resolve, reject) => {
                         const id = seq++;
-                        const timer = setTimeout(() => {
+                        // These wait for the user (a file dialog) or a large download.
+                        const unbounded = cmd.startsWith('pick_') || cmd === 'export_settings' || cmd === 'apply_update';
+                        const timer = unbounded ? undefined : setTimeout(() => {
                           if (pending.has(id)) {
                             pending.delete(id);
                             reject(new Error(`RPC timeout: ${cmd}`));
@@ -495,8 +598,8 @@ public partial class MainWindow : Window
                 "mascot");
             try { Directory.CreateDirectory(mascotDir); } catch (Exception ex) { _ = ex; }
 
-            core.AddWebResourceRequestedFilter("https://canopy.local/mascot/*", CoreWebView2WebResourceContext.All);
-            core.AddWebResourceRequestedFilter("https://canopy.local/art/*", CoreWebView2WebResourceContext.All);
+            // The page reads pixels from these images for its accent colours, which needs the CORS header.
+            core.AddWebResourceRequestedFilter($"{MediaOrigin}/*", CoreWebView2WebResourceContext.All);
             core.WebResourceRequested += (sender, args) =>
             {
                 try
@@ -513,7 +616,7 @@ public partial class MainWindow : Window
                                 new MemoryStream(art.Bytes, writable: false),
                                 200,
                                 "OK",
-                                $"Content-Type: {art.Mime}\r\nCache-Control: private, max-age=31536000, immutable\r\nX-Content-Type-Options: nosniff");
+                                $"Content-Type: {art.Mime}\r\nCache-Control: private, max-age=31536000, immutable\r\nAccess-Control-Allow-Origin: *\r\nX-Content-Type-Options: nosniff");
                         }
                         else
                         {
@@ -541,9 +644,12 @@ public partial class MainWindow : Window
                                 ms,
                                 200,
                                 "OK",
-                                $"Content-Type: {contentType}\r\nCache-Control: no-store, no-cache, must-revalidate\r\nX-Content-Type-Options: nosniff");
+                                $"Content-Type: {contentType}\r\nCache-Control: no-store, no-cache, must-revalidate\r\nAccess-Control-Allow-Origin: *\r\nX-Content-Type-Options: nosniff");
                         }
                     }
+
+                    // Anything unanswered would go to DNS for a host that does not exist.
+                    args.Response ??= core.Environment.CreateWebResourceResponse(null, 404, "Not Found", "Cache-Control: no-store");
                 }
                 catch (Exception ex)
                 {
@@ -578,8 +684,14 @@ public partial class MainWindow : Window
             core.ProcessFailed += (_, args) =>
             {
                 _log.Write($"WebView2 ProcessFailed: kind={args.ProcessFailedKind}, reason={args.Reason}");
-                // Only a dead or hung renderer can be recovered by reloading; a browser-process exit
-                // invalidates the whole control, and reloading it would just throw.
+                if (args.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited)
+                {
+                    _webViewReady = false;
+                    _ = Dispatcher.InvokeAsync(RecreateWebViewAsync);
+                    return;
+                }
+
+                // Only a dead or hung renderer can be recovered by reloading.
                 if (args.ProcessFailedKind is not (CoreWebView2ProcessFailedKind.RenderProcessExited
                     or CoreWebView2ProcessFailedKind.RenderProcessUnresponsive))
                 {
@@ -617,8 +729,16 @@ public partial class MainWindow : Window
             core.NavigationCompleted += (_, navArgs) =>
             {
                 ApplyAdaptiveZoom(GetPanelMonitor());
-                if (navArgs.IsSuccess)
-                    _uiReadyTcs.TrySetResult();
+                if (navArgs.IsSuccess && _uiReadyTcs.TrySetResult() && _isExpanded)
+                {
+                    // The panel was already open while the page loaded.
+                    _ = Dispatcher.InvokeAsync(async () =>
+                    {
+                        await WaitForUiReadyAsync(TimeSpan.Zero);
+                        if (_isExpanded)
+                            FlushDeferredEvents();
+                    });
+                }
             };
 
             string indexHtmlPath = Path.Combine(distDir, "index.html");
@@ -680,13 +800,143 @@ public partial class MainWindow : Window
     }
 
     private const long MaxUpdateDownloadBytes = 150L * 1024 * 1024;
+    private static readonly TimeSpan UpdateStallTimeout = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// Downloads the installer, checks it against the release's SHA-256 list and starts it. Returns null
+    /// on success or a message for the user. Canopy keeps running: Setup closes it once the user commits
+    /// to installing, so cancelling the wizard leaves everything as it was.
+    /// </summary>
+    private async Task<string?> DownloadAndLaunchUpdateAsync(Uri releaseUri)
+    {
+        string? installerPath = null;
+        bool launched = false;
+        try
+        {
+            string tempDir = Path.Combine(Path.GetTempPath(), "CanopyUpdates");
+            Directory.CreateDirectory(tempDir);
+            foreach (string oldFile in Directory.GetFiles(tempDir, "Canopy-Update-*"))
+            {
+                try
+                {
+                    File.Delete(oldFile);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    // A previous installer that is still open.
+                    _log.Write($"[apply_update] could not delete {oldFile}: {ex.Message}");
+                }
+            }
+
+            using var client = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("Canopy-Updater");
+            // Restarted on every chunk: HttpClient.Timeout does not cover a body that stops arriving.
+            using var stall = new CancellationTokenSource(UpdateStallTimeout);
+
+            string fileName = Path.GetFileName(releaseUri.AbsolutePath);
+            string checksums = await client.GetStringAsync(new Uri(releaseUri, "checksums-sha256.txt"), stall.Token);
+            string? expectedHash = FindChecksum(checksums, fileName);
+            if (string.IsNullOrEmpty(expectedHash))
+            {
+                _log.Write($"[apply_update] no checksum entry for {fileName}");
+                return "This release has no checksum, so Canopy will not install it.";
+            }
+
+            stall.CancelAfter(UpdateStallTimeout);
+            using HttpResponseMessage response = await client.GetAsync(releaseUri, HttpCompletionOption.ResponseHeadersRead, stall.Token);
+            response.EnsureSuccessStatusCode();
+
+            installerPath = Path.Combine(tempDir, $"Canopy-Update-{Guid.NewGuid():N}.exe");
+            await using (var file = new FileStream(installerPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                await using Stream body = await response.Content.ReadAsStreamAsync(stall.Token);
+                byte[] buffer = new byte[81920];
+                long total = 0;
+                int read;
+                while ((read = await body.ReadAsync(buffer, stall.Token)) > 0)
+                {
+                    stall.CancelAfter(UpdateStallTimeout);
+                    // Counted while copying: a chunked response has no Content-Length to trust.
+                    total += read;
+                    if (total > MaxUpdateDownloadBytes)
+                    {
+                        _log.Write("[apply_update] download exceeds the size limit");
+                        return "The update is larger than expected, so it was not installed.";
+                    }
+                    await file.WriteAsync(buffer.AsMemory(0, read), stall.Token);
+                }
+            }
+
+            string actualHash;
+            await using (FileStream downloaded = File.OpenRead(installerPath))
+            {
+                actualHash = Convert.ToHexString(await System.Security.Cryptography.SHA256.HashDataAsync(downloaded));
+            }
+            if (!string.Equals(actualHash, expectedHash, StringComparison.OrdinalIgnoreCase))
+            {
+                _log.Write($"[apply_update] SECURITY ALERT: SHA-256 mismatch for {fileName}. Expected {expectedHash}, got {actualHash}.");
+                return "The download did not match its checksum, so it was not installed.";
+            }
+
+            using Process? setup = Process.Start(new ProcessStartInfo
+            {
+                FileName = installerPath,
+                Arguments = "/CLOSEAPPLICATIONS",
+                UseShellExecute = true
+            });
+            launched = true;
+            return null;
+        }
+        catch (OperationCanceledException)
+        {
+            return "The download stopped responding. Check your connection and try again.";
+        }
+        catch (HttpRequestException ex)
+        {
+            _log.WriteException("apply_update", ex);
+            return "Could not download the update. Check your connection and try again.";
+        }
+        catch (System.ComponentModel.Win32Exception ex)
+        {
+            _log.WriteException("apply_update launch", ex);
+            return "Windows did not start the installer.";
+        }
+        catch (Exception ex)
+        {
+            _log.WriteException("apply_update", ex);
+            return "The update could not be saved or started.";
+        }
+        finally
+        {
+            if (!launched && installerPath is not null)
+            {
+                try
+                {
+                    File.Delete(installerPath);
+                }
+                catch (Exception ex)
+                {
+                    _log.WriteException("apply_update cleanup", ex);
+                }
+            }
+        }
+    }
+
+    /// <summary>Looks a file up in `sha256sum` output ("hash  name" or "hash *name").</summary>
+    internal static string? FindChecksum(string checksums, string fileName) =>
+        checksums
+            .Split(ChecksumLineSeparators, StringSplitOptions.RemoveEmptyEntries)
+            .Select(line => line.Split(ChecksumSpaceSeparators, StringSplitOptions.RemoveEmptyEntries))
+            .Where(parts => parts.Length >= 2 && string.Equals(parts[1].TrimStart('*'), fileName, StringComparison.OrdinalIgnoreCase))
+            .Select(parts => parts[0])
+            .FirstOrDefault();
 
     /// <summary>
     /// True only for an https github.com URL whose normalized path lies under this project's release
     /// downloads. A raw prefix check is bypassable with "../" or encoded dot segments, which the Uri
     /// parser (and the HTTP stack) later collapse into a different repository.
     /// </summary>
-    private static bool TryParseOfficialReleaseUrl(string? url, out Uri? releaseUri)
+    internal static bool TryParseOfficialReleaseUrl(string? url, out Uri? releaseUri)
     {
         releaseUri = null;
         if (string.IsNullOrWhiteSpace(url) || url.Contains('\\') ||
@@ -740,6 +990,26 @@ public partial class MainWindow : Window
             _log.WriteException($"command '{cmd}'", ex);
             // Exception text can carry local paths and user names; only the command name goes to the page.
             SendRpcResponse(id, null, ex is NotSupportedException ? ex.Message : $"Host command '{cmd}' failed");
+        }
+    }
+
+    /// <summary>
+    /// Shows a modal dialog and keeps the panel open behind it for as long as the user takes. The
+    /// yield leaves the WebMessageReceived handler first; a nested message loop inside it would stall
+    /// every other bridge call.
+    /// </summary>
+    private async Task<bool> ShowOwnedDialogAsync(CommonDialog dialog)
+    {
+        await Dispatcher.Yield();
+        _dialogOpen = true;
+        try
+        {
+            return dialog.ShowDialog(this) == true;
+        }
+        finally
+        {
+            _dialogOpen = false;
+            _ignoreAutoHideUntilUtc = DateTime.UtcNow.AddSeconds(3);
         }
     }
 
@@ -858,7 +1128,7 @@ public partial class MainWindow : Window
                     duration_secs = (float)Math.Round(media.DurationSecs, 1),
                     artwork_url = _mediaController.CurrentArtwork is null
                         ? null
-                        : $"https://canopy.local/art/current?v={media.ArtworkVersion}",
+                        : $"{MediaOrigin}/art/current?v={media.ArtworkVersion}",
                     source_app = media.SourceApp,
                     sessions = media.Sessions,
                     is_shuffle = media.IsShuffleActive,
@@ -914,8 +1184,6 @@ public partial class MainWindow : Window
 
             case "pick_executable":
             {
-                _ignoreAutoHideUntilUtc = DateTime.UtcNow.AddSeconds(60);
-
                 var exeDialog = new Microsoft.Win32.OpenFileDialog
                 {
                     Title = "Select an application",
@@ -933,9 +1201,7 @@ public partial class MainWindow : Window
                     exeDialog.InitialDirectory = initialDir;
                 }
 
-                bool? exePicked = exeDialog.ShowDialog(this);
-                _ignoreAutoHideUntilUtc = DateTime.UtcNow.AddSeconds(3);
-                return exePicked == true && !string.IsNullOrWhiteSpace(exeDialog.FileName)
+                return await ShowOwnedDialogAsync(exeDialog) && !string.IsNullOrWhiteSpace(exeDialog.FileName)
                     ? exeDialog.FileName
                     : null;
             }
@@ -951,12 +1217,32 @@ public partial class MainWindow : Window
                 return true;
             }
 
+            case "set_timer_alerts":
+            {
+                if (args.ValueKind != JsonValueKind.Object ||
+                    !args.TryGetProperty("alerts", out JsonElement alertsEl) ||
+                    alertsEl.ValueKind != JsonValueKind.Array)
+                {
+                    return false;
+                }
+
+                // The page moves on to the next phase at the very moment an alert is due.
+                ShowDueTimerAlert();
+                _timerAlerts.Replace(alertsEl);
+                ArmTimerAlert();
+                return true;
+            }
+
             case "test_notification":
             case "show_notification":
             {
                 // A page must not be able to stack always-on-top alerts: one per second, bounded text.
                 long nowTick = Environment.TickCount64;
                 if (nowTick - _lastNotificationTick < 1000)
+                {
+                    return false;
+                }
+                if (NotificationWindow.QueuedCount >= 5)
                 {
                     return false;
                 }
@@ -1009,8 +1295,7 @@ public partial class MainWindow : Window
                     // Security: cap settings file size to 2 MB to prevent disk exhaustion
                     if (json.Length > 2 * 1024 * 1024)
                     {
-                        _log.Write($"[save_settings_json] Rejected oversized payload ({json.Length} bytes)");
-                        return false;
+                        throw new InvalidOperationException($"settings payload too large ({json.Length} chars)");
                     }
 
                     string dir = Path.GetDirectoryName(SettingsJsonPath)!;
@@ -1023,15 +1308,34 @@ public partial class MainWindow : Window
                     File.Move(tempPath, SettingsJsonPath, overwrite: true);
                     return true;
                 }
-                catch (Exception ex)
-                {
-                    _log.WriteException("save_settings_json", ex);
-                    return false;
-                }
                 finally
                 {
                     _settingsFileLock.Release();
                 }
+            }
+
+            case "export_settings":
+            {
+                if (!args.TryGetProperty("settings", out JsonElement exportEl) || exportEl.ValueKind != JsonValueKind.Object)
+                {
+                    throw new InvalidOperationException("export_settings needs a settings object");
+                }
+
+                string exportJson = JsonSerializer.Serialize(exportEl, IndentedJsonOptions);
+                var saveDialog = new SaveFileDialog
+                {
+                    Title = "Back up Canopy settings",
+                    FileName = $"canopy-settings-{DateTime.Now:yyyy-MM-dd}.json",
+                    Filter = "JSON files (*.json)|*.json",
+                    DefaultExt = ".json",
+                    AddExtension = true,
+                };
+                if (!await ShowOwnedDialogAsync(saveDialog))
+                {
+                    return null;
+                }
+                await File.WriteAllTextAsync(saveDialog.FileName, exportJson);
+                return saveDialog.FileName;
             }
 
             case "upload_mascot":
@@ -1092,7 +1396,7 @@ public partial class MainWindow : Window
                     string targetPath = Path.Combine(targetDir, storedName);
                     await File.WriteAllBytesAsync(targetPath, fileBytes);
                     long ver = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-                    return new { url = $"https://canopy.local/mascot/{storedName}?v={ver}", path = targetPath };
+                    return new { url = $"{MediaOrigin}/mascot/{storedName}?v={ver}", path = targetPath };
                 }
                 return null;
             }
@@ -1132,7 +1436,8 @@ public partial class MainWindow : Window
             }
 
             case "get_audio_sessions":
-                return _audioSessions.GetSessions()
+                // COM enumeration plus icon extraction for new apps: off the UI thread.
+                return await Task.Run(() => _audioSessions.GetSessions()
                     .Select(session => new
                     {
                         id = session.Id,
@@ -1142,7 +1447,7 @@ public partial class MainWindow : Window
                         is_active = session.IsActive,
                         icon_data_url = session.IconDataUrl,
                     })
-                    .ToList();
+                    .ToList());
 
             case "set_session_volume":
             {
@@ -1168,7 +1473,8 @@ public partial class MainWindow : Window
                 return new { has_battery = hasBattery, percent, charging };
             }
             case "get_master_volume":
-                return (float)Math.Round(_audioController.GetMasterVolumePercent(), 1);
+                // The page shows a muted device as 0, the same as after a "volume-changed" event.
+                return _audioController.GetMute() ? 0f : (float)Math.Round(_audioController.GetMasterVolumePercent(), 1);
 
             case "set_master_volume":
             {
@@ -1191,7 +1497,7 @@ public partial class MainWindow : Window
             }
 
             case "get_brightness":
-                return _currentBrightness;
+                return await Task.Run(QueryHardwareBrightness);
 
             case "set_brightness":
             {
@@ -1199,14 +1505,12 @@ public partial class MainWindow : Window
                 {
                     if (args.TryGetProperty("level", out JsonElement lvlEl) && lvlEl.TryGetDouble(out double lvl))
                     {
-                        _currentBrightness = (int)Math.Clamp(Math.Round(lvl), 5, 100);
-                        QueueHardwareBrightness(_currentBrightness);
+                        QueueHardwareBrightness((int)Math.Clamp(Math.Round(lvl), 5, 100));
                     }
                 }
                 else if (args.ValueKind == JsonValueKind.Number && args.TryGetDouble(out double directLvl))
                 {
-                    _currentBrightness = (int)Math.Clamp(Math.Round(directLvl), 5, 100);
-                    QueueHardwareBrightness(_currentBrightness);
+                    QueueHardwareBrightness((int)Math.Clamp(Math.Round(directLvl), 5, 100));
                 }
                 return null;
             }
@@ -1281,14 +1585,16 @@ public partial class MainWindow : Window
                     {
                         Process.Start(new ProcessStartInfo("ms-screenclip:") { UseShellExecute = true });
                     }
-                    catch
+                    catch (Exception clipEx)
                     {
+                        _log.WriteException("screen snip via ms-screenclip", clipEx);
                         try
                         {
                             Process.Start(new ProcessStartInfo("SnippingTool.exe", "/clip") { UseShellExecute = true });
                         }
-                        catch
+                        catch (Exception toolEx)
                         {
+                            _log.WriteException("screen snip via SnippingTool", toolEx);
                             try
                             {
                                 // Fallback to native Win+Shift+S keystroke
@@ -1324,7 +1630,7 @@ public partial class MainWindow : Window
             case "get_version":
             {
                 var ver = typeof(MainWindow).Assembly.GetName().Version;
-                string verStr = ver != null ? $"{ver.Major}.{ver.Minor}.{ver.Build}" : "1.0.9";
+                string verStr = ver != null ? $"{ver.Major}.{ver.Minor}.{ver.Build}" : "unknown";
                 return new { version = verStr };
             }
 
@@ -1441,153 +1747,34 @@ public partial class MainWindow : Window
                     downloadUrl = urlEl.GetString();
                 }
 
-                if (TryParseOfficialReleaseUrl(downloadUrl, out Uri? releaseUri))
+                if (!TryParseOfficialReleaseUrl(downloadUrl, out Uri? releaseUri) ||
+                    !releaseUri!.AbsolutePath.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
                 {
-                    downloadUrl = releaseUri!.AbsoluteUri;
-                    string rawFileName = Path.GetFileName(releaseUri.AbsolutePath);
-                    // Only .exe: the download is saved and launched as an .exe installer.
-                    if (!rawFileName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
-                    {
-                        _log.Write("[apply_update] Rejected download URL with disallowed file extension");
-                        return false;
-                    }
-
-                    _ = Task.Run(async () =>
-                    {
-                        try
-                        {
-                            string tempDir = Path.Combine(Path.GetTempPath(), "CanopyUpdates");
-                            Directory.CreateDirectory(tempDir);
-
-                            // Clean up previous update files in directory to prevent disk waste
-                            try
-                            {
-                                foreach (var oldFile in Directory.GetFiles(tempDir, "Canopy-Update-*"))
-                                {
-                                    try { File.Delete(oldFile); } catch { }
-                                }
-                            }
-                            catch { }
-
-                            string installerPath = Path.Combine(tempDir, $"Canopy-Update-{Guid.NewGuid():N}.exe");
-                            using var client = new HttpClient();
-                            client.Timeout = TimeSpan.FromMinutes(5);
-                            client.DefaultRequestHeaders.UserAgent.ParseAdd("Canopy-Updater");
-                            using var response = await client.GetAsync(downloadUrl, HttpCompletionOption.ResponseHeadersRead);
-                            response.EnsureSuccessStatusCode();
-
-                            // Security: cap maximum installer download size to 150 MB
-                            if (response.Content.Headers.ContentLength.HasValue && response.Content.Headers.ContentLength.Value > 150L * 1024 * 1024)
-                            {
-                                _log.Write($"[apply_update] Rejected installer download exceeding size limit ({response.Content.Headers.ContentLength.Value} bytes)");
-                                return;
-                            }
-
-                            await using (var fs = new FileStream(installerPath, FileMode.Create, FileAccess.Write, FileShare.None))
-                            {
-                                // Count bytes while copying: a chunked response has no Content-Length to trust.
-                                await using Stream body = await response.Content.ReadAsStreamAsync();
-                                byte[] buffer = new byte[81920];
-                                long total = 0;
-                                int read;
-                                while ((read = await body.ReadAsync(buffer)) > 0)
-                                {
-                                    total += read;
-                                    if (total > MaxUpdateDownloadBytes)
-                                    {
-                                        throw new InvalidOperationException("Update download exceeds the size limit");
-                                    }
-                                    await fs.WriteAsync(buffer.AsMemory(0, read));
-                                }
-                            }
-
-                            // Fail-closed SHA-256 verification against official release checksums
-                            string fileName = Path.GetFileName(new Uri(downloadUrl).AbsolutePath);
-                            int lastSlash = downloadUrl.LastIndexOf('/');
-                            string checksumUrl = (lastSlash >= 0 ? downloadUrl[..(lastSlash + 1)] : downloadUrl) + "checksums-sha256.txt";
-
-                            string? expectedHash = null;
-                            try
-                            {
-                                using var chkResp = await client.GetAsync(checksumUrl);
-                                if (chkResp.IsSuccessStatusCode)
-                                {
-                                    string chkText = await chkResp.Content.ReadAsStringAsync();
-                                    foreach (string rawLine in chkText.Split(ChecksumLineSeparators, StringSplitOptions.RemoveEmptyEntries))
-                                    {
-                                        string line = rawLine.Trim();
-                                        var parts = line.Split(ChecksumSpaceSeparators, StringSplitOptions.RemoveEmptyEntries);
-                                        if (parts.Length >= 2)
-                                        {
-                                            string h = parts[0].Trim().ToLowerInvariant();
-                                            string f = parts[1].TrimStart('*').Trim();
-                                            if (string.Equals(f, fileName, StringComparison.OrdinalIgnoreCase))
-                                            {
-                                                expectedHash = h;
-                                                break;
-                                            }
-                                        }
-                                    }
-
-                                    if (!string.IsNullOrEmpty(expectedHash))
-                                    {
-                                        using var sha = System.Security.Cryptography.SHA256.Create();
-                                        await using var rfs = File.OpenRead(installerPath);
-                                        byte[] actualBytes = await sha.ComputeHashAsync(rfs);
-                                        string actualHash = Convert.ToHexString(actualBytes).ToLowerInvariant();
-                                        if (!string.Equals(actualHash, expectedHash, StringComparison.OrdinalIgnoreCase))
-                                        {
-                                            _log.Write($"[apply_update] SECURITY ALERT: SHA-256 mismatch for {fileName}. Expected {expectedHash}, got {actualHash}. Aborting execution.");
-                                            try { File.Delete(installerPath); } catch { }
-                                            return;
-                                        }
-                                        _log.Write($"[apply_update] SHA-256 verified for {fileName}: {actualHash}");
-                                    }
-                                }
-                            }
-                            catch (Exception chkEx)
-                            {
-                                _log.Write($"[apply_update] Checksum fetch error: {chkEx.Message}");
-                            }
-
-                            // Fail-closed: do NOT execute if checksum was unavailable or unverified
-                            if (string.IsNullOrEmpty(expectedHash))
-                            {
-                                _log.Write($"[apply_update] SECURITY ALERT: Missing checksum entry for {fileName}. Aborting execution.");
-                                try { File.Delete(installerPath); } catch { }
-                                return;
-                            }
-
-                            var psi = new ProcessStartInfo
-                            {
-                                FileName = installerPath,
-                                Arguments = "/CLOSEAPPLICATIONS",
-                                UseShellExecute = true
-                            };
-                            Process.Start(psi);
-                            await Dispatcher.InvokeAsync(() =>
-                            {
-                                Application.Current.Shutdown();
-                            });
-                        }
-                        catch (Exception ex)
-                        {
-                            _log.WriteException("apply_update", ex);
-                        }
-                    });
-                    return true;
+                    _log.Write($"[apply_update] Blocked update URL that is not an official installer: {downloadUrl}");
+                    return new { ok = false, error = "This release has no installer Canopy can use." };
                 }
-                _log.Write($"[apply_update] Blocked update URL not matching official repository: {downloadUrl}");
-                return false;
+
+                if (Interlocked.Exchange(ref _updateInProgress, 1) == 1)
+                {
+                    return new { ok = false, error = "An update is already downloading." };
+                }
+
+                try
+                {
+                    string? updateError = await Task.Run(() => DownloadAndLaunchUpdateAsync(releaseUri));
+                    return new { ok = updateError is null, error = updateError };
+                }
+                finally
+                {
+                    Interlocked.Exchange(ref _updateInProgress, 0);
+                }
             }
 
             case "reload_ui":
-                ShellWebView.CoreWebView2?.Reload();
+                ReloadInterface();
                 return null;
             case "pick_wallpaper_folder":
             {
-                _ignoreAutoHideUntilUtc = DateTime.UtcNow.AddSeconds(60);
-
                 // The UI sends the folder it currently shows; prefer it over the host's own memory.
                 string preferred = _wallpaperService.WallpapersDirectory;
                 if (TryGetString(args, "currentDir", out string currentDir) && Directory.Exists(currentDir))
@@ -1602,9 +1789,7 @@ public partial class MainWindow : Window
                         ? preferred
                         : Environment.GetFolderPath(Environment.SpecialFolder.MyPictures)
                 };
-                bool? picked = dialog.ShowDialog(this);
-                _ignoreAutoHideUntilUtc = DateTime.UtcNow.AddSeconds(3);
-                if (picked == true && !string.IsNullOrWhiteSpace(dialog.FolderName))
+                if (await ShowOwnedDialogAsync(dialog) && !string.IsNullOrWhiteSpace(dialog.FolderName))
                 {
                     _wallpaperService.SetWallpapersDirectory(dialog.FolderName);
                     return dialog.FolderName;
@@ -1777,6 +1962,10 @@ public partial class MainWindow : Window
                 {
                     using var proc = Process.GetProcessById(pid);
                     string name = proc.ProcessName;
+                    if (IsOwnWebViewProcess(pid))
+                    {
+                        return new { ok = false, error = "Refusing to terminate Canopy's own interface process." };
+                    }
                     if (string.Equals(name, "explorer", StringComparison.OrdinalIgnoreCase) ||
                         string.Equals(name, "csrss", StringComparison.OrdinalIgnoreCase) ||
                         string.Equals(name, "wininit", StringComparison.OrdinalIgnoreCase) ||
@@ -1897,8 +2086,9 @@ public partial class MainWindow : Window
                 try
                 {
                     using var p = Process.Start(NetshStartInfo("wlan", "disconnect"));
-                    if (p != null) await p.WaitForExitAsync();
-                    return true;
+                    if (p is null) return false;
+                    await p.WaitForExitAsync();
+                    return p.ExitCode == 0;
                 }
                 catch (Exception ex)
                 {
@@ -1914,14 +2104,20 @@ public partial class MainWindow : Window
                 {
                     profileName = nEl.GetString() ?? string.Empty;
                 }
-                if (IsValidWifiSsid(profileName, 64))
+                // netsh treats * and ? in the name as wildcards and would delete every match.
+                if (IsValidWifiSsid(profileName, 64) && profileName.IndexOfAny(['*', '?']) < 0)
                 {
                     try
                     {
                         using var p = Process.Start(NetshStartInfo("wlan", "delete", "profile", $"name={profileName}"));
-                        if (p != null) await p.WaitForExitAsync();
+                        if (p is null) return false;
+                        await p.WaitForExitAsync();
                         s_lastWifiProfilesTicks = 0;
-                        return true;
+                        // "delete" exits 0 even when it deleted nothing; "show" fails once the profile is gone.
+                        using var check = Process.Start(NetshStartInfo("wlan", "show", "profiles", $"name={profileName}"));
+                        if (check is null) return false;
+                        await check.WaitForExitAsync();
+                        return p.ExitCode == 0 && check.ExitCode != 0;
                     }
                     catch (Exception ex)
                     {
@@ -2013,7 +2209,8 @@ public partial class MainWindow : Window
         }
     }
 
-    private int QueryHardwareBrightness()
+    /// <summary>Brightness in percent, or null when no display reports one.</summary>
+    private int? QueryHardwareBrightness()
     {
         // 1. WMI path — works on laptops / internal panels
         try
@@ -2044,8 +2241,8 @@ public partial class MainWindow : Window
                 {
                     try
                     {
-                        if (Win32.GetMonitorBrightness(monitors[0].hPhysicalMonitor, out _, out uint current, out _))
-                            return (int)current;
+                        if (Win32.GetMonitorBrightness(monitors[0].hPhysicalMonitor, out uint min, out uint current, out uint max) && max > min)
+                            return DdcToPercent(min, current, max);
                     }
                     catch (Exception ex)
                     {
@@ -2059,8 +2256,15 @@ public partial class MainWindow : Window
             }
         }
 
-        return 80; // safe default
+        return null;
     }
+
+    // Monitors choose their own DDC/CI range; most use 0-100, some do not.
+    internal static int DdcToPercent(uint min, uint current, uint max) =>
+        (int)Math.Round(Math.Clamp((current - (double)min) / (max - (double)min), 0.0, 1.0) * 100.0);
+
+    internal static uint PercentToDdc(uint min, int percent, uint max) =>
+        (uint)Math.Round(min + ((max - (double)min) * Math.Clamp(percent, 0, 100) / 100.0));
 
     private CancellationTokenSource? _brightnessCts;
     private readonly object _brightnessLock = new();
@@ -2127,7 +2331,10 @@ public partial class MainWindow : Window
             {
                 try
                 {
-                    Win32.SetMonitorBrightness(monitors[0].hPhysicalMonitor, (uint)Math.Clamp(level, 0, 100));
+                    if (!Win32.GetMonitorBrightness(monitors[0].hPhysicalMonitor, out uint min, out _, out uint max) || max <= min)
+                        (min, max) = (0, 100);
+                    if (!Win32.SetMonitorBrightness(monitors[0].hPhysicalMonitor, PercentToDdc(min, level, max)))
+                        _log.Write("the monitor refused the DDC/CI brightness change");
                 }
                 catch (Exception ex)
                 {
@@ -2140,6 +2347,10 @@ public partial class MainWindow : Window
             }
         }
     }
+
+    private bool IsOwnWebViewProcess(int pid) =>
+        _webViewReady && ShellWebView.CoreWebView2 is { } core &&
+        core.Environment.GetProcessInfos().Any(info => info.ProcessId == pid);
 
     private void SendRpcResponse(int id, object? result, string? error)
     {
@@ -2157,8 +2368,35 @@ public partial class MainWindow : Window
         ShellWebView.CoreWebView2.PostWebMessageAsJson(json);
     }
 
+    /// <summary>
+    /// Host news the page must not miss while it is asleep: the latest of each kind is delivered the
+    /// next time the panel opens. UI thread only.
+    /// </summary>
+    private readonly Dictionary<string, object?> _deferredEvents = [];
+
+    private static bool IsDeferrable(string eventName) =>
+        eventName is "canopy:theme-changed" or "hotkey-fallback" or "hotkey-failed";
+
+    private void FlushDeferredEvents()
+    {
+        // Before the first load finishes nothing on the page listens yet.
+        if (!_webViewReady || !_uiReadyTcs.Task.IsCompleted || _deferredEvents.Count == 0)
+            return;
+
+        KeyValuePair<string, object?>[] pending = [.. _deferredEvents];
+        _deferredEvents.Clear();
+        foreach ((string name, object? payload) in pending)
+            EmitFrontendEvent(name, payload);
+    }
+
     private void EmitFrontendEvent(string eventName, object? payload)
     {
+        if (IsDeferrable(eventName) && (!_uiReadyTcs.Task.IsCompleted || _isSuspending || !(IsOnScreen || _slideTargetExpanded)))
+        {
+            _deferredEvents[eventName] = payload;
+            return;
+        }
+
         if (!_webViewReady || ShellWebView.CoreWebView2 is null)
             return;
 
@@ -2193,6 +2431,10 @@ public partial class MainWindow : Window
         }
 
         _ = Win32.UnregisterHotKey(_hwnd, HotkeyIdToggle);
+        // An undelivered report about an earlier attempt would overwrite the hotkey the user has now.
+        _deferredEvents.Remove("hotkey-fallback");
+        _deferredEvents.Remove("hotkey-failed");
+        string requested = _hotkey;
 
         if (TryRegisterHotkey(_hotkey))
         {
@@ -2205,7 +2447,7 @@ public partial class MainWindow : Window
         {
             _hotkey = "Win+Shift+Space";
             _log.Write("fallback hotkey 'Win+Shift+Space' registered");
-            EmitFrontendEvent("hotkey-fallback", new { hotkey = _hotkey });
+            EmitFrontendEvent("hotkey-fallback", new { hotkey = _hotkey, requested });
             return;
         }
 
@@ -2214,7 +2456,7 @@ public partial class MainWindow : Window
         {
             _hotkey = "Alt+Space";
             _log.Write("fallback hotkey 'Alt+Space' registered");
-            EmitFrontendEvent("hotkey-fallback", new { hotkey = _hotkey });
+            EmitFrontendEvent("hotkey-fallback", new { hotkey = _hotkey, requested });
             return;
         }
 
@@ -2275,6 +2517,12 @@ public partial class MainWindow : Window
         if (TryGetBool(args, "terminalEnabled", out bool terminalEnabled))
         {
             _terminalEnabled = terminalEnabled;
+        }
+
+        // Only the page's full settings push carries the hotkey.
+        if (args.ValueKind == JsonValueKind.Object && args.TryGetProperty("hotkey", out _))
+        {
+            _hostConfigReceivedTcs.TrySetResult();
         }
 
         if (TryGetBool(args, "topHoverTrigger", out bool topHover))
@@ -2603,10 +2851,10 @@ public partial class MainWindow : Window
         else if (msg == Win32.WM_DPICHANGED || msg == Win32.WM_DISPLAYCHANGE)
         {
             _log.Write($"display geometry changed (msg=0x{msg:X4})");
-            ApplyRoundedRegionForCurrentDpi();
-            Win32.RECT panelMonitor = GetPanelMonitor();
-            PositionWindowAtTopCenter(panelMonitor, offscreen: !IsOnScreen);
-            handled = true;
+            // Not marked handled: WPF has to update its own scale first, and it then applies the size
+            // Windows suggests. The panel is put back in place right after.
+            if (!_placingWindow)
+                _ = Dispatcher.InvokeAsync(RepositionAfterDisplayChange);
         }
         else if (msg == Win32.WM_POWERBROADCAST)
         {
@@ -2621,7 +2869,7 @@ public partial class MainWindow : Window
             else if (powerEvent is Win32.PBT_APMRESUMESUSPEND or Win32.PBT_APMRESUMEAUTOMATIC)
             {
                 _log.Write("system resumed from sleep; re-syncing services");
-                if (IsOnScreen)
+                if (_isExpanded)
                 {
                     _audioController.ResumeCapture();
                     _audioSessions.Resume();
@@ -2717,23 +2965,54 @@ public partial class MainWindow : Window
         return Math.Abs(cursorX - centerX) <= (effectiveTriggerWidth / 2);
     }
 
+    /// <summary>
+    /// Moves the window in physical pixels; WPF picks the new position up by itself. Crossing to a
+    /// monitor with another scale makes WPF resize the window during the first call, so it is repeated.
+    /// </summary>
+    private void PlaceWindow(int x, int y, int width, int height)
+    {
+        if (_hwnd == IntPtr.Zero)
+            return;
+
+        _placingWindow = true;
+        try
+        {
+            uint dpiBefore = Win32.GetDpiForWindow(_hwnd);
+            Win32.SetWindowPos(_hwnd, IntPtr.Zero, x, y, width, height, Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE);
+            if (Win32.GetDpiForWindow(_hwnd) != dpiBefore)
+                Win32.SetWindowPos(_hwnd, IntPtr.Zero, x, y, width, height, Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE);
+        }
+        finally
+        {
+            _placingWindow = false;
+        }
+    }
+
+    private void RepositionAfterDisplayChange()
+    {
+        // The remembered monitor bounds may describe a display that was rescaled or unplugged.
+        Win32.RECT monitor = GetPanelMonitor();
+        bool wasSliding = _isSlideRenderingHooked;
+        StopSlideAnimation();
+        if (IsOnScreen)
+            _expandedMonitor = monitor;
+        PositionWindowAtTopCenter(monitor, offscreen: !IsOnScreen);
+        ApplyRoundedRegionForCurrentDpi();
+        // The interrupted slide still has to wake or suspend the page.
+        if (wasSliding)
+            OnSlideFinished();
+    }
+
     private void PositionWindowAtTopCenter(Win32.RECT monitor, bool offscreen)
     {
-        var (scaleX, scaleY, physicalWidth, physicalHeight) = GetDpiScaleAndPhysicalSize(monitor);
+        var (_, scaleY, physicalWidth, physicalHeight) = GetDpiScaleAndPhysicalSize(monitor);
 
         int physicalX = CalculatePhysicalX(monitor, physicalWidth);
         int physicalY = offscreen
             ? monitor.Top - physicalHeight - (int)Math.Round(100 * scaleY)
             : monitor.Top;
 
-        if (_hwnd != IntPtr.Zero)
-        {
-            Win32.SetWindowPos(_hwnd, IntPtr.Zero, physicalX, physicalY, physicalWidth, physicalHeight,
-                Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE);
-        }
-
-        Left = Math.Round(physicalX / scaleX);
-        Top = Math.Round(physicalY / scaleY);
+        PlaceWindow(physicalX, physicalY, physicalWidth, physicalHeight);
         ApplyAdaptiveZoom(monitor);
     }
 
@@ -2743,7 +3022,7 @@ public partial class MainWindow : Window
     /// </summary>
     private void SlideTo(bool expanded, Win32.RECT monitor)
     {
-        var (scaleX, scaleY, physicalWidth, physicalHeight) = GetDpiScaleAndPhysicalSize(monitor);
+        var (_, scaleY, physicalWidth, physicalHeight) = GetDpiScaleAndPhysicalSize(monitor);
 
         int physicalX = CalculatePhysicalX(monitor, physicalWidth);
         int physicalTargetY = expanded
@@ -2764,16 +3043,12 @@ public partial class MainWindow : Window
         _slideTargetExpanded = expanded;
         _slidePhysicalX = physicalX;
         _slideToPhysicalY = physicalTargetY;
+        _slideWidth = physicalWidth;
+        _slideHeight = physicalHeight;
 
         if (!animate)
         {
-            if (_hwnd != IntPtr.Zero)
-            {
-                Win32.SetWindowPos(_hwnd, IntPtr.Zero, physicalX, physicalTargetY, physicalWidth, physicalHeight,
-                    Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE);
-            }
-            Left = Math.Round(physicalX / scaleX);
-            Top = Math.Round(physicalTargetY / scaleY);
+            PlaceWindow(physicalX, physicalTargetY, physicalWidth, physicalHeight);
             ApplyAdaptiveZoom(monitor);
             OnSlideFinished();
             return;
@@ -2782,11 +3057,7 @@ public partial class MainWindow : Window
         if (expanded)
         {
             _slideFromPhysicalY = physicalTargetY - physicalHeight - (int)Math.Round(100 * scaleY);
-            if (_hwnd != IntPtr.Zero)
-            {
-                Win32.SetWindowPos(_hwnd, IntPtr.Zero, physicalX, _slideFromPhysicalY, physicalWidth, physicalHeight,
-                    Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE);
-            }
+            PlaceWindow(physicalX, _slideFromPhysicalY, physicalWidth, physicalHeight);
             ApplyAdaptiveZoom(monitor);
         }
         else
@@ -2809,18 +3080,12 @@ public partial class MainWindow : Window
         int currentY = (int)Math.Round(_slideFromPhysicalY + ((_slideToPhysicalY - _slideFromPhysicalY) * eased));
         if (_hwnd != IntPtr.Zero)
         {
-            Win32.SetWindowPos(_hwnd, IntPtr.Zero, _slidePhysicalX, currentY, 0, 0,
-                Win32.SWP_NOSIZE | Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE);
+            PlaceWindow(_slidePhysicalX, currentY, _slideWidth, _slideHeight);
         }
 
         if (progress >= 1.0)
         {
             StopSlideAnimation();
-
-            var (scaleX, scaleY, _, _) = GetDpiScaleAndPhysicalSize(GetPanelMonitor());
-            Left = Math.Round(_slidePhysicalX / scaleX);
-            Top = Math.Round(_slideToPhysicalY / scaleY);
-
             OnSlideFinished();
         }
     }
@@ -2858,7 +3123,7 @@ public partial class MainWindow : Window
     /// </summary>
     private async Task SuspendWebViewAsync()
     {
-        if (!_suspendWhenClosed || ShellWebView.CoreWebView2 is null)
+        if (!_suspendWhenClosed || !_webViewReady || ShellWebView.CoreWebView2 is null)
         {
             return;
         }
@@ -2899,7 +3164,7 @@ public partial class MainWindow : Window
         _suspendCts = null;
         _isSuspending = false;
         ShellWebView.Visibility = Visibility.Visible;
-        if (ShellWebView.CoreWebView2 is null)
+        if (!_webViewReady || ShellWebView.CoreWebView2 is null)
         {
             return;
         }
@@ -3062,7 +3327,7 @@ public partial class MainWindow : Window
             return true;
         }
 
-        if (_quietHoursEnabled && IsWithinQuietHours())
+        if (_quietHoursEnabled && IsWithinQuietHours(_quietHoursStart, _quietHoursEnd, TimeOnly.FromDateTime(DateTime.Now)))
         {
             return true;
         }
@@ -3096,146 +3361,105 @@ public partial class MainWindow : Window
         _fullscreenAppActive = ShouldSuppressTrigger(GetActiveMonitorBounds());
     }
 
-    /// <summary>
-    /// Replaces the host's reminder list from the calendar surface. Delivery state is kept by id, so
-    /// re-pushing the calendar never re-alerts a reminder that already fired.
-    /// </summary>
     private void ApplyReminders(JsonElement remindersEl)
     {
-        _reminders.Clear();
-
-        foreach (JsonElement item in remindersEl.EnumerateArray())
-        {
-            if (item.ValueKind != JsonValueKind.Object)
-                continue;
-
-            if (_reminders.Count >= MaxHostReminders)
-                break;
-
-            string id = item.TryGetProperty("id", out JsonElement idEl) ? idEl.GetString() ?? string.Empty : string.Empty;
-            string text = item.TryGetProperty("text", out JsonElement textEl) ? textEl.GetString() ?? string.Empty : string.Empty;
-            string date = item.TryGetProperty("date", out JsonElement dateEl) ? dateEl.GetString() ?? string.Empty : string.Empty;
-            string time = item.TryGetProperty("time", out JsonElement timeEl) ? timeEl.GetString() ?? string.Empty : string.Empty;
-
-            if (id.Length == 0 || date.Length == 0 || time.Length == 0)
-                continue;
-
-            // Invariant culture: the calendar always sends Gregorian yyyy-MM-dd / HH:mm, and a th-TH or
-            // ar-SA current culture would otherwise parse and format those with a different calendar.
-            if (!DateTime.TryParseExact($"{date} {time}", ReminderDateTimeFormats, System.Globalization.CultureInfo.InvariantCulture,
-                    System.Globalization.DateTimeStyles.None, out DateTime due))
-                continue;
-
-            if (text.Length > MaxReminderTextLength)
-                text = text[..MaxReminderTextLength];
-
-            _reminders.Add(new HostReminder(id, text, date, time, due));
-        }
-
+        _reminders.Replace(remindersEl);
         _log.Write($"reminders synced ({_reminders.Count})");
         CheckDueReminders();
     }
 
     /// <summary>
-    /// Fires every reminder that is due (due &lt;= now) and not yet fired, so an alert that came due
-    /// while the machine slept or was locked still shows when it wakes, unless it is more than
-    /// <see cref="ReminderCatchUpWindow"/> old. This runs even while the panel is parked, in which case
-    /// the panel is slid down first so the droplet is actually visible. Reminders are held back while
-    /// a full-screen game owns the foreground.
+    /// Shows every reminder that came due. While the session is locked, quiet hours or do-not-disturb
+    /// are on, or a full-screen game owns the foreground, they wait until that ends.
     /// </summary>
     private void CheckDueReminders()
     {
-        if (_reminders.Count == 0)
+        // Quiet hours arrive with the page's first config push; alerting before that could ignore them.
+        if (!_hostConfigReceivedTcs.Task.IsCompleted)
             return;
 
         DateTime now = DateTime.Now;
-        DateTime cutoff = now.AddDays(-1);
-        PruneOlderThan(_firedReminders, cutoff);
-        PruneOlderThan(_pendingReminders, cutoff);
-
-        foreach (HostReminder reminder in _reminders)
-        {
-            string fireKey = $"{reminder.Id}:{reminder.Date}:{reminder.Time}";
-            if (_firedReminders.ContainsKey(fireKey))
-                continue;
-
-            bool due = reminder.Due <= now && now - reminder.Due <= ReminderCatchUpWindow;
-            bool deferred = _pendingReminders.TryGetValue(fireKey, out DateTime deferredAt);
-
-            if (!due && !deferred)
-                continue;
-
-            bool gameRunning = _fullscreenAppActive || ShouldSuppressTrigger(Win32.GetPrimaryMonitorBounds());
-            if (gameRunning)
-            {
-                // Never cover gameplay: hold the alert, then drop it if it went stale.
-                if (!deferred)
-                {
-                    _pendingReminders[fireKey] = now;
-                    _log.Write("reminder deferred (fullscreen app active)");
-                }
-                else if (now - deferredAt > ReminderDeferWindow)
-                {
-                    _pendingReminders.Remove(fireKey);
-                    _firedReminders[fireKey] = reminder.Due;
-                    _log.Write("reminder dropped after defer window");
-                }
-                continue;
-            }
-
-            _pendingReminders.Remove(fireKey);
-            _firedReminders[fireKey] = reminder.Due;
-            ShowReminder(reminder);
-        }
+        foreach (HostReminder reminder in _reminders.TakeDue(now, ShouldHoldReminders))
+            ShowReminder(reminder, now);
     }
 
-    private static void PruneOlderThan(Dictionary<string, DateTime> map, DateTime cutoff)
+    private void ShowDueTimerAlert()
     {
-        if (map.Count == 0)
+        if (_timerAlerts.TakeDue(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()) is { } message)
+            NotificationWindow.ShowNotification(message, "Canopy Timer", _currentThemeAccent, _currentThemeBg);
+    }
+
+    private void ArmTimerAlert()
+    {
+        _timerAlertTimer.Stop();
+        if (_timerAlerts.NextAt is not long at)
             return;
 
-        List<string>? stale = null;
-        foreach (KeyValuePair<string, DateTime> entry in map)
+        // Never further ahead than the longest wait, so sleep or a clock change cannot leave it far off.
+        double wait = at - DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        _timerAlertTimer.Interval = TimeSpan.FromMilliseconds(Math.Clamp(wait, MinTimerAlertWaitMs, MaxTimerAlertWaitMs));
+        _timerAlertTimer.Start();
+    }
+
+    private bool ShouldHoldReminders()
+    {
+        bool hold = _sessionLocked || _fullscreenAppActive || ShouldSuppressTrigger(Win32.GetPrimaryMonitorBounds());
+        if (hold)
+            _log.Write("reminder held (locked, quiet or full-screen)");
+        return hold;
+    }
+
+    private void OnSessionSwitch(object sender, SessionSwitchEventArgs e)
+    {
+        if (e.Reason == SessionSwitchReason.SessionLock)
         {
-            if (entry.Value < cutoff)
-                (stale ??= []).Add(entry.Key);
+            _sessionLocked = true;
         }
-
-        if (stale is null)
-            return;
-
-        foreach (string key in stale)
-            map.Remove(key);
+        else if (e.Reason == SessionSwitchReason.SessionUnlock)
+        {
+            _sessionLocked = false;
+            _ = Dispatcher.InvokeAsync(CheckDueReminders);
+        }
     }
 
     /// <summary>
     /// Triggers the standalone raindrop -> pill capsule notification popup at the top of the screen.
     /// Works whether Canopy is open or closed, staying topmost above other applications without taking focus.
     /// </summary>
-    private void ShowReminder(HostReminder reminder)
+    private void ShowReminder(HostReminder reminder, DateTime now)
     {
         _log.Write("reminder fired");
-        NotificationWindow.ShowNotification(reminder.Text, "Canopy Reminder", _currentThemeAccent, _currentThemeBg);
+        string text = reminder.Text;
+        if (now - reminder.Due > TimeSpan.FromMinutes(2))
+        {
+            string due = reminder.Due.ToString(reminder.Due.Date == now.Date ? "t" : "g", System.Globalization.CultureInfo.CurrentCulture);
+            text = $"{text} (was due {due})";
+        }
+        NotificationWindow.ShowNotification(
+            text,
+            "Canopy Reminder",
+            _currentThemeAccent,
+            _currentThemeBg,
+            onSnooze: () => _reminders.Snooze(reminder, DateTime.Now));
         if (_isExpanded)
         {
             EmitFrontendEvent("canopy:notification", new
             {
-                message = $"Reminder: {reminder.Text}",
+                message = $"Reminder: {text}",
                 title = "Canopy Reminder",
                 kind = "reminder",
             });
         }
     }
 
-    private bool IsWithinQuietHours()
+    internal static bool IsWithinQuietHours(string quietStart, string quietEnd, TimeOnly now)
     {
-        if (!TimeOnly.TryParse(_quietHoursStart, System.Globalization.CultureInfo.InvariantCulture, out TimeOnly start) ||
-            !TimeOnly.TryParse(_quietHoursEnd, System.Globalization.CultureInfo.InvariantCulture, out TimeOnly end))
+        if (!TimeOnly.TryParse(quietStart, System.Globalization.CultureInfo.InvariantCulture, out TimeOnly start) ||
+            !TimeOnly.TryParse(quietEnd, System.Globalization.CultureInfo.InvariantCulture, out TimeOnly end))
         {
             return false;
         }
 
-        TimeOnly now = TimeOnly.FromDateTime(DateTime.Now);
         return start <= end
             ? now >= start && now < end
             : now >= start || now < end;
@@ -3281,7 +3505,7 @@ public partial class MainWindow : Window
         if (!_isExpanded)
         {
             // Collapsed: tight bezel catch zone scaled by monitor DPI so it stays reachable at 4K/200%
-            uint dpi = _hwnd != IntPtr.Zero ? Win32.GetDpiForWindow(_hwnd) : 96;
+            uint dpi = Win32.GetDpiForMonitorBounds(cursorMonitor);
             double scaleY = dpi > 0 ? dpi / 96.0 : 1.0;
             int scaledTriggerMargin = (int)Math.Round(3.0 * scaleY);
             bool atBezelEdge = cursor.Y >= (cursorMonitor.Top - 10) && cursor.Y <= (cursorMonitor.Top + Math.Max(2, scaledTriggerMargin));
@@ -3318,7 +3542,7 @@ public partial class MainWindow : Window
                 {
                     _cursorPollTimer.Interval = TimeSpan.FromMilliseconds(500);
                 }
-                else if (!_fullscreenAppActive && _cursorPollTimer.Interval.TotalMilliseconds > 60)
+                else if (!_fullscreenAppActive && _cursorPollTimer.Interval.TotalMilliseconds != 60)
                 {
                     _cursorPollTimer.Interval = TimeSpan.FromMilliseconds(60);
                 }
@@ -3365,7 +3589,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (DateTime.UtcNow < _ignoreAutoHideUntilUtc)
+        if (_dialogOpen || DateTime.UtcNow < _ignoreAutoHideUntilUtc)
         {
             _hideDebounceTimer.Stop();
             return;
@@ -3408,7 +3632,7 @@ public partial class MainWindow : Window
     private void OnHideDebounceTimerTick(object? sender, EventArgs e)
     {
         _hideDebounceTimer.Stop();
-        if (_isResizingWindow || !_isExpanded || _notificationVisible)
+        if (_isResizingWindow || _dialogOpen || !_isExpanded || _notificationVisible)
             return;
 
         if (Win32.GetCursorPos(out Win32.POINT cursor))
@@ -3460,6 +3684,10 @@ public partial class MainWindow : Window
         // Park less aggressively once hidden: the trigger only needs coarse sampling when closed.
         _cursorPollTimer.Interval = TimeSpan.FromMilliseconds(60);
 
+        // Before the slide: without animations SlideTo starts suspending the page synchronously, and the
+        // page would never hear that it closed (it cancels pending power actions on this event).
+        EmitOpenState(false);
+
         // Collapse on the exact monitor where the panel is currently open
         Win32.RECT targetMonitor = _expandedMonitor.Width > 0 ? _expandedMonitor : GetPanelMonitor();
         if (PillModeActive)
@@ -3471,8 +3699,6 @@ public partial class MainWindow : Window
             SlideTo(expanded: false, targetMonitor);
         }
         _log.Write("collapse");
-
-        EmitOpenState(false);
     }
 
     private void EmitOpenState(bool open)
@@ -3480,6 +3706,8 @@ public partial class MainWindow : Window
         EmitFrontendEvent("canopy:set-open", open);
         EmitFrontendEvent("caelestia:set-open", open);
         EmitFrontendEvent("toggle-dropdown", open);
+        if (open)
+            FlushDeferredEvents();
     }
 
     /// <summary>Wakes the window, WebView and background services so the panel (or pill) is live.</summary>
@@ -3517,9 +3745,10 @@ public partial class MainWindow : Window
         // Re-seats the window when the monitor changed; the full-size window stays where it is.
         PositionWindowAtTopCenter(monitor, offscreen: false);
         // Pause background polling not needed by the compact pill; WebView2 stays live in low-memory mode.
+        _audioController.PauseCapture();
         _audioSessions.Pause();
         _systemMonitorService.Pause();
-        if (ShellWebView.CoreWebView2 is not null)
+        if (_webViewReady && ShellWebView.CoreWebView2 is not null)
         {
             ShellWebView.CoreWebView2.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Low;
         }
@@ -3552,6 +3781,9 @@ public partial class MainWindow : Window
             _pillResident = true;
             StopSlideAnimation();
             PrepareWindowForDisplay();
+            _audioController.PauseCapture();
+            _audioSessions.Pause();
+            _systemMonitorService.Pause();
             // Slides in with the usual animation; the pill region is applied when it finishes.
             SlideTo(expanded: true, monitor);
             EmitOpenState(false);
@@ -3632,9 +3864,10 @@ public partial class MainWindow : Window
         {
             string directory = _wallpaperService.WallpapersDirectory;
             // Folder enumeration is disk I/O: keep it off the UI thread (called from the control pipe).
+            // "Next" must visibly change something, so the current wallpaper is left out.
             string[] files = await Task.Run(() => Directory.Exists(directory)
                 ? Directory.EnumerateFiles(directory)
-                    .Where(f => WallpaperService.SupportedExtensions.Contains(Path.GetExtension(f)))
+                    .Where(f => WallpaperService.SupportedExtensions.Contains(Path.GetExtension(f)) && !WallpaperService.IsCurrentWallpaper(f))
                     .ToArray()
                 : []);
             if (files.Length > 0)
@@ -3718,6 +3951,9 @@ public partial class MainWindow : Window
         _hideDebounceTimer.Stop();
         StopSlideAnimation();
         _reminderTimer.Stop();
+        _timerAlertTimer.Stop();
+        _reminders.Save();
+        SystemEvents.SessionSwitch -= OnSessionSwitch;
         _notificationCollapseTimer.Stop();
         _pillRegionTimer.Stop();
         _suspendCts?.Cancel();
@@ -3935,7 +4171,7 @@ public partial class MainWindow : Window
         menu.Items.Add(resetTriggerItem);
 
         var reloadItem = new MenuItem { Header = "Reload Interface" };
-        reloadItem.Click += (_, _) => ShellWebView.CoreWebView2?.Reload();
+        reloadItem.Click += (_, _) => ReloadInterface();
         menu.Items.Add(reloadItem);
 
         menu.Items.Add(new Separator());
@@ -3978,10 +4214,21 @@ public partial class MainWindow : Window
                 return result == Windows.Devices.Radios.RadioAccessStatus.Allowed;
             }
         }
-        catch
+        catch (Exception ex)
         {
+            DiagnosticsLog.LogException($"[Radio] could not switch {kind}", ex);
         }
         return false;
+    }
+
+    private static async Task<string> RunNetshAsync(params string[] args)
+    {
+        ProcessStartInfo psi = NetshStartInfo(args);
+        psi.RedirectStandardOutput = true;
+        using Process proc = Process.Start(psi) ?? throw new InvalidOperationException("netsh did not start");
+        string output = await proc.StandardOutput.ReadToEndAsync();
+        await proc.WaitForExitAsync();
+        return output;
     }
 
     private static async Task<object> QueryWifiStateAsync()
@@ -3991,127 +4238,48 @@ public partial class MainWindow : Window
         {
             var radios = await Windows.Devices.Radios.Radio.GetRadiosAsync();
             var wifiRadio = radios.FirstOrDefault(r => r.Kind == Windows.Devices.Radios.RadioKind.WiFi);
-            if (wifiRadio != null)
-            {
-                isEnabled = wifiRadio.State == Windows.Devices.Radios.RadioState.On;
-            }
+            isEnabled = wifiRadio?.State == Windows.Devices.Radios.RadioState.On;
         }
-        catch
+        catch (Exception ex)
         {
+            DiagnosticsLog.LogException("[Wi-Fi] radio state", ex);
         }
 
-        bool isConnected = false;
-        string? connectedSsid = null;
-        int? signalQuality = null;
-        string? bssid = null;
-        string? band = null;
-
+        var link = new WlanInterfaceInfo(false, null, null, null, null);
         try
         {
-            var psi = NetshStartInfo("wlan", "show", "interfaces");
-            psi.RedirectStandardOutput = true;
-            using var proc = Process.Start(psi);
-            if (proc != null)
-            {
-                string output = await proc.StandardOutput.ReadToEndAsync();
-                await proc.WaitForExitAsync();
-
-                var lines = output.Split(ChecksumLineSeparators, StringSplitOptions.RemoveEmptyEntries);
-                foreach (var line in lines)
-                {
-                    var parts = line.Split(':', 2);
-                    if (parts.Length != 2) continue;
-
-                    string key = parts[0].Trim();
-                    string val = parts[1].Trim();
-
-                    if (key.Equals("State", StringComparison.OrdinalIgnoreCase))
-                    {
-                        isConnected = val.Equals("connected", StringComparison.OrdinalIgnoreCase);
-                    }
-                    else if (key.Equals("SSID", StringComparison.OrdinalIgnoreCase) && !key.Contains("BSSID", StringComparison.OrdinalIgnoreCase))
-                    {
-                        connectedSsid = val;
-                    }
-                    else if (key.Equals("Signal", StringComparison.OrdinalIgnoreCase))
-                    {
-                        string digits = val.Replace("%", "").Trim();
-                        if (int.TryParse(digits, out int sig))
-                        {
-                            signalQuality = sig;
-                        }
-                    }
-                    else if (key.Equals("BSSID", StringComparison.OrdinalIgnoreCase))
-                    {
-                        bssid = val;
-                    }
-                    else if (key.Equals("Radio status", StringComparison.OrdinalIgnoreCase) || key.Equals("Software", StringComparison.OrdinalIgnoreCase))
-                    {
-                        if (val.Contains("On", StringComparison.OrdinalIgnoreCase))
-                        {
-                            isEnabled = true;
-                        }
-                    }
-                    else if (key.Equals("Band", StringComparison.OrdinalIgnoreCase))
-                    {
-                        band = val;
-                    }
-                }
-            }
+            link = NetshWlan.ParseInterfaces(await RunNetshAsync("wlan", "show", "interfaces"));
+            isEnabled |= link.Connected;
         }
-        catch
+        catch (Exception ex)
         {
+            DiagnosticsLog.LogException("[Wi-Fi] interface state", ex);
         }
 
-        List<string> profiles;
+        List<string> profiles = s_cachedWifiProfiles ?? [];
         long nowTicks = Environment.TickCount64;
-        if (s_cachedWifiProfiles != null && nowTicks - s_lastWifiProfilesTicks < 15000)
+        if (s_cachedWifiProfiles is null || nowTicks - s_lastWifiProfilesTicks >= 15000)
         {
-            profiles = s_cachedWifiProfiles;
-        }
-        else
-        {
-            profiles = new List<string>();
             try
             {
-                var psi = NetshStartInfo("wlan", "show", "profiles");
-                psi.RedirectStandardOutput = true;
-                using var proc = Process.Start(psi);
-                if (proc != null)
-                {
-                    string output = await proc.StandardOutput.ReadToEndAsync();
-                    await proc.WaitForExitAsync();
-
-                    var lines = output.Split(ChecksumLineSeparators, StringSplitOptions.RemoveEmptyEntries);
-                    foreach (var line in lines)
-                    {
-                        var parts = line.Split(':', 2);
-                        if (parts.Length == 2 && parts[0].Contains("User Profile", StringComparison.OrdinalIgnoreCase))
-                        {
-                            string profileName = parts[1].Trim();
-                            if (!string.IsNullOrEmpty(profileName) && !profiles.Contains(profileName))
-                            {
-                                profiles.Add(profileName);
-                            }
-                        }
-                    }
-                }
+                profiles = NetshWlan.ParseProfiles(await RunNetshAsync("wlan", "show", "profiles"));
                 s_cachedWifiProfiles = profiles;
                 s_lastWifiProfilesTicks = nowTicks;
             }
-            catch
+            catch (Exception ex)
             {
+                DiagnosticsLog.LogException("[Wi-Fi] saved networks", ex);
             }
         }
         return new
         {
             enabled = isEnabled,
-            connected = isConnected,
-            ssid = connectedSsid,
-            signal = signalQuality,
+            connected = link.Connected,
+            ssid = link.Ssid,
+            signal = link.Signal,
             profiles = profiles,
-            bssid = bssid,
-            band = band
+            bssid = link.Bssid,
+            band = link.Band
         };
     }
 
@@ -4119,11 +4287,20 @@ public partial class MainWindow : Window
     private static string? _cachedBtVersion = null;
     private static string? _cachedBtLmp = null;
 
+    private static readonly string[] AudioNameHints = ["Buds", "Head", "Ear", "ANC", "Wireless", "soundcore", "Jabra", "Speaker"];
+    private static readonly string[] InputNameHints = ["Controller", "Gamepad", "Keyboard", "Mouse"];
+
+    /// <summary>A guess from the name; "Wireless Controller" is a gamepad, not a headset.</summary>
+    internal static bool LooksLikeAudioDevice(string name) =>
+        AudioNameHints.Any(hint => name.Contains(hint, StringComparison.OrdinalIgnoreCase)) &&
+        !InputNameHints.Any(hint => name.Contains(hint, StringComparison.OrdinalIgnoreCase));
+
     private static string MapLmpToBluetoothVersion(int lmp)
     {
         return lmp switch
         {
-            >= 13 => "Bluetooth 5.4",
+            >= 14 => "Bluetooth 6",
+            13 => "Bluetooth 5.4",
             12 => "Bluetooth 5.3",
             11 => "Bluetooth 5.2",
             10 => "Bluetooth 5.1",
@@ -4267,14 +4444,7 @@ public partial class MainWindow : Window
                     isConnected = true;
                 }
 
-                bool isAudio = name.Contains("Buds", StringComparison.OrdinalIgnoreCase) ||
-                               name.Contains("Head", StringComparison.OrdinalIgnoreCase) ||
-                               name.Contains("Ear", StringComparison.OrdinalIgnoreCase) ||
-                               name.Contains("ANC", StringComparison.OrdinalIgnoreCase) ||
-                               name.Contains("Wireless", StringComparison.OrdinalIgnoreCase) ||
-                               name.Contains("soundcore", StringComparison.OrdinalIgnoreCase) ||
-                               name.Contains("Jabra", StringComparison.OrdinalIgnoreCase) ||
-                               name.Contains("Speaker", StringComparison.OrdinalIgnoreCase) ||
+                bool isAudio = LooksLikeAudioDevice(name) ||
                                activeAudioNames.Any(an => an.Contains(name, StringComparison.OrdinalIgnoreCase));
 
                 deviceList.Add(new
@@ -4338,7 +4508,11 @@ public partial class MainWindow : Window
                             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(4));
                             await btDevice.GetRfcommServicesAsync(Windows.Devices.Bluetooth.BluetoothCacheMode.Uncached).AsTask(cts.Token);
                         }
-                        catch {}
+                        catch (Exception ex)
+                        {
+                            // Only a nudge to wake the device; Windows' own page finishes the job.
+                            DiagnosticsLog.Log($"[Bluetooth] wake-up query: {ex.Message}");
+                        }
                     });
                 }
             }
@@ -4365,40 +4539,48 @@ public partial class MainWindow : Window
         }
     }
 
+    private static NetworkOperatorTetheringManager? GetTetheringManager()
+    {
+        var profile = Windows.Networking.Connectivity.NetworkInformation.GetInternetConnectionProfile();
+        if (profile is null && Windows.Networking.Connectivity.NetworkInformation.GetConnectionProfiles() is { Count: > 0 } profiles)
+            profile = profiles[0];
+        return profile is null ? null : NetworkOperatorTetheringManager.CreateFromConnectionProfile(profile);
+    }
+
+    private static string HotspotName(NetworkOperatorTetheringAccessPointConfiguration config) =>
+        string.IsNullOrWhiteSpace(config.Ssid) ? "Hotspot" : config.Ssid;
+
     private static Task<object> QueryHotspotStateAsync()
     {
         return Task.Run<object>(() =>
         {
             try
             {
-                var profile = Windows.Networking.Connectivity.NetworkInformation.GetInternetConnectionProfile();
-                if (profile == null)
+                if (GetTetheringManager() is { } manager)
                 {
-                    var profiles = Windows.Networking.Connectivity.NetworkInformation.GetConnectionProfiles();
-                    profile = profiles.Count > 0 ? profiles[0] : null;
+                    var config = manager.GetCurrentAccessPointConfiguration();
+                    return new
+                    {
+                        enabled = manager.TetheringOperationalState == TetheringOperationalState.On,
+                        supported = true,
+                        ssid = HotspotName(config),
+                        passphrase = config.Passphrase ?? string.Empty,
+                        clients = manager.ClientCount,
+                        band = config.Band switch
+                        {
+                            TetheringWiFiBand.TwoPointFourGigahertz => "2.4 GHz",
+                            TetheringWiFiBand.FiveGigahertz => "5 GHz",
+                            _ => "Auto"
+                        }
+                    };
                 }
-                if (profile == null)
-                {
-                    return new { enabled = false, supported = false, ssid = "Hotspot", clients = 0, band = "5 GHz" };
-                }
-
-                var tm = Windows.Networking.NetworkOperators.NetworkOperatorTetheringManager.CreateFromConnectionProfile(profile);
-                var cfg = tm.GetCurrentAccessPointConfiguration();
-                string curSsid = string.IsNullOrWhiteSpace(cfg?.Ssid) ? "Hotspot" : cfg.Ssid;
-                return new
-                {
-                    enabled = tm.TetheringOperationalState == Windows.Networking.NetworkOperators.TetheringOperationalState.On,
-                    supported = true,
-                    ssid = curSsid,
-                    passphrase = cfg?.Passphrase ?? string.Empty,
-                    clients = tm.ClientCount,
-                    band = cfg?.Band == Windows.Networking.NetworkOperators.TetheringWiFiBand.TwoPointFourGigahertz ? "2.4 GHz" : "5.0 GHz"
-                };
             }
-            catch
+            catch (Exception ex)
             {
-                return new { enabled = false, supported = false, ssid = "Hotspot", passphrase = string.Empty, clients = 0, band = "5 GHz" };
+                DiagnosticsLog.LogException("[Hotspot] query", ex);
             }
+
+            return new { enabled = false, supported = false, ssid = "Hotspot", passphrase = string.Empty, clients = 0, band = string.Empty };
         });
     }
 
@@ -4406,33 +4588,32 @@ public partial class MainWindow : Window
     {
         try
         {
-            var profile = Windows.Networking.Connectivity.NetworkInformation.GetInternetConnectionProfile();
-            if (profile == null)
-            {
-                var profiles = Windows.Networking.Connectivity.NetworkInformation.GetConnectionProfiles();
-                profile = profiles.Count > 0 ? profiles[0] : null;
-            }
-            if (profile == null) return new { enabled = false, success = false, ssid = "Hotspot" };
+            if (GetTetheringManager() is not { } manager)
+                return new { success = false, reason = "There is no internet connection to share" };
 
-            var tm = Windows.Networking.NetworkOperators.NetworkOperatorTetheringManager.CreateFromConnectionProfile(profile);
-            var cfg = tm.GetCurrentAccessPointConfiguration();
-            string curSsid = string.IsNullOrWhiteSpace(cfg?.Ssid) ? "Hotspot" : cfg.Ssid;
+            string ssid = HotspotName(manager.GetCurrentAccessPointConfiguration());
+            var result = manager.TetheringOperationalState == TetheringOperationalState.On
+                ? await manager.StopTetheringAsync()
+                : await manager.StartTetheringAsync();
 
-            if (tm.TetheringOperationalState == Windows.Networking.NetworkOperators.TetheringOperationalState.On)
+            // The state is read back, so a refused stop is not reported as "off".
+            bool enabled = manager.TetheringOperationalState == TetheringOperationalState.On;
+            if (result.Status == TetheringOperationStatus.Success)
+                return new { enabled, success = true, ssid };
+
+            DiagnosticsLog.Log($"[Hotspot] toggle refused: {result.Status} {result.AdditionalErrorMessage}");
+            string reason = result.Status switch
             {
-                var stopRes = await tm.StopTetheringAsync();
-                return new { enabled = false, success = stopRes.Status == Windows.Networking.NetworkOperators.TetheringOperationStatus.Success, ssid = curSsid };
-            }
-            else
-            {
-                var startRes = await tm.StartTetheringAsync();
-                bool ok = startRes.Status == Windows.Networking.NetworkOperators.TetheringOperationStatus.Success;
-                return new { enabled = ok, success = ok, ssid = curSsid };
-            }
+                TetheringOperationStatus.WiFiDeviceOff => "Turn Wi-Fi on first",
+                TetheringOperationStatus.OperationInProgress => "The hotspot is still busy, try again in a moment",
+                _ => "Windows could not switch the hotspot"
+            };
+            return new { enabled, success = false, ssid, reason };
         }
-        catch
+        catch (Exception ex)
         {
-            return new { enabled = false, success = false, ssid = "Hotspot" };
+            DiagnosticsLog.LogException("[Hotspot] toggle", ex);
+            return new { success = false, reason = "Windows could not switch the hotspot" };
         }
     }
 
@@ -4448,30 +4629,26 @@ public partial class MainWindow : Window
             {
                 return new { success = false, reason = "Password must be 8-64 characters" };
             }
-
-            var profile = Windows.Networking.Connectivity.NetworkInformation.GetInternetConnectionProfile();
-            if (profile == null)
+            if (GetTetheringManager() is not { } manager)
             {
-                return new { success = false, reason = "No active internet connection" };
+                return new { success = false, reason = "There is no internet connection to share" };
             }
 
-            var tm = Windows.Networking.NetworkOperators.NetworkOperatorTetheringManager.CreateFromConnectionProfile(profile);
-            var cfg = new Windows.Networking.NetworkOperators.NetworkOperatorTetheringAccessPointConfiguration
-            {
-                Ssid = ssid,
-                Passphrase = passphrase,
-                Band = Windows.Networking.NetworkOperators.TetheringWiFiBand.TwoPointFourGigahertz
-            };
-            await tm.ConfigureAccessPointAsync(cfg);
+            // Changing the current configuration keeps the band the user picked in Windows.
+            var config = manager.GetCurrentAccessPointConfiguration();
+            config.Ssid = ssid;
+            config.Passphrase = passphrase;
+            await manager.ConfigureAccessPointAsync(config);
             return new { success = true, ssid = ssid };
         }
         catch (Exception ex)
         {
+            DiagnosticsLog.LogException("[Hotspot] configure", ex);
             return new { success = false, reason = ex.Message };
         }
     }
 
-    private static string _savedActivePowerScheme = "904d4403-7d62-4952-baeb-38640036c448";
+    private static string? _savedActivePowerScheme;
 
     private static readonly System.Text.RegularExpressions.Regex PowerSchemeGuidRegex = new(
         @"[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}",
@@ -4498,7 +4675,7 @@ public partial class MainWindow : Window
         }
         catch (OperationCanceledException)
         {
-            try { p.Kill(entireProcessTree: true); } catch { }
+            try { p.Kill(entireProcessTree: true); } catch (Exception ex) { DiagnosticsLog.Log($"[Power] powercfg kill: {ex.Message}"); }
             throw;
         }
     }
@@ -4645,24 +4822,8 @@ public partial class MainWindow : Window
                 if (ni.NetworkInterfaceType == System.Net.NetworkInformation.NetworkInterfaceType.Loopback)
                     continue;
 
-                string desc = ni.Description ?? string.Empty;
-                string name = ni.Name ?? string.Empty;
-                if (desc.Contains("VirtualBox", StringComparison.OrdinalIgnoreCase) ||
-                    desc.Contains("Hyper-V", StringComparison.OrdinalIgnoreCase) ||
-                    desc.Contains("Virtual", StringComparison.OrdinalIgnoreCase) ||
-                    desc.Contains("WSL", StringComparison.OrdinalIgnoreCase) ||
-                    desc.Contains("Tailscale", StringComparison.OrdinalIgnoreCase) ||
-                    desc.Contains("WARP", StringComparison.OrdinalIgnoreCase) ||
-                    desc.Contains("Wintun", StringComparison.OrdinalIgnoreCase) ||
-                    desc.Contains("TAP", StringComparison.OrdinalIgnoreCase) ||
-                    desc.Contains("VPN", StringComparison.OrdinalIgnoreCase) ||
-                    desc.Contains("Tunnel", StringComparison.OrdinalIgnoreCase) ||
-                    desc.Contains("Wi-Fi Direct", StringComparison.OrdinalIgnoreCase) ||
-                    name.StartsWith("vEthernet", StringComparison.OrdinalIgnoreCase) ||
-                    name.Contains("WSL", StringComparison.OrdinalIgnoreCase))
-                {
+                if (SystemMonitorService.IsVirtualAdapter(ni))
                     continue;
-                }
 
                 string type = ni.NetworkInterfaceType == System.Net.NetworkInformation.NetworkInterfaceType.Wireless80211
                     ? "wifi"
@@ -4682,7 +4843,10 @@ public partial class MainWindow : Window
                         }
                     }
                 }
-                catch { }
+                catch (Exception ex)
+                {
+                    DiagnosticsLog.Log($"[NetworkAdapters] no address for {ni.Name}: {ex.Message}");
+                }
 
                 long speedMbps = ni.Speed > 0 ? ni.Speed / 1_000_000L : 0L;
 
@@ -4716,6 +4880,18 @@ public partial class MainWindow : Window
         var psi = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "netsh.exe")) { CreateNoWindow = true, UseShellExecute = false };
         foreach (string arg in args) psi.ArgumentList.Add(arg);
         return psi;
+    }
+
+    /// <summary>Locale-independent, unlike the text of "netsh wlan show interfaces".</summary>
+    private static async Task<bool> IsJoinedToWifiAsync(string ssid)
+    {
+        var filter = new Windows.Networking.Connectivity.ConnectionProfileFilter
+        {
+            IsConnected = true,
+            IsWlanConnectionProfile = true
+        };
+        var joined = await Windows.Networking.Connectivity.NetworkInformation.FindConnectionProfilesAsync(filter);
+        return joined.Any(p => p.WlanConnectionProfileDetails?.GetConnectedSsid() == ssid);
     }
 
     private static async Task<object> AddAndConnectWifiAsync(string ssid, string password)
@@ -4820,11 +4996,28 @@ public partial class MainWindow : Window
                 }
 
                 s_lastWifiProfilesTicks = 0;
-                return new { success = true, message = $"Connected to {ssid}" };
+                // netsh only reports that the attempt started; a wrong password still exits 0.
+                for (int attempt = 0; attempt < 6; attempt++)
+                {
+                    await Task.Delay(1500);
+                    if (await IsJoinedToWifiAsync(ssid))
+                    {
+                        return new { success = true, message = $"Connected to {ssid}" };
+                    }
+                }
+                return new { success = false, message = $"Windows did not join {ssid}. Check the password and signal." };
             }
             finally
             {
-                try { File.Delete(tempFile); } catch { }
+                try
+                {
+                    File.Delete(tempFile);
+                }
+                catch (Exception ex)
+                {
+                    // Holds the Wi-Fi key in plain text, so a leftover must at least be traceable.
+                    DiagnosticsLog.LogException("[Wi-Fi] could not delete the temporary profile", ex);
+                }
             }
         }
         catch (Exception ex)

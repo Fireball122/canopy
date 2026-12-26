@@ -219,7 +219,7 @@ export const TerminalView: React.FC<TerminalViewProps> = ({ stats }) => {
               type="button"
               onClick={() => void executeCommand(preset.cmd)}
               disabled={terminalLoading}
-              className="px-2 py-0.5 rounded-md text-[10px] transition-[color,background-color,border-color,opacity,transform,box-shadow] pointer-events-auto cursor-pointer disabled:opacity-40 disabled:cursor-default"
+              className="px-2 py-0.5 rounded-md text-[11px] transition-[color,background-color,border-color,opacity,transform,box-shadow] pointer-events-auto cursor-pointer disabled:opacity-40 disabled:cursor-default"
               style={{
                 background: 'var(--theme-track)',
                 border: '1px solid var(--theme-border)',
@@ -244,7 +244,7 @@ export const TerminalView: React.FC<TerminalViewProps> = ({ stats }) => {
                 {item.command}
               </span>
               <span
-                className="text-[10px] ml-auto"
+                className="text-[11px] ml-auto"
                 style={{ color: 'var(--theme-text-secondary)' }}
               >
                 {item.timestamp}

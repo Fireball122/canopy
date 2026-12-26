@@ -428,7 +428,7 @@ svg.au-ic.fill {
 }
 
 .au-eyebrow {
-  font: 600 10.5px / 1 var(--au-font-ui);
+  font: 600 11px / 1 var(--au-font-ui);
   letter-spacing: 0.2em;
   text-transform: uppercase;
   color: var(--au-ink-3);
@@ -528,7 +528,7 @@ svg.au-ic.fill {
   height: 22px;
   padding: 0 9px;
   border-radius: 99px;
-  font: 600 10px var(--au-font-ui);
+  font: 600 11px var(--au-font-ui);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--au-ink-2);
@@ -813,7 +813,7 @@ svg.au-ic.fill {
   height: 22px;
   padding: 0 10px 0 7px;
   border-radius: 99px;
-  font: 600 10px var(--au-font-ui);
+  font: 600 11px var(--au-font-ui);
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--au-ink-2);
@@ -1059,7 +1059,7 @@ svg.au-ic.fill {
   align-items: center;
   justify-content: center;
   gap: 5px;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.12em;
   color: var(--au-ink-3);
@@ -1899,7 +1899,7 @@ svg.au-ic.fill {
   margin-left: 1px;
 }
 .au-g .rg .sub {
-  font: 600 10px var(--au-font-ui);
+  font: 600 11px var(--au-font-ui);
   letter-spacing: 0.2em;
   color: var(--au-ink-3);
   margin-top: 5px;
@@ -1914,7 +1914,7 @@ svg.au-ic.fill {
   gap: 10px;
 }
 .au-g .st div {
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--au-ink-3);
@@ -1964,7 +1964,7 @@ svg.au-ic.fill {
   gap: 7px;
 }
 .au-n .au-eyebrow em {
-  font: 500 10px var(--au-font-mono);
+  font: 500 11px var(--au-font-mono);
   font-style: normal;
   letter-spacing: 0;
   text-transform: none;
@@ -2042,7 +2042,7 @@ svg.au-ic.fill {
   color: var(--au-ink-3);
 }
 .au-a-search kbd {
-  font: 600 10px var(--au-font-mono);
+  font: 600 11px var(--au-font-mono);
   padding: 2px 7px;
   border-radius: 6px;
   background: var(--au-track);
@@ -2202,7 +2202,7 @@ svg.au-ic.fill {
   text-overflow: ellipsis;
 }
 .au-app .ds {
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--au-ink-3);
   margin-top: 3px;
   position: relative;
@@ -2449,7 +2449,7 @@ svg.au-ic.fill {
   white-space: nowrap;
 }
 .au-wx-met .au-eyebrow {
-  font-size: 10px;
+  font-size: 11px;
 }
 .au-wx-days {
   position: absolute;
@@ -2501,7 +2501,7 @@ svg.au-ic.fill {
   overflow: visible;
 }
 .au-wx-hr text {
-  font: 600 10px var(--au-font-ui);
+  font: 600 11px var(--au-font-ui);
   letter-spacing: 0.1em;
   fill: var(--au-ink-3);
 }
@@ -2681,7 +2681,7 @@ svg.au-ic.fill {
 }
 .au-pw-t small {
   position: relative;
-  font-size: 10px;
+  font-size: 11px;
   color: var(--au-ink-3);
   margin-top: -8px;
   letter-spacing: 0.04em;
@@ -2872,7 +2872,7 @@ svg.au-ic.fill {
   margin-top: auto;
   padding: 3px 10px;
   border-radius: 999px;
-  font: 600 10px / 1.4 var(--au-font-ui);
+  font: 600 11px / 1.4 var(--au-font-ui);
   font-style: normal;
   letter-spacing: 0.14em;
   text-transform: uppercase;

@@ -9,7 +9,12 @@ import {
   useState,
 } from 'react';
 import { UI_STYLE_IDS, type UiStyleId } from '../components/settings/styleChoices';
-import { getSettingsJson, saveSettingsJson, setHostConfig } from '../services/hostBridge';
+import {
+  getSettingsJson,
+  saveSettingsJson,
+  setHostConfig,
+  uploadMascot,
+} from '../services/hostBridge';
 
 const TAB_IDS = [
   'dashboard',
@@ -277,6 +282,9 @@ const OPTIONAL_NUMBER_SETTINGS: Readonly<Record<string, true>> = {
   manualLongitude: true,
 };
 
+/** Origin the host serves album art and uploaded mascots from. */
+const MEDIA_ORIGIN = 'https://canopy-media.local';
+
 const DEFAULT_SETTING_VALUES: Readonly<Record<string, unknown>> = { ...DEFAULT_SETTINGS };
 
 /** Maps a legacy theme alias (any case) to its current name; other values pass through. */
@@ -367,6 +375,11 @@ export function sanitizeSettings(raw: unknown): Partial<CanopySettings> {
       clean[key] = Object.fromEntries(
         Object.entries(value).filter(([, app]: [string, unknown]) => isCustomAppEntry(app)),
       );
+      continue;
+    }
+    if (key === 'customMascotGifUrl' && typeof value === 'string') {
+      // Saved by 1.1.0/1.1.1, which served uploads from an origin that could never answer.
+      clean[key] = value.replace(/^https:\/\/canopy\.local\/mascot\//, `${MEDIA_ORIGIN}/mascot/`);
       continue;
     }
     clean[key] = value;
@@ -530,6 +543,23 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     window.addEventListener('pagehide', flushPendingSave);
     return () => window.removeEventListener('pagehide', flushPendingSave);
   }, []);
+
+  // Older versions stored the whole mascot image in settings.json, which can push the file over the
+  // host's size limit. Move it to a file once; on failure the setting keeps working as it is.
+  const mascotUrl = settings.customMascotGifUrl;
+  useEffect(() => {
+    if (!hydratedFromHost || !mascotUrl.startsWith('data:')) return;
+    void uploadMascot('mascot', mascotUrl)
+      .then((uploaded) => {
+        if (!uploaded?.url) return;
+        setSettings((prev) =>
+          prev.customMascotGifUrl === mascotUrl
+            ? { ...prev, customMascotGifUrl: uploaded.url }
+            : prev,
+        );
+      })
+      .catch((error: unknown) => console.warn('Could not move the mascot out of settings:', error));
+  }, [hydratedFromHost, mascotUrl]);
 
   // Push every host-relevant setting to the native host in one message after host hydration so
   // stale localStorage values never overwrite host state on startup.

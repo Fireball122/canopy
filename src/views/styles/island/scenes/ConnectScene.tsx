@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSettings } from '../../../../context/SettingsContext';
+import { useConfirmClick } from '../../../../hooks/useConfirmClick';
 import {
   addAndConnectWifi,
   type BluetoothState,
@@ -316,6 +317,7 @@ export const ConnectScene = ({ active }: SceneProps) => {
     return () => window.clearInterval(id);
   }, [visible, refresh]);
 
+  const confirmClick = useConfirmClick();
   const connectedSsid = wifi?.connected ? (wifi.ssid ?? 'Connected') : null;
 
   // Throughput only while connected and on screen.
@@ -417,12 +419,16 @@ export const ConnectScene = ({ active }: SceneProps) => {
       reportOk(notify, 'Disconnected', connectedSsid ?? 'Wi-Fi', 'Wi-Fi', 'wifi');
     });
 
-  const forgetNetwork = (name: string) =>
-    act(`wifi:forget:${name}`, `Couldn't remove ${name}`, async () => {
-      if (!(await deleteWifiProfile(name)))
-        throw new Error('The host could not delete the profile');
+  const forgetNetwork = async (name: string) => {
+    if (!confirmClick(name)) {
+      reportOk(notify, 'Click again to forget', name, 'Wi-Fi', 'trash');
+      return;
+    }
+    await act(`wifi:forget:${name}`, `Couldn't remove ${name}`, async () => {
+      await deleteWifiProfile(name);
       reportOk(notify, 'Network removed', name, 'Wi-Fi', 'trash');
     });
+  };
 
   const flipDevice = (id: string, connected: boolean, name: string) =>
     act(`bt:${id}`, `Couldn't ${connected ? 'disconnect' : 'connect'} ${name}`, async () => {

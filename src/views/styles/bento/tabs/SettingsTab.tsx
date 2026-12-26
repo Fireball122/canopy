@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useState } from 'react';
 import {
   isUiStyleId,
+  styleBadge,
   UI_STYLE_IDS,
   UI_STYLE_META,
   type UiStyleId,
@@ -108,7 +109,7 @@ function StylesPanel() {
             <small>{s.sub}</small>
             <span className="stl-st">
               {on ? <Icon name="check" /> : null}
-              {on ? 'Active' : 'Switch'}
+              {styleBadge(id, on)}
             </span>
           </button>
         );
@@ -356,10 +357,12 @@ function SystemPanel() {
             label="Launch on boot"
             on={settings.launchOnStartup}
             onChange={(launchOnStartup) => {
-              updateSettings({ launchOnStartup });
-              setLaunchOnStartup(launchOnStartup).catch((error: unknown) =>
-                console.warn('[bento] could not change launch-on-startup', error),
-              );
+              setLaunchOnStartup(launchOnStartup)
+                .then(() => updateSettings({ launchOnStartup }))
+                .catch((error: unknown) => {
+                  console.warn('[bento] could not change launch-on-startup', error);
+                  toast("Couldn't change launch on startup", { icon: 'x' });
+                });
             }}
           />
         </Row>
@@ -421,9 +424,12 @@ function SystemPanel() {
               className="btn pri"
               onClick={() => {
                 toast(`Downloading v${update.latestVersion}…`, { icon: 'down', ms: 1800 });
-                applyUpdate(update.downloadUrl ?? '').catch((error: unknown) =>
-                  console.warn('[bento] update failed', error),
-                );
+                applyUpdate(update.downloadUrl ?? '').catch((error: unknown) => {
+                  console.warn('[bento] update failed', error);
+                  toast(error instanceof Error ? error.message : 'The update failed', {
+                    icon: 'x',
+                  });
+                });
               }}
             >
               <Icon name="down" />

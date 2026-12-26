@@ -170,7 +170,7 @@ export const DashboardScene = ({ active }: SceneProps) => {
                 onDragEnd={seek.onDragEnd}
                 onNudge={seek.onNudge}
               />
-              <span>{fmtTime(duration)}</span>
+              <span>{duration > 0 ? fmtTime(duration) : '–:––'}</span>
             </div>
             <div className="ctl">
               <button type="button" className="rbtn" aria-label="Previous" onClick={actions.prev}>

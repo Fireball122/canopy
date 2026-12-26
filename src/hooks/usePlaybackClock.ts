@@ -43,8 +43,11 @@ export const REANCHOR_THRESHOLD_SECS = 0.75;
 export const BACKWARD_SEEK_SECS = 3;
 /** After a user seek the host may still report the pre-seek position for a moment. */
 export const SEEK_GRACE_MS = 2500;
-/** Mirrors the shell's placeholder duration when the host has no timeline yet. */
-export const FALLBACK_DURATION_SECS = 219;
+/** Track length in seconds, or 0 when the player does not report one (live streams, idle sessions). */
+export function knownDuration(seconds: number | null | undefined): number {
+  const value = Number(seconds);
+  return Number.isFinite(value) && value > 2 ? value : 0;
+}
 export const DEFAULT_TICK_MS = 100;
 
 /**
@@ -65,7 +68,8 @@ export class PlaybackClockCore {
   private playing = false;
   private held = false;
   private coasting = false;
-  private duration = FALLBACK_DURATION_SECS;
+  /** Only an upper bound for the playhead, so an unknown length must not cap it. */
+  private duration = Number.POSITIVE_INFINITY;
   private graceUntilMs = 0;
 
   constructor(now: () => number = () => performance.now()) {
@@ -100,8 +104,7 @@ export class PlaybackClockCore {
    */
   update(media: PlaybackClockMedia): number {
     const host = Math.max(0, Number(media.position_secs) || 0);
-    const duration = Number(media.duration_secs);
-    this.duration = Number.isFinite(duration) && duration > 2 ? duration : FALLBACK_DURATION_SECS;
+    this.duration = knownDuration(media.duration_secs) || Number.POSITIVE_INFINITY;
 
     const key = `${media.title ?? ''}__${media.artist ?? ''}`;
     const trackChanged = this.trackKey !== null && this.trackKey !== key;

@@ -619,6 +619,16 @@ public static class Win32
     [DllImport("user32.dll")]
     public static extern uint GetDpiForWindow(IntPtr hWnd);
 
+    [DllImport("shcore.dll")]
+    private static extern int GetDpiForMonitor(IntPtr hMonitor, int dpiType, out uint dpiX, out uint dpiY);
+
+    /// <summary>Effective DPI of the monitor with these bounds, or 0 when unavailable.</summary>
+    public static uint GetDpiForMonitorBounds(RECT bounds)
+    {
+        var centre = new POINT { X = bounds.Left + (bounds.Width / 2), Y = bounds.Top + (bounds.Height / 2) };
+        return GetDpiForMonitor(MonitorFromPoint(centre, MONITOR_DEFAULTTOPRIMARY), 0, out uint dpi, out _) == 0 ? dpi : 0;
+    }
+
     private const uint INPUT_KEYBOARD = 1;
 
     [StructLayout(LayoutKind.Sequential)]

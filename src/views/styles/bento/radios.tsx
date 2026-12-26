@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { useConfirmClick } from '../../../hooks/useConfirmClick';
 import {
   addAndConnectWifi,
   type BluetoothDeviceInfo,
@@ -31,15 +32,16 @@ export interface Radios {
   bt: BluetoothState | null;
   saver: boolean | null;
   refresh: () => Promise<void>;
-  setWifi: (enabled: boolean) => Promise<void>;
-  setBt: (enabled: boolean) => Promise<void>;
-  toggleSaver: () => Promise<void>;
-  joinWifi: (ssid: string) => Promise<void>;
-  leaveWifi: () => Promise<void>;
-  forgetWifi: (ssid: string) => Promise<void>;
+  setWifi: (enabled: boolean) => Promise<unknown>;
+  setBt: (enabled: boolean) => Promise<unknown>;
+  /** Resolves to false when Windows refused; the failure toast has been shown by then. */
+  toggleSaver: () => Promise<boolean>;
+  joinWifi: (ssid: string) => Promise<unknown>;
+  leaveWifi: () => Promise<unknown>;
+  forgetWifi: (ssid: string) => Promise<unknown>;
   /** Joins (or creates) a network with a password; resolves to an error line, or null on success. */
   addWifi: (ssid: string, password: string) => Promise<string | null>;
-  toggleDevice: (device: BluetoothDeviceInfo) => Promise<void>;
+  toggleDevice: (device: BluetoothDeviceInfo) => Promise<unknown>;
 }
 
 export const RadioContext = createContext<Radios | null>(null);
@@ -60,6 +62,7 @@ export function useRadiosState(active: boolean, toast: ToastFn): Radios {
   const [bt, setBtState] = useState<BluetoothState | null>(null);
   const [saver, setSaver] = useState<boolean | null>(null);
   const mounted = useRef(true);
+  const confirmClick = useConfirmClick();
 
   useEffect(() => {
     mounted.current = true;
@@ -91,15 +94,18 @@ export function useRadiosState(active: boolean, toast: ToastFn): Radios {
   }, [active, refresh]);
 
   const guard = useCallback(
-    async (label: string, action: () => Promise<unknown>) => {
+    async (label: string, action: () => Promise<unknown>): Promise<boolean> => {
+      let ok = true;
       try {
         // The host answers `false` when Windows refused the change: that is a failure, not a no-op.
         if ((await action()) === false) throw new Error('The host refused the change');
       } catch (error) {
         console.warn(`[bento] ${label} failed`, error);
         toast(`${label} failed`, { icon: 'x' });
+        ok = false;
       }
       await refresh();
+      return ok;
     },
     [refresh, toast],
   );
@@ -147,13 +153,17 @@ export function useRadiosState(active: boolean, toast: ToastFn): Radios {
   const leaveWifi = useCallback(() => guard('Wi-Fi disconnect', () => disconnectWifi()), [guard]);
 
   const forgetWifi = useCallback(
-    (ssid: string) =>
-      guard('Forget network', async () => {
-        const ok = await deleteWifiProfile(ssid);
-        if (ok) toast(`Removed “${ssid}”`, { icon: 'trash', ms: 1800 });
-        return ok;
-      }),
-    [guard, toast],
+    async (ssid: string) => {
+      if (!confirmClick(ssid)) {
+        toast(`Click again to forget ${ssid}`, { icon: 'trash', ms: 2200 });
+        return;
+      }
+      await guard('Forget network', async () => {
+        await deleteWifiProfile(ssid);
+        toast(`Removed “${ssid}”`, { icon: 'trash', ms: 1800 });
+      });
+    },
+    [confirmClick, guard, toast],
   );
 
   const addWifi = useCallback(

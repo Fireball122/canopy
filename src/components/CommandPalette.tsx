@@ -354,7 +354,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             style={{ color: 'var(--theme-text-primary)' }}
           />
           <span
-            className="px-1.5 py-0.5 rounded-md text-[10px] font-mono shrink-0"
+            className="px-1.5 py-0.5 rounded-md text-[11px] font-mono shrink-0"
             style={{ background: 'var(--theme-track)', color: 'var(--theme-text-secondary)' }}
           >
             Esc
@@ -405,7 +405,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                   </span>
                   <span className="flex-1 truncate">{command.label}</span>
                   <span
-                    className="text-[10px] font-mono shrink-0"
+                    className="text-[11px] font-mono shrink-0"
                     style={{ color: 'var(--theme-text-secondary)' }}
                   >
                     {command.hint}
@@ -416,7 +416,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           )}
         </div>
         <div
-          className="flex items-center justify-between gap-3 px-3 py-1.5 text-[10px]"
+          className="flex items-center justify-between gap-3 px-3 py-1.5 text-[11px]"
           style={{
             borderTop: '1px solid var(--theme-border)',
             color: 'var(--theme-text-secondary)',

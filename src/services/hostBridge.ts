@@ -2,9 +2,13 @@ export const CANOPY_VERSION = __APP_VERSION__;
 export interface ProcessEntry {
   name: string;
   pid: number;
-  cpu_usage: number;
+  /** null while unknown: a new process, or one Windows does not let Canopy read. */
+  cpu_usage: number | null;
   memory_mb: number;
 }
+
+export const formatProcessCpu = (cpu: number | null): string =>
+  cpu === null ? '–' : `${cpu.toFixed(1)}%`;
 
 export interface SystemStats {
   cpu_usage: number;
@@ -329,6 +333,34 @@ async function invokeBridge<T>(
   return await fallback();
 }
 
+/**
+ * For commands that change something in Windows: the bridge call can succeed while Windows refuses,
+ * and the host then answers `false` or `{ success: false }`. That is thrown like any other failure so
+ * no caller can report success by accident.
+ */
+async function invokeAction<T>(
+  cmd: string,
+  args: Record<string, unknown> | undefined,
+  fallback: () => T | Promise<T>,
+): Promise<T> {
+  const result = await invokeBridge<T>(cmd, args, fallback);
+  const refused =
+    result === false ||
+    (typeof result === 'object' &&
+      result !== null &&
+      'success' in result &&
+      result.success === false);
+  if (!refused) return result;
+  const detail = typeof result === 'object' && result !== null ? result : {};
+  const reason =
+    ('message' in detail && stringOr(detail.message, '')) ||
+    ('reason' in detail && stringOr(detail.reason, '')) ||
+    'Windows refused the change';
+  const error = new Error(reason);
+  reportBridgeError(cmd, error);
+  throw error;
+}
+
 function reportBridgeError(cmd: string, error: unknown): void {
   if (typeof window === 'undefined') return;
   const message = error instanceof Error ? error.message : String(error);
@@ -575,12 +607,21 @@ export async function mediaSeek(seconds: number): Promise<void> {
   });
 }
 
-export async function mediaToggleShuffle(): Promise<boolean | null> {
-  return invokeBridge<boolean | null>('media_toggle_shuffle', undefined, () => null);
+/** The host answers null when the player does not offer the control. */
+async function invokePlayerControl<T>(cmd: string, fallback: () => T): Promise<T> {
+  const state = await invokeBridge<T | null>(cmd, undefined, fallback);
+  if (state !== null) return state;
+  const error = new Error('this player does not support it');
+  reportBridgeError(cmd, error);
+  throw error;
+}
+
+export async function mediaToggleShuffle(): Promise<boolean> {
+  return invokePlayerControl('media_toggle_shuffle', () => true);
 }
 
 export async function mediaCycleRepeat(): Promise<number> {
-  return invokeBridge<number>('media_cycle_repeat', undefined, () => 0);
+  return invokePlayerControl('media_cycle_repeat', () => 1);
 }
 
 export type HostConfig = {
@@ -631,6 +672,13 @@ export async function getSettingsJson<T = unknown>(): Promise<T | null> {
 
 export async function saveSettingsJson(settings: Record<string, unknown>): Promise<boolean> {
   return invokeBridge<boolean>('save_settings_json', settings, () => true);
+}
+
+/** Asks where to save, then writes the backup. Resolves to the file path, or null if cancelled. */
+export async function exportSettings(settings: object): Promise<string | null> {
+  return invokeBridge<string | null>('export_settings', { settings }, () => {
+    throw new Error('Backup only works in the Canopy app');
+  });
 }
 
 export async function uploadMascot(
@@ -845,7 +893,7 @@ export async function setDesktopWallpaperState(config: {
 }
 
 export async function setMonitorWallpaper(monitorId: string, path: string): Promise<void> {
-  await invokeBridge<unknown>(
+  await invokeAction<unknown>(
     'set_monitor_wallpaper',
     { monitor_id: monitorId, path },
     () => undefined,
@@ -902,8 +950,14 @@ export async function setMasterVolume(level: number): Promise<void> {
   await invokeBridge<unknown>('set_master_volume', { level: clamped }, () => undefined);
 }
 
-export async function getBrightness(): Promise<number> {
-  const level = await invokeBridge<number>('get_brightness', undefined, () => fallbackBrightness);
+/** Null when no display lets Canopy read its brightness. */
+export async function getBrightness(): Promise<number | null> {
+  const level = await invokeBridge<number | null>(
+    'get_brightness',
+    undefined,
+    () => fallbackBrightness,
+  );
+  if (level === null) return null;
   const clamped = Math.round(
     Math.min(100, Math.max(0, Number.isFinite(level) ? level : fallbackBrightness)),
   );
@@ -990,6 +1044,11 @@ export async function setReminders(reminders: ReminderPayload[]): Promise<boolea
   return invokeBridge<boolean>('set_reminders', { reminders }, () => false);
 }
 
+/** Replaces the focus-timer alerts the host announces; `at` is epoch milliseconds. */
+export async function setTimerAlerts(alerts: { at: number; message: string }[]): Promise<boolean> {
+  return invokeBridge<boolean>('set_timer_alerts', { alerts }, () => true);
+}
+
 export async function testNotification(message?: string, title?: string): Promise<boolean> {
   const accent =
     typeof document !== 'undefined'
@@ -1001,29 +1060,6 @@ export async function testNotification(message?: string, title?: string): Promis
       : undefined;
   return invokeBridge<boolean>(
     'test_notification',
-    { message, title, accentColorHex: accent, bgColorHex: bg },
-    () => true,
-  );
-}
-
-export async function showNotification(
-  message: string,
-  title?: string,
-  accentColorHex?: string,
-  bgColorHex?: string,
-): Promise<boolean> {
-  const accent =
-    accentColorHex ||
-    (typeof document !== 'undefined'
-      ? getComputedStyle(document.documentElement).getPropertyValue('--theme-accent').trim()
-      : undefined);
-  const bg =
-    bgColorHex ||
-    (typeof document !== 'undefined'
-      ? getComputedStyle(document.documentElement).getPropertyValue('--theme-bg').trim()
-      : undefined);
-  return invokeBridge<boolean>(
-    'show_notification',
     { message, title, accentColorHex: accent, bgColorHex: bg },
     () => true,
   );
@@ -1041,7 +1077,7 @@ export async function setTopHoverTrigger(enabled: boolean): Promise<void> {
 }
 
 export async function setLaunchOnStartup(enabled: boolean): Promise<void> {
-  await invokeBridge<unknown>('set_launch_on_startup', { enabled }, () => undefined);
+  await invokeAction<unknown>('set_launch_on_startup', { enabled }, () => undefined);
 }
 
 export async function runTerminalCommand(cmd: string): Promise<string> {
@@ -1112,8 +1148,14 @@ export async function openExternalUrl(url: string): Promise<boolean> {
   });
 }
 
-export async function applyUpdate(downloadUrl: string): Promise<boolean> {
-  return invokeBridge<boolean>('apply_update', { downloadUrl }, () => false);
+/** Resolves once the installer window is open; rejects with a message for the user otherwise. */
+export async function applyUpdate(downloadUrl: string): Promise<void> {
+  const result = await invokeBridge<{ ok: boolean; error?: string | null }>(
+    'apply_update',
+    { downloadUrl },
+    () => ({ ok: false, error: 'Updates only work in the Canopy app' }),
+  );
+  if (!result.ok) throw new Error(result.error || 'The update failed');
 }
 
 export interface UpdateCheckResult {
@@ -1353,7 +1395,7 @@ export async function killProcess(pid: number): Promise<{ ok: boolean; error?: s
 export async function executePowerAction(
   action: 'sleep' | 'restart' | 'shutdown' | 'lock' | 'signout' | 'hibernate',
 ): Promise<boolean> {
-  return invokeBridge<boolean>('execute_power_action', { action }, () => true);
+  return invokeAction<boolean>('execute_power_action', { action }, () => true);
 }
 
 let fallbackWifiEnabled = true;
@@ -1389,11 +1431,11 @@ export async function connectWifi(ssid: string): Promise<boolean> {
 
 export async function disconnectWifi(): Promise<boolean> {
   fallbackWifiConnected = false;
-  return invokeBridge<boolean>('disconnect_wifi', undefined, () => true);
+  return invokeAction<boolean>('disconnect_wifi', undefined, () => true);
 }
 
 export async function deleteWifiProfile(name: string): Promise<boolean> {
-  return invokeBridge<boolean>('delete_wifi_profile', { name }, () => true);
+  return invokeAction<boolean>('delete_wifi_profile', { name }, () => true);
 }
 export async function getBluetoothState(): Promise<BluetoothState> {
   return invokeBridge<BluetoothState>('get_bluetooth_state', undefined, () => ({
@@ -1477,12 +1519,12 @@ export async function getHotspotState(): Promise<HotspotState> {
     ssid: 'Hotspot',
     passphrase: '',
     clients: 0,
-    band: '5.0 GHz',
+    band: '5 GHz',
   }));
 }
 
 export async function toggleHotspot(): Promise<{ enabled: boolean; success: boolean }> {
-  return invokeBridge<{ enabled: boolean; success: boolean }>('toggle_hotspot', undefined, () => ({
+  return invokeAction<{ enabled: boolean; success: boolean }>('toggle_hotspot', undefined, () => ({
     enabled: true,
     success: true,
   }));
@@ -1514,7 +1556,7 @@ export async function getPowerMode(): Promise<PowerModeState> {
 }
 
 export async function togglePowerSaver(): Promise<{ is_power_saver: boolean; success: boolean }> {
-  return invokeBridge<{ is_power_saver: boolean; success: boolean }>(
+  return invokeAction<{ is_power_saver: boolean; success: boolean }>(
     'toggle_power_saver',
     undefined,
     () => ({ is_power_saver: true, success: true }),

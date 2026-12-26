@@ -196,7 +196,10 @@ export const Seek: React.FC<{
     }
   };
   return (
-    <div className="seek" style={cssVars({ '--p': `${clamp((shown / dur) * 100, 0, 100)}%` })}>
+    <div
+      className="seek"
+      style={cssVars({ '--p': `${duration > 0 ? clamp((shown / dur) * 100, 0, 100) : 0}%` })}
+    >
       <i />
       <input
         type="range"
@@ -205,6 +208,7 @@ export const Seek: React.FC<{
         min={0}
         max={dur}
         step={1}
+        disabled={duration === 0}
         value={clamp(shown, 0, dur)}
         onChange={(e) => setDrag(Number(e.currentTarget.value))}
         onPointerUp={(e) => {

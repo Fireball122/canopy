@@ -148,7 +148,7 @@ export const WeatherView: React.FC<WeatherViewProps> = ({
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
               <span
-                className="text-[10px] font-mono uppercase tracking-widest flex items-center gap-1"
+                className="text-[11px] font-mono uppercase tracking-widest flex items-center gap-1"
                 style={{ color: 'var(--theme-accent)' }}
               >
                 <MapPin className="w-3 h-3 shrink-0" />
@@ -256,7 +256,7 @@ export const WeatherView: React.FC<WeatherViewProps> = ({
           <div className="grid grid-cols-2 gap-2">
             <div className="canopy-pill p-2.5 flex flex-col justify-between">
               <span
-                className="text-[10px] font-mono uppercase tracking-wider flex items-center gap-1"
+                className="text-[11px] font-mono uppercase tracking-wider flex items-center gap-1"
                 style={{ color: 'var(--theme-text-secondary)' }}
               >
                 <Thermometer className="w-3 h-3 text-[var(--theme-warm)]" /> Feels Like
@@ -270,7 +270,7 @@ export const WeatherView: React.FC<WeatherViewProps> = ({
                   {tempUnit}
                 </span>
                 <span
-                  className="text-[10px] font-mono"
+                  className="text-[11px] font-mono"
                   style={{ color: 'var(--theme-text-secondary)' }}
                 >
                   {Math.abs(weather.feelsLike - weather.temp) <= 2
@@ -284,7 +284,7 @@ export const WeatherView: React.FC<WeatherViewProps> = ({
 
             <div className="canopy-pill p-2.5 flex flex-col justify-between">
               <span
-                className="text-[10px] font-mono uppercase tracking-wider flex items-center gap-1"
+                className="text-[11px] font-mono uppercase tracking-wider flex items-center gap-1"
                 style={{ color: 'var(--theme-text-secondary)' }}
               >
                 <Droplets className="w-3 h-3 text-[var(--theme-snow)]" /> Humidity
@@ -297,7 +297,7 @@ export const WeatherView: React.FC<WeatherViewProps> = ({
                   {weather.humidity}%
                 </span>
                 <span
-                  className="text-[10px] font-mono"
+                  className="text-[11px] font-mono"
                   style={{ color: 'var(--theme-text-secondary)' }}
                 >
                   {weather.humidity < 35 ? 'Dry' : weather.humidity <= 65 ? 'Comfort' : 'Humid'}
@@ -307,7 +307,7 @@ export const WeatherView: React.FC<WeatherViewProps> = ({
 
             <div className="canopy-pill p-2.5 flex flex-col justify-between">
               <span
-                className="text-[10px] font-mono uppercase tracking-wider flex items-center gap-1"
+                className="text-[11px] font-mono uppercase tracking-wider flex items-center gap-1"
                 style={{ color: 'var(--theme-text-secondary)' }}
               >
                 <Wind className="w-3 h-3 text-[var(--theme-ok)]" /> Wind Speed
@@ -317,10 +317,10 @@ export const WeatherView: React.FC<WeatherViewProps> = ({
                   className="text-base font-bold tabular-nums"
                   style={{ color: 'var(--theme-text-primary)' }}
                 >
-                  {weather.windSpeed} <span className="text-[10px] font-normal">mph</span>
+                  {weather.windSpeed} <span className="text-[11px] font-normal">mph</span>
                 </span>
                 <span
-                  className="text-[10px] font-mono"
+                  className="text-[11px] font-mono"
                   style={{ color: 'var(--theme-text-secondary)' }}
                 >
                   {weather.windSpeed < 12 ? 'Calm' : 'Breezy'}
@@ -330,7 +330,7 @@ export const WeatherView: React.FC<WeatherViewProps> = ({
 
             <div className="canopy-pill p-2.5 flex flex-col justify-between">
               <span
-                className="text-[10px] font-mono uppercase tracking-wider flex items-center gap-1"
+                className="text-[11px] font-mono uppercase tracking-wider flex items-center gap-1"
                 style={{ color: 'var(--theme-text-secondary)' }}
               >
                 <Sparkles className="w-3 h-3 text-[var(--theme-sun)]" /> UV Index
@@ -343,7 +343,7 @@ export const WeatherView: React.FC<WeatherViewProps> = ({
                   {uvValue ?? '—'}
                 </span>
                 <span
-                  className="px-1.5 py-0.5 rounded text-[10px] font-mono"
+                  className="px-1.5 py-0.5 rounded text-[11px] font-mono"
                   style={{
                     background: 'var(--theme-track)',
                     color: 'var(--theme-accent)',
@@ -357,7 +357,7 @@ export const WeatherView: React.FC<WeatherViewProps> = ({
 
           {/* Cohesive Footer Summary Bar */}
           <div
-            className="pt-2 mt-1 flex items-center justify-between text-[10px] font-mono"
+            className="pt-2 mt-1 flex items-center justify-between text-[11px] font-mono"
             style={{
               borderTop: '1px solid var(--theme-border)',
               color: 'var(--theme-text-secondary)',
@@ -375,7 +375,7 @@ export const WeatherView: React.FC<WeatherViewProps> = ({
       <div className="col-span-7 flex flex-col gap-2.5 h-full">
         <div className="bento-card p-3.5">
           <span
-            className="text-[10px] font-mono uppercase tracking-widest block mb-2"
+            className="text-[11px] font-mono uppercase tracking-widest block mb-2"
             style={{ color: 'var(--theme-text-secondary)' }}
           >
             Hourly Forecast
@@ -392,7 +392,7 @@ export const WeatherView: React.FC<WeatherViewProps> = ({
                 className="canopy-pill p-2 flex flex-col items-center justify-between gap-1.5"
               >
                 <span
-                  className="text-[10px] font-mono"
+                  className="text-[11px] font-mono"
                   style={{ color: 'var(--theme-text-secondary)' }}
                 >
                   {item.time}
@@ -411,7 +411,7 @@ export const WeatherView: React.FC<WeatherViewProps> = ({
 
         <div className="bento-card flex-1 p-3.5 flex flex-col justify-between overflow-hidden">
           <span
-            className="text-[10px] font-mono uppercase tracking-widest"
+            className="text-[11px] font-mono uppercase tracking-widest"
             style={{ color: 'var(--theme-text-secondary)' }}
           >
             Extended Outlook

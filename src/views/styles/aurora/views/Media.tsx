@@ -227,7 +227,7 @@ const Scrubber: React.FC<{
 }> = ({ position, duration, onSeek }) => {
   const pos = useValueStore(position);
   const [scrub, setScrub] = useState<number | null>(null);
-  const shownPos = scrub === null ? pos : scrub * duration;
+  const shownPos = scrub === null || duration === 0 ? pos : scrub * duration;
   const p = duration > 0 ? Math.min(1, Math.max(0, shownPos / duration)) : 0;
   return (
     <div className="au-m-scrub au-rise" style={rise(4)}>
@@ -236,14 +236,16 @@ const Scrubber: React.FC<{
         value={p}
         label="Seek"
         step={5 / Math.max(1, duration)}
-        valueText={`${fmtTime(shownPos)} of ${fmtTime(duration)}`}
-        onInput={(v) => setScrub(v)}
+        valueText={
+          duration > 0 ? `${fmtTime(shownPos)} of ${fmtTime(duration)}` : fmtTime(shownPos)
+        }
+        onInput={(v) => duration > 0 && setScrub(v)}
         onCommit={(v) => {
           setScrub(null);
           onSeek(v * duration);
         }}
       />
-      <span>{fmtTime(duration)}</span>
+      <span>{duration > 0 ? fmtTime(duration) : '–:––'}</span>
     </div>
   );
 };
@@ -280,8 +282,7 @@ export const MediaView: React.FC<MediaViewProps> = ({
 
   const onShuffle = async () => {
     try {
-      const res = await mediaToggleShuffle();
-      const next = res ?? !shuffle;
+      const next = await mediaToggleShuffle();
       setShuffle(next);
       toast(`Shuffle ${next ? 'on' : 'off'}`);
     } catch (err) {

@@ -1,5 +1,5 @@
 import type React from 'react';
-import { type CSSProperties, useLayoutEffect, useRef, useState } from 'react';
+import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useSettings } from '../../../../context/SettingsContext';
 import {
   type AudioDeviceInfo,
@@ -39,17 +39,19 @@ export const NowPlayingPane: React.FC = () => {
   const a = useActions();
   const [shuffle, setShuffle] = useState(Boolean(media.is_shuffle));
   const [repeat, setRepeat] = useState(media.auto_repeat ?? 0);
+  useEffect(() => setShuffle(Boolean(media.is_shuffle)), [media.is_shuffle]);
+  useEffect(() => setRepeat(media.auto_repeat ?? 0), [media.auto_repeat]);
   const sessions = media.sessions ?? [];
   const current = sessions.find((s) => s.is_current) ?? sessions[0];
 
   const doShuffle = () => {
     void mediaToggleShuffle()
-      .then((v) => setShuffle(v ?? !shuffle))
+      .then(setShuffle)
       .catch((err: unknown) => console.warn('[tiling] shuffle failed', err));
   };
   const doRepeat = () => {
     void mediaCycleRepeat()
-      .then((v) => setRepeat(v))
+      .then(setRepeat)
       .catch((err: unknown) => console.warn('[tiling] repeat failed', err));
   };
   const nextSession = () => {
@@ -88,14 +90,14 @@ export const NowPlayingPane: React.FC = () => {
           {media.title}
         </div>
         <div className="sub">{media.artist}</div>
-        <div className="dim" style={{ fontSize: 9.5 }}>
+        <div className="dim" style={{ fontSize: 11 }}>
           {media.album}
         </div>
       </div>
       <div className="seekrow">
         <span>{fmtTime(position)}</span>
         <Seek position={position} duration={duration} onSeek={a.seek} />
-        <span>{fmtTime(duration)}</span>
+        <span>{duration > 0 ? fmtTime(duration) : '–:––'}</span>
       </div>
       <div className="ctl">
         <button

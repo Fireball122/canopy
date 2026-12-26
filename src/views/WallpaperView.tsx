@@ -3,7 +3,10 @@ import type React from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSettings } from '../context/SettingsContext';
 import {
+  type DesktopWallpaperState,
+  getDesktopWallpaperState,
   pickWallpaperFolder,
+  setMonitorWallpaper,
   setWallpaperDirectory,
   type WallpaperEntry,
 } from '../services/hostBridge';
@@ -57,6 +60,12 @@ export const WallpaperView: React.FC<WallpaperViewProps> = ({
   const [browsingFolder, setBrowsingFolder] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [filterFavoritesOnly, setFilterFavoritesOnly] = useState<boolean>(false);
+  const [host, setHost] = useState<DesktopWallpaperState | null>(null);
+  /** Display the next click applies to; null means every display. */
+  const [targetMonitorId, setTargetMonitorId] = useState<string | null>(null);
+  const perMonitor = settings.wallpaperPerMonitor;
+  const monitors = perMonitor && host?.per_monitor_supported ? host.monitors : [];
+  const targetMonitor = monitors.find((m) => m.id === targetMonitorId);
   const isFavorite = useCallback(
     (path: string) => settings.wallpaperFavorites?.includes(path) ?? false,
     [settings.wallpaperFavorites],
@@ -86,7 +95,7 @@ export const WallpaperView: React.FC<WallpaperViewProps> = ({
   }, [wallpapers, searchQuery, filterFavoritesOnly, isFavorite]);
 
   const getResolutionBadge = (res?: string): string => {
-    if (!res) return 'FHD';
+    if (!res) return '';
     if (res.includes('3840') || res.includes('4096') || res.includes('7680')) return '4K';
     if (res.includes('3440') || res.includes('5120')) return 'UW';
     if (res.includes('2560')) return 'QHD';
@@ -108,7 +117,39 @@ export const WallpaperView: React.FC<WallpaperViewProps> = ({
     };
   }, []);
 
+  useEffect(() => {
+    if (!perMonitor) return;
+    let alive = true;
+    getDesktopWallpaperState()
+      .then((state) => {
+        if (alive) setHost(state);
+      })
+      .catch((error: unknown) => console.warn('Display list failed to load:', error));
+    return () => {
+      alive = false;
+    };
+  }, [perMonitor]);
+
+  const applyToMonitor = async (monitorId: string, label: string, entry: WallpaperEntry) => {
+    setTransitioningPath(entry.path);
+    try {
+      await setMonitorWallpaper(monitorId, entry.path);
+      setHost(await getDesktopWallpaperState());
+      onToastNotification(`${label}: ${formatFriendlyName(entry.name)}`);
+    } catch (err) {
+      onToastNotification(
+        `Could not apply wallpaper: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    } finally {
+      if (mountedRef.current) setTransitioningPath(null);
+    }
+  };
+
   const handleSelectWallpaper = async (entry: WallpaperEntry) => {
+    if (targetMonitor) {
+      await applyToMonitor(targetMonitor.id, targetMonitor.label, entry);
+      return;
+    }
     if (transitionTimerRef.current) {
       window.clearTimeout(transitionTimerRef.current);
     }
@@ -192,7 +233,7 @@ export const WallpaperView: React.FC<WallpaperViewProps> = ({
             Wallpaper Gallery
           </span>
           <span
-            className="px-2 py-0.5 rounded-full text-[10px] font-mono border"
+            className="px-2 py-0.5 rounded-full text-[11px] font-mono border"
             style={{
               borderColor: 'var(--theme-border)',
               background: 'var(--theme-track)',
@@ -296,6 +337,30 @@ export const WallpaperView: React.FC<WallpaperViewProps> = ({
         </div>
       </div>
 
+      {monitors.length > 1 && (
+        <fieldset className="flex items-center gap-1.5 px-1 shrink-0" aria-label="Apply to display">
+          {[{ id: null, label: 'All displays' }, ...monitors].map((m) => {
+            const selected = (targetMonitor?.id ?? null) === m.id;
+            return (
+              <button
+                key={m.id ?? 'all'}
+                type="button"
+                aria-pressed={selected}
+                onClick={() => setTargetMonitorId(m.id)}
+                className="px-2.5 py-1 rounded-full border text-[11px] font-medium pointer-events-auto cursor-pointer"
+                style={{
+                  background: selected ? 'var(--theme-track)' : 'var(--theme-card)',
+                  borderColor: selected ? 'var(--theme-accent)' : 'var(--theme-border)',
+                  color: selected ? 'var(--theme-accent)' : 'var(--theme-text-secondary)',
+                }}
+              >
+                {m.label}
+              </button>
+            );
+          })}
+        </fieldset>
+      )}
+
       {/* Sleek Borderless 16:9 Thumbnail Grid */}
       <div className="flex-1 overflow-y-auto overflow-x-hidden px-1 py-1 pointer-events-auto">
         {filteredWallpapers.length === 0 && (
@@ -316,7 +381,9 @@ export const WallpaperView: React.FC<WallpaperViewProps> = ({
         )}
         <div className="grid grid-cols-3 gap-3">
           {filteredWallpapers.map((entry, idx) => {
-            const isActive = Boolean(entry.active);
+            const isActive = targetMonitor
+              ? targetMonitor.path.toLowerCase() === entry.path.toLowerCase()
+              : Boolean(entry.active);
             const isFav = isFavorite(entry.path);
             const isApplying = transitioningPath === entry.path;
             const friendlyTitle = formatFriendlyName(entry.name);
@@ -358,7 +425,7 @@ export const WallpaperView: React.FC<WallpaperViewProps> = ({
                 <div className="absolute top-2 left-2 flex items-center gap-1 z-10 pointer-events-none">
                   {isActive && (
                     <div
-                      className="px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold tracking-wider backdrop-blur-md shadow-sm flex items-center gap-1"
+                      className="px-1.5 py-0.5 rounded-md text-[11px] font-mono font-bold tracking-wider backdrop-blur-md shadow-sm flex items-center gap-1"
                       style={{
                         background: 'var(--theme-accent)',
                         color: 'var(--theme-on-accent, #111)',
@@ -368,16 +435,18 @@ export const WallpaperView: React.FC<WallpaperViewProps> = ({
                       <span>Active</span>
                     </div>
                   )}
-                  <div
-                    className="px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold tracking-wider backdrop-blur-md shadow-sm"
-                    style={{
-                      background: 'rgba(0, 0, 0, 0.65)',
-                      color: 'var(--theme-on-scrim)',
-                      border: '1px solid rgba(255, 255, 255, 0.15)',
-                    }}
-                  >
-                    {resBadge}
-                  </div>
+                  {resBadge && (
+                    <div
+                      className="px-1.5 py-0.5 rounded-md text-[11px] font-mono font-bold tracking-wider backdrop-blur-md shadow-sm"
+                      style={{
+                        background: 'rgba(0, 0, 0, 0.65)',
+                        color: 'var(--theme-on-scrim)',
+                        border: '1px solid rgba(255, 255, 255, 0.15)',
+                      }}
+                    >
+                      {resBadge}
+                    </div>
+                  )}
                 </div>
                 {/* Favorite Heart Button (Top Right) */}
                 <button

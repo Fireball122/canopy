@@ -13,7 +13,12 @@ import {
 import type React from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSettings } from '../context/SettingsContext';
-import { killProcess, type ProcessEntry, type SystemStats } from '../services/hostBridge';
+import {
+  formatProcessCpu,
+  killProcess,
+  type ProcessEntry,
+  type SystemStats,
+} from '../services/hostBridge';
 
 export interface PerformanceViewProps {
   stats: SystemStats;
@@ -420,7 +425,7 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({ stats, initial
             borderColor: 'var(--theme-border, rgba(255, 255, 255, 0.08))',
           }}
         >
-          <span className="text-[10px] font-mono font-medium text-[var(--theme-text-secondary)]">
+          <span className="text-[11px] font-mono font-medium text-[var(--theme-text-secondary)]">
             GPU Activity
           </span>
           <SparklineMini data={gpuHistory} color="var(--theme-snow)" width={96} height={22} />
@@ -433,7 +438,7 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({ stats, initial
             borderColor: 'var(--theme-border, rgba(255, 255, 255, 0.08))',
           }}
         >
-          <span className="text-[10px] font-mono font-medium text-[var(--theme-text-secondary)]">
+          <span className="text-[11px] font-mono font-medium text-[var(--theme-text-secondary)]">
             CPU Activity
           </span>
           <SparklineMini data={cpuHistory} color="var(--theme-accent)" height={22} />
@@ -446,7 +451,7 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({ stats, initial
             borderColor: 'var(--theme-border, rgba(255, 255, 255, 0.08))',
           }}
         >
-          <span className="text-[10px] font-mono font-medium text-[var(--theme-text-secondary)]">
+          <span className="text-[11px] font-mono font-medium text-[var(--theme-text-secondary)]">
             Memory Load
           </span>
           <SparklineMini data={ramHistory} color="var(--theme-ok)" width={96} height={22} />
@@ -466,7 +471,7 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({ stats, initial
           <div className="flex items-center gap-1.5">
             <Wifi className="w-3.5 h-3.5 text-[var(--theme-snow)]" strokeWidth={2.2} />
             <span
-              className="text-[10.5px] font-mono uppercase tracking-wider font-semibold"
+              className="text-[11px] font-mono uppercase tracking-wider font-semibold"
               style={{ color: 'var(--theme-accent)' }}
             >
               Network
@@ -478,7 +483,7 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({ stats, initial
               <button
                 type="button"
                 onClick={() => toggleNetworkViewMode('bars')}
-                className={`px-2 py-0.5 rounded-full text-[10px] font-mono transition-[color,background-color,border-color,opacity,transform,box-shadow] pointer-events-auto cursor-pointer ${
+                className={`px-2 py-0.5 rounded-full text-[11px] font-mono transition-[color,background-color,border-color,opacity,transform,box-shadow] pointer-events-auto cursor-pointer ${
                   networkViewMode === 'bars'
                     ? 'bg-[var(--theme-card)] font-semibold shadow-sm text-white'
                     : 'text-[var(--theme-text-secondary)] hover:text-[var(--theme-text-primary)]'
@@ -489,7 +494,7 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({ stats, initial
               <button
                 type="button"
                 onClick={() => toggleNetworkViewMode('graph')}
-                className={`px-2 py-0.5 rounded-full text-[10px] font-mono transition-[color,background-color,border-color,opacity,transform,box-shadow] pointer-events-auto cursor-pointer ${
+                className={`px-2 py-0.5 rounded-full text-[11px] font-mono transition-[color,background-color,border-color,opacity,transform,box-shadow] pointer-events-auto cursor-pointer ${
                   networkViewMode === 'graph'
                     ? 'bg-[var(--theme-card)] font-semibold shadow-sm text-white'
                     : 'text-[var(--theme-text-secondary)] hover:text-[var(--theme-text-primary)]'
@@ -502,7 +507,7 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({ stats, initial
               type="button"
               aria-expanded={detailsOpen}
               onClick={() => setDetailsOpen((prev) => !prev)}
-              className="px-2.5 py-1 rounded-full border text-[10px] font-mono font-medium flex items-center gap-1 transition-[color,background-color,border-color] pointer-events-auto cursor-pointer hover:border-[var(--theme-accent)]"
+              className="px-2.5 py-1 rounded-full border text-[11px] font-mono font-medium flex items-center gap-1 transition-[color,background-color,border-color] pointer-events-auto cursor-pointer hover:border-[var(--theme-accent)]"
               style={{
                 background: 'var(--theme-track)',
                 borderColor: detailsOpen ? 'var(--theme-accent)' : 'var(--theme-border)',
@@ -664,14 +669,14 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({ stats, initial
           >
             <div className="flex items-center justify-between">
               <span
-                className="text-[10px] font-mono uppercase tracking-widest flex items-center gap-1.5 font-semibold"
+                className="text-[11px] font-mono uppercase tracking-widest flex items-center gap-1.5 font-semibold"
                 style={{ color: 'var(--theme-accent, #cba6f7)' }}
               >
                 <Cpu className="w-3.5 h-3.5" strokeWidth={2} />
                 <span>Per-Core Thread Utilization ({coreUsages.length})</span>
               </span>
               <span
-                className="text-[10px] font-mono tabular-nums"
+                className="text-[11px] font-mono tabular-nums"
                 style={{ color: 'var(--theme-text-secondary, rgba(205, 214, 244, 0.72))' }}
               >
                 {cpuUsage}% Avg{cpuTempC !== null ? ` • ${cpuTempC}°C` : ''}
@@ -680,7 +685,7 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({ stats, initial
 
             {coreUsages.length === 0 && (
               <div
-                className="py-3 text-center text-[10px] font-mono"
+                className="py-3 text-center text-[11px] font-mono"
                 style={{ color: 'var(--theme-text-secondary)' }}
               >
                 Waiting for per-core data…
@@ -696,7 +701,7 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({ stats, initial
                     borderColor: 'var(--theme-border, rgba(255, 255, 255, 0.06))',
                   }}
                 >
-                  <div className="flex items-center justify-between text-[10px] font-mono tabular-nums">
+                  <div className="flex items-center justify-between text-[11px] font-mono tabular-nums">
                     <span
                       style={{ color: 'var(--theme-text-secondary, rgba(205, 214, 244, 0.68))' }}
                     >
@@ -728,7 +733,7 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({ stats, initial
 
             {/* Disk & Memory Summary Footer */}
             <div
-              className="flex items-center justify-between pt-1.5 border-t text-[10px] font-mono tabular-nums"
+              className="flex items-center justify-between pt-1.5 border-t text-[11px] font-mono tabular-nums"
               style={{
                 borderColor: 'var(--theme-border, rgba(255, 255, 255, 0.06))',
                 color: 'var(--theme-text-secondary, rgba(205, 214, 244, 0.72))',
@@ -758,14 +763,14 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({ stats, initial
           >
             <div className="flex items-center justify-between">
               <span
-                className="text-[10px] font-mono uppercase tracking-widest flex items-center gap-1.5 font-semibold"
+                className="text-[11px] font-mono uppercase tracking-widest flex items-center gap-1.5 font-semibold"
                 style={{ color: 'var(--theme-accent, #cba6f7)' }}
               >
                 <Layers className="w-3.5 h-3.5" strokeWidth={2} />
                 <span>Top 5 Resource Processes</span>
               </span>
               <span
-                className="text-[10px] font-mono"
+                className="text-[11px] font-mono"
                 style={{ color: 'var(--theme-text-secondary, rgba(205, 214, 244, 0.72))' }}
               >
                 {stats.username || 'user'}@{stats.hostname}
@@ -774,7 +779,7 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({ stats, initial
 
             {/* Table Header */}
             <div
-              className="grid grid-cols-12 px-2 py-1 rounded-lg text-[10px] font-mono uppercase tracking-wider"
+              className="grid grid-cols-12 px-2 py-1 rounded-lg text-[11px] font-mono uppercase tracking-wider"
               style={{
                 background: 'var(--theme-track, rgba(255, 255, 255, 0.04))',
                 color: 'var(--theme-text-secondary, rgba(205, 214, 244, 0.68))',
@@ -791,7 +796,7 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({ stats, initial
             <div className="space-y-1">
               {topProcesses.length === 0 && (
                 <div
-                  className="py-3 text-center text-[10px] font-mono"
+                  className="py-3 text-center text-[11px] font-mono"
                   style={{ color: 'var(--theme-text-secondary)' }}
                 >
                   Waiting for process data…
@@ -814,7 +819,7 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({ stats, initial
                     {proc.name}
                   </span>
                   <span
-                    className="col-span-2 text-right text-[10px]"
+                    className="col-span-2 text-right text-[11px]"
                     style={{ color: 'var(--theme-text-secondary, rgba(205, 214, 244, 0.65))' }}
                   >
                     {proc.pid}
@@ -823,10 +828,10 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({ stats, initial
                     className="col-span-2 text-right font-semibold"
                     style={{ color: 'var(--theme-accent, #cba6f7)' }}
                   >
-                    {proc.cpu_usage.toFixed(1)}%
+                    {formatProcessCpu(proc.cpu_usage)}
                   </span>
                   <span
-                    className="col-span-2 text-right text-[10px]"
+                    className="col-span-2 text-right text-[11px]"
                     style={{ color: 'var(--theme-text-secondary)' }}
                   >
                     {Math.round(proc.memory_mb)}M
@@ -836,7 +841,7 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({ stats, initial
                       <button
                         type="button"
                         onClick={() => void handleConfirmKill(proc)}
-                        className="px-1 py-0.5 rounded text-[9px] font-bold border pointer-events-auto cursor-pointer"
+                        className="px-1 py-0.5 rounded text-[11px] font-bold border pointer-events-auto cursor-pointer"
                         style={{
                           background: 'var(--theme-danger-soft)',
                           borderColor: 'var(--theme-danger)',
@@ -863,7 +868,7 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({ stats, initial
               {killStatus && (
                 <div
                   role={killStatus.error ? 'alert' : 'status'}
-                  className="text-[10px] font-mono text-center pt-0.5"
+                  className="text-[11px] font-mono text-center pt-0.5"
                   style={{
                     color: killStatus.error ? 'var(--theme-danger)' : 'var(--theme-accent)',
                   }}

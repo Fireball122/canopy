@@ -1,3 +1,4 @@
+import { formatProcessCpu } from '../../../../services/hostBridge';
 import { useBento } from '../context';
 import { degrees, formatRate, percent, percentLabel, rateFraction, shortDevice } from '../format';
 import { Icon, type IconName } from '../icons';
@@ -186,14 +187,14 @@ export function PerformanceTab() {
         <Hd icon="activity" label="Top processes" />
         {processes.length === 0 ? <div className="ls-empty">No process data yet.</div> : null}
         {processes.map((p) => {
-          const bar: CssVars = { '--v': Math.min(1, p.cpu_usage / 25).toFixed(3) };
+          const bar: CssVars = { '--v': Math.min(1, (p.cpu_usage ?? 0) / 25).toFixed(3) };
           return (
             <div key={`${p.pid}-${p.name}`} className="pr-r">
               <span>
                 <Icon name={glyphForApp(p.name) === 'volume' ? 'cpu' : glyphForApp(p.name)} />
                 <span className="pr-n">{p.name}</span>
               </span>
-              <b>{p.cpu_usage.toFixed(1)}%</b>
+              <b>{formatProcessCpu(p.cpu_usage)}</b>
               <div className="bar">
                 <i style={bar} />
               </div>

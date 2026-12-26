@@ -120,8 +120,9 @@ public partial class App : Application
                     using var notifyHandle = EventWaitHandle.OpenExisting(TestNotifyEventName);
                     notifyHandle.Set();
                 }
-                catch
+                catch (Exception ex)
                 {
+                    _log.WriteException("test notification signal", ex);
                 }
                 Shutdown(0);
                 return;
@@ -264,8 +265,9 @@ public partial class App : Application
                 // The other instance has not created the handle yet; wait and try again.
                 Thread.Sleep(100);
             }
-            catch
+            catch (Exception ex)
             {
+                DiagnosticsLog.LogException("open the running Canopy", ex);
                 break;
             }
         }
@@ -363,8 +365,9 @@ public partial class App : Application
             await writer.WriteLineAsync(command).ConfigureAwait(false);
             return true;
         }
-        catch
+        catch (Exception ex)
         {
+            DiagnosticsLog.LogException($"send '{command}' to the running Canopy", ex);
             return false;
         }
     }
@@ -467,6 +470,10 @@ public partial class App : Application
         {
             _ = mainWindow.MediaPrevAsync();
         }
+        else
+        {
+            DiagnosticsLog.Log($"unknown control command '{cmd}'");
+        }
     }
 
     private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
@@ -505,8 +512,10 @@ public partial class App : Application
                 System.IO.File.AppendAllText(path, $"[{DateTime.Now:O}] [{category}] {exceptionObject}\r\n");
             }
         }
-        catch
+        catch (Exception ex)
         {
+            // This is the last-resort log itself; the diagnostics log is the only place left to say so.
+            DiagnosticsLog.LogException("write error.log", ex);
         }
     }
 

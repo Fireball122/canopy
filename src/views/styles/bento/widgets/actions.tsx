@@ -61,8 +61,8 @@ export function TogglesWidget() {
           toast('Snip tool armed', { icon: 'scissors', ms: 1500 });
         } else if (key === 'saver') {
           const next = !radios.saver;
-          await radios.toggleSaver();
-          toast(next ? 'Battery saver on' : 'Battery saver off', { icon: 'bolt', ms: 1500 });
+          if (await radios.toggleSaver())
+            toast(next ? 'Battery saver on' : 'Battery saver off', { icon: 'bolt', ms: 1500 });
         } else if (key === 'wifi') {
           await radios.setWifi(!radios.wifi?.enabled);
         } else {

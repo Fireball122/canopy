@@ -255,7 +255,7 @@ export const VerticalSliders: React.FC<VerticalSlidersProps> = ({
             {/* Top percentage readout */}
             <div
               style={{ pointerEvents: 'none' }}
-              className={`relative z-10 px-1 py-0.5 rounded-full text-[10px] font-mono font-semibold tabular-nums tracking-tight transition-[background-color,color,box-shadow,transform,opacity] duration-150 ${
+              className={`relative z-10 px-1 py-0.5 rounded-full text-[11px] font-mono font-semibold tabular-nums tracking-tight transition-[background-color,color,box-shadow,transform,opacity] duration-150 ${
                 showTooltip ? 'bg-black/75 text-white shadow-sm scale-105' : 'opacity-85'
               }`}
             >

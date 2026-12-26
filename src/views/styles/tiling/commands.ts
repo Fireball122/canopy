@@ -124,6 +124,13 @@ export function buildCommands(env: CmdEnv): CmdItem[] {
       a.toast(`${label} ${on ? 'off' : 'on'}`, '⚙');
     },
   });
+  /** Host call that reports its own failure instead of leaving the palette silently idle. */
+  const host = (what: string, fn: () => Promise<void>) => () => {
+    fn().catch((err: unknown) => {
+      console.warn(`[tiling] ${what} failed`, err);
+      a.toast(`${what} failed`, '!');
+    });
+  };
   L.push(
     tog('do not disturb', data.dndActive, a.toggleDnd, 'dnd'),
     tog('keep awake', data.caffeineActive, a.toggleAwake, 'caffeine'),
@@ -134,19 +141,18 @@ export function buildCommands(env: CmdEnv): CmdItem[] {
       kind: 'set',
       label: 'toggle shuffle',
       hint: data.media.is_shuffle ? 'on → off' : 'off → on',
-      run: () => {
-        void mediaToggleShuffle().then((v) => a.toast(`shuffle ${v ? 'on' : 'off'}`, '⚙'));
-      },
+      run: host('shuffle', async () => {
+        a.toast(`shuffle ${(await mediaToggleShuffle()) ? 'on' : 'off'}`, '⚙');
+      }),
     },
     {
       kind: 'set',
       label: 'cycle repeat',
       hint: 'off · track · list',
-      run: () => {
-        void mediaCycleRepeat().then((v) =>
-          a.toast(`repeat ${['off', 'track', 'list'][v] ?? v}`, '⚙'),
-        );
-      },
+      run: host('repeat', async () => {
+        const mode = await mediaCycleRepeat();
+        a.toast(`repeat ${['off', 'track', 'list'][mode] ?? mode}`, '⚙');
+      }),
     },
     {
       kind: 'set',
@@ -157,13 +163,6 @@ export function buildCommands(env: CmdEnv): CmdItem[] {
     },
   );
 
-  /** Host call that reports its own failure instead of leaving the palette silently idle. */
-  const host = (what: string, fn: () => Promise<void>) => () => {
-    fn().catch((err: unknown) => {
-      console.warn(`[tiling] ${what} failed`, err);
-      a.toast(`${what} failed`, '!');
-    });
-  };
   L.push(
     {
       kind: 'set',

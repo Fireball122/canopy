@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.6.0.schema.json
 PackageIdentifier: CanopyShell.Canopy
-PackageVersion: 1.0.8
+PackageVersion: 1.0.9
 PackageLocale: en-US
 Publisher: Canopy Shell
 PublisherUrl: https://github.com/Fireball122/canopy

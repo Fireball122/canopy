@@ -30,7 +30,7 @@ export const PowerActionsPane: React.FC = () => {
           <span>
             <b style={{ font: '600 13px var(--font-cond)', letterSpacing: '.04em' }}>{p.label}</b>
             <br />
-            <span className="dim" style={{ fontSize: 9 }}>
+            <span className="dim" style={{ fontSize: 11 }}>
               {p.desc}
             </span>
           </span>
@@ -92,8 +92,13 @@ export const PowerPlanPane: React.FC = () => {
 
   const choose = async (wantSaver: boolean) => {
     if (!mode || wantSaver === saver) return;
-    const res = await togglePowerSaver();
-    a.toast(res.is_power_saver ? 'power plan → saver' : 'power plan → balanced', '⚡');
+    try {
+      const res = await togglePowerSaver();
+      a.toast(res.is_power_saver ? 'power plan → saver' : 'power plan → balanced', '⚡');
+    } catch (err) {
+      console.warn('[tiling] power plan change failed', err);
+      a.toast('could not change the power plan', '!');
+    }
     setMode(await getPowerMode());
   };
 
@@ -113,7 +118,7 @@ export const PowerPlanPane: React.FC = () => {
         hint="default"
         onToggle={() => void choose(false)}
       />
-      <div className="dim" style={{ fontSize: 9, padding: '0 4px' }}>
+      <div className="dim" style={{ fontSize: 11, padding: '0 4px' }}>
         active scheme: {mode?.active_scheme ?? '—'}
       </div>
     </div>

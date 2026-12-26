@@ -1,5 +1,10 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { UI_STYLE_IDS, type UiStyleId } from '../../../components/settings/styleChoices';
+import {
+  UI_STYLE_IDS,
+  UI_STYLE_META,
+  type UiStyleId,
+  UNDER_DEVELOPMENT_LABEL,
+} from '../../../components/settings/styleChoices';
 import { useSettings } from '../../../context/SettingsContext';
 import { executePowerAction, launchApp, reloadUi } from '../../../services/hostBridge';
 import { useReminders } from '../useReminders';
@@ -265,7 +270,7 @@ export const Palette = ({ onClose }: PaletteProps) => {
       out.push({
         id: `style:${id}`,
         label: `Switch to ${STYLE_NAMES[id]}`,
-        hint: 'UI style',
+        hint: UI_STYLE_META[id].underDevelopment ? UNDER_DEVELOPMENT_LABEL : 'UI style',
         icon: 'grid',
         keywords: 'style layout',
         run: () => updateSettings({ uiStyle: id }),

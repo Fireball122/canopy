@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { setReminders } from '../../../services/hostBridge';
 import { warn } from './model';
 
 /** Reminder shape shared with the classic CalendarCard (`shell_calendar_events`). */
@@ -56,16 +55,6 @@ export function useCalendarEvents(minuteKey: number): CalendarEvent[] {
     };
   }, []);
   return events;
-}
-
-/** Keeps the host's reminder schedule in step with the stored reminders (also after a restart). */
-export function useReminderHostSync(): void {
-  const events = useCalendarEvents(0);
-  useEffect(() => {
-    setReminders(events.map((e) => ({ id: e.id, text: e.text, date: e.date, time: e.time }))).catch(
-      (err: unknown) => warn('could not schedule reminders with the host', err),
-    );
-  }, [events]);
 }
 
 export const isoDay = (d: Date): string =>

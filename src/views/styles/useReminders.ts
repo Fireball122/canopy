@@ -35,6 +35,19 @@ function readAll(): Reminder[] {
   }
 }
 
+/**
+ * Hands the stored reminders to the host at startup and after every change. Mounted once by the app,
+ * so scheduling does not depend on which style or widget is visible.
+ */
+export function useReminderHostSync(): void {
+  const { reminders } = useReminders();
+  useEffect(() => {
+    setReminders(
+      reminders.map((r) => ({ id: r.id, text: r.text, date: r.date, time: r.time })),
+    ).catch((err: unknown) => console.warn('Could not schedule reminders with the host:', err));
+  }, [reminders]);
+}
+
 export function useReminders(): {
   reminders: Reminder[];
   add: (date: string, text: string, time: string) => void;
@@ -59,7 +72,6 @@ export function useReminders(): {
       console.warn('[styles] could not persist reminders', err);
     }
     window.dispatchEvent(new CustomEvent(EVENT, { detail: next }));
-    void setReminders(next.map((r) => ({ id: r.id, text: r.text, date: r.date, time: r.time })));
   }, []);
 
   const add = useCallback(

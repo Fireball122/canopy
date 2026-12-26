@@ -1,7 +1,23 @@
-import { Check, Layers, Layout, Monitor, RotateCcw, Sparkles, Terminal } from 'lucide-react';
+import {
+  Check,
+  ChevronDown,
+  FlaskConical,
+  Layers,
+  Layout,
+  Monitor,
+  RotateCcw,
+  Sparkles,
+  Terminal,
+} from 'lucide-react';
 import type React from 'react';
+import { useId, useState } from 'react';
 import { useSettings } from '../../context/SettingsContext';
-import type { UiStyleId } from './styleChoices';
+import {
+  UI_STYLE_META,
+  type UiStyleId,
+  UNDER_DEVELOPMENT_LABEL,
+  UNDER_DEVELOPMENT_NOTE,
+} from './styleChoices';
 
 interface StyleItem {
   id: UiStyleId;
@@ -85,9 +101,82 @@ const STYLES: StyleItem[] = [
   },
 ];
 
+const [CLASSIC_STYLE] = STYLES;
+const UNDER_DEVELOPMENT_STYLES = STYLES.filter((s) => UI_STYLE_META[s.id].underDevelopment);
+
+const StyleRow: React.FC<{
+  style: StyleItem;
+  isActive: boolean;
+  onApply: (id: UiStyleId) => void;
+}> = ({ style, isActive, onApply }) => (
+  <button
+    type="button"
+    onClick={() => onApply(style.id)}
+    aria-pressed={isActive}
+    className="bento-card px-3 py-2 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer hover:bg-[var(--theme-surface-hover)]"
+    style={{
+      background: isActive ? 'var(--theme-card)' : 'var(--theme-track)',
+      borderColor: isActive ? 'var(--theme-accent)' : 'var(--theme-border)',
+    }}
+  >
+    <div className="flex items-center gap-2.5 min-w-0">
+      <div
+        className="p-1.5 rounded-lg shrink-0 flex items-center justify-center"
+        style={{ background: 'var(--theme-card)' }}
+      >
+        {style.icon}
+      </div>
+      <div className="min-w-0">
+        <div
+          className="text-xs font-semibold flex items-center gap-2"
+          style={{ color: 'var(--theme-text-primary)' }}
+        >
+          <span>{style.name}</span>
+          <span
+            className="text-[11px] font-normal truncate"
+            style={{ color: 'var(--theme-text-secondary)' }}
+          >
+            {style.subtitle}
+          </span>
+        </div>
+        <div
+          className="text-[11px] truncate mt-0.5"
+          style={{ color: 'var(--theme-text-secondary)' }}
+        >
+          {style.highlights.slice(0, 3).join(' · ')}
+        </div>
+      </div>
+    </div>
+    <span
+      className="text-[11px] font-mono px-2 py-0.5 rounded-full shrink-0 border"
+      style={
+        isActive
+          ? {
+              background: 'var(--theme-accent)',
+              color: 'var(--theme-on-accent, #111913)',
+              borderColor: 'var(--theme-accent)',
+            }
+          : {
+              background: 'transparent',
+              color: 'var(--theme-text-secondary)',
+              borderColor: 'var(--theme-border)',
+            }
+      }
+    >
+      {isActive ? 'Active' : 'Use'}
+    </span>
+  </button>
+);
+
 export const StylesSection: React.FC = () => {
   const { settings, updateSettings } = useSettings();
   const currentStyle: UiStyleId = settings.uiStyle ?? 'classic';
+
+  const groupId = useId();
+  // Closed by default, but never hide the style that is on screen right now.
+  const [showUnderDevelopment, setShowUnderDevelopment] = useState<boolean>(
+    UI_STYLE_META[currentStyle].underDevelopment,
+  );
 
   const handleApplyStyle = (id: UiStyleId) => {
     updateSettings({ uiStyle: id });
@@ -114,7 +203,7 @@ export const StylesSection: React.FC = () => {
             </h3>
           </div>
           <p className="text-xs" style={{ color: 'var(--theme-text-secondary, #9eb09a)' }}>
-            Choose the layout that replaces the classic panel. The change applies immediately.
+            Canopy Classic is the main layout. Changes apply immediately.
           </p>
         </div>
 
@@ -153,71 +242,61 @@ export const StylesSection: React.FC = () => {
         </div>
       </div>
 
-      {/* Compact Style Selector Rows */}
-      <div className="grid grid-cols-1 gap-2">
-        {STYLES.map((style) => {
-          const isActive = currentStyle === style.id;
-          return (
-            <button
-              key={style.id}
-              type="button"
-              onClick={() => handleApplyStyle(style.id)}
-              aria-pressed={isActive}
-              className="bento-card px-3 py-2 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer hover:bg-[var(--theme-surface-hover)]"
-              style={{
-                background: isActive ? 'var(--theme-card)' : 'var(--theme-track)',
-                borderColor: isActive ? 'var(--theme-accent)' : 'var(--theme-border)',
-              }}
-            >
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div
-                  className="p-1.5 rounded-lg shrink-0 flex items-center justify-center"
-                  style={{ background: 'var(--theme-card)' }}
-                >
-                  {style.icon}
-                </div>
-                <div className="min-w-0">
-                  <div
-                    className="text-xs font-semibold flex items-center gap-2"
-                    style={{ color: 'var(--theme-text-primary)' }}
-                  >
-                    <span>{style.name}</span>
-                    <span
-                      className="text-[10px] font-normal truncate"
-                      style={{ color: 'var(--theme-text-secondary)' }}
-                    >
-                      {style.subtitle}
-                    </span>
-                  </div>
-                  <div
-                    className="text-[10.5px] truncate mt-0.5"
-                    style={{ color: 'var(--theme-text-secondary)' }}
-                  >
-                    {style.highlights.slice(0, 3).join(' · ')}
-                  </div>
-                </div>
-              </div>
+      <StyleRow
+        style={CLASSIC_STYLE}
+        isActive={currentStyle === 'classic'}
+        onApply={handleApplyStyle}
+      />
+
+      {/* Everything else stays available, one click away */}
+      <div className="flex flex-col gap-2">
+        <button
+          type="button"
+          aria-expanded={showUnderDevelopment}
+          aria-controls={groupId}
+          onClick={() => setShowUnderDevelopment((prev) => !prev)}
+          className="px-3 py-2 rounded-xl border border-dashed flex items-center justify-between gap-3 text-left cursor-pointer transition-colors hover:bg-[var(--theme-surface-hover)]"
+          style={{ borderColor: 'var(--theme-border)' }}
+        >
+          <span className="flex items-center gap-2.5 min-w-0">
+            <FlaskConical
+              className="w-4 h-4 shrink-0"
+              style={{ color: 'var(--theme-text-secondary)' }}
+            />
+            <span className="min-w-0">
               <span
-                className="text-[10px] font-mono px-2 py-0.5 rounded-full shrink-0 border"
-                style={
-                  isActive
-                    ? {
-                        background: 'var(--theme-accent)',
-                        color: 'var(--theme-on-accent, #111913)',
-                        borderColor: 'var(--theme-accent)',
-                      }
-                    : {
-                        background: 'transparent',
-                        color: 'var(--theme-text-secondary)',
-                        borderColor: 'var(--theme-border)',
-                      }
-                }
+                className="block text-xs font-semibold"
+                style={{ color: 'var(--theme-text-primary)' }}
               >
-                {isActive ? 'Active' : 'Use'}
+                {UNDER_DEVELOPMENT_LABEL} ({UNDER_DEVELOPMENT_STYLES.length})
               </span>
-            </button>
-          );
-        })}
+              <span
+                className="block text-[11px] truncate mt-0.5"
+                style={{ color: 'var(--theme-text-secondary)' }}
+              >
+                {UNDER_DEVELOPMENT_NOTE}
+              </span>
+            </span>
+          </span>
+          <ChevronDown
+            className={`w-4 h-4 shrink-0 transition-transform ${
+              showUnderDevelopment ? 'rotate-180' : ''
+            }`}
+            style={{ color: 'var(--theme-text-secondary)' }}
+          />
+        </button>
+        {showUnderDevelopment && (
+          <div id={groupId} className="flex flex-col gap-2">
+            {UNDER_DEVELOPMENT_STYLES.map((style) => (
+              <StyleRow
+                key={style.id}
+                style={style}
+                isActive={currentStyle === style.id}
+                onApply={handleApplyStyle}
+              />
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );

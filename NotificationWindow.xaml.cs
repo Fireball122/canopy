@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Input;
@@ -7,13 +8,21 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using Canopy.Interop;
+using Canopy.Services;
 
 namespace Canopy;
 
 public partial class NotificationWindow : Window
 {
     private static NotificationWindow? s_current;
+    private static readonly Queue<(string Message, string? Title, string? Accent, string? Bg, Action? OnSnooze)> s_queue = new();
+
+    /// <summary>Notifications waiting for the current one to close. UI thread only.</summary>
+    public static int QueuedCount => s_queue.Count;
+
     private readonly DispatcherTimer _autoDismissTimer;
+    private const double SnoozeExtraWidth = 100;
+    private const double ShadowMargin = 40;
     private bool _isClosing;
     private bool _isHovered;
     private double _targetWidth = 380;
@@ -22,9 +31,13 @@ public partial class NotificationWindow : Window
     private DateTime _hoverStartedUtc;
     private Storyboard? _countdownStoryboard;
 
-    public NotificationWindow(string message, string? title = "Canopy Reminder", string? accentColorHex = null, string? bgColorHex = null)
+    private readonly Action? _onSnooze;
+
+    /// <param name="onSnooze">Adds a snooze button that runs this and closes the notification.</param>
+    public NotificationWindow(string message, string? title = "Canopy Reminder", string? accentColorHex = null, string? bgColorHex = null, Action? onSnooze = null)
     {
         InitializeComponent();
+        _onSnooze = onSnooze;
 
         string cleanMsg = (message ?? string.Empty).Trim();
         if (cleanMsg.StartsWith("Canopy Reminder: ", StringComparison.OrdinalIgnoreCase))
@@ -46,6 +59,12 @@ public partial class NotificationWindow : Window
 
         // Adaptive target width based on message length (clamped neatly)
         _targetWidth = Math.Clamp(340 + cleanMsg.Length * 2.8, 340, 520);
+        if (onSnooze is not null)
+        {
+            SnoozeButton.Content = $"Snooze {ReminderSchedule.SnoozeTime.TotalMinutes:0} min";
+            SnoozeButton.Visibility = Visibility.Visible;
+            _targetWidth = Math.Min(_targetWidth + SnoozeExtraWidth, Width - ShadowMargin);
+        }
 
         // Apply theme colors (active theme from Canopy)
         ApplyTheme(accentColorHex, bgColorHex);
@@ -93,6 +112,8 @@ public partial class NotificationWindow : Window
         IconBadge.Background = softBadgeBrush;
         IconBadge.BorderBrush = badgeBorderBrush;
         BellPath.Fill = accentBrush;
+        SnoozeButton.Foreground = accentBrush;
+        SnoozeButton.BorderBrush = badgeBorderBrush;
         TitleText.Foreground = accentBrush;
         CountdownBar.Background = accentBrush;
 
@@ -114,7 +135,7 @@ public partial class NotificationWindow : Window
     /// the screen's top bezel and stays above active applications without stealing focus.
     /// Works across any monitor resolution, aspect ratio, or DPI scale.
     /// </summary>
-    public static void ShowNotification(string message, string? title = "Canopy Reminder", string? accentColorHex = null, string? bgColorHex = null)
+    public static void ShowNotification(string message, string? title = "Canopy Reminder", string? accentColorHex = null, string? bgColorHex = null, Action? onSnooze = null)
     {
         if (string.IsNullOrWhiteSpace(message))
             return;
@@ -125,22 +146,28 @@ public partial class NotificationWindow : Window
 
         dispatcher.BeginInvoke(() =>
         {
+            s_queue.Enqueue((message, title, accentColorHex, bgColorHex, onSnooze));
+            ShowNext();
+        });
+    }
+
+    /// <summary>Shows one notification at a time so two reminders due together are both seen.</summary>
+    private static void ShowNext()
+    {
+        while (s_current is null && s_queue.TryDequeue(out var next))
+        {
             try
             {
-                if (s_current != null && !s_current._isClosing)
-                {
-                    s_current.Close();
-                }
-
-                var win = new NotificationWindow(message, title, accentColorHex, bgColorHex);
+                var win = new NotificationWindow(next.Message, next.Title, next.Accent, next.Bg, next.OnSnooze);
                 s_current = win;
                 win.Show();
             }
             catch (Exception ex)
             {
+                s_current = null;
                 DiagnosticsLog.Log($"[NotificationWindow] ShowNotification error: {ex}");
             }
-        });
+        }
     }
 
     protected override void OnClosed(EventArgs e)
@@ -150,6 +177,7 @@ public partial class NotificationWindow : Window
         if (ReferenceEquals(s_current, this))
         {
             s_current = null;
+            _ = Dispatcher.BeginInvoke(ShowNext);
         }
         base.OnClosed(e);
     }
@@ -282,6 +310,7 @@ public partial class NotificationWindow : Window
             Duration = TimeSpan.FromMilliseconds(240),
             EasingFunction = easeOut
         };
+        SnoozeButton.BeginAnimation(OpacityProperty, btnFade);
         DismissButton.BeginAnimation(OpacityProperty, btnFade);
 
         // 4. Smooth countdown bar shrinking across the bottom via controllable Storyboard
@@ -326,6 +355,7 @@ public partial class NotificationWindow : Window
         };
         IconBadge.BeginAnimation(OpacityProperty, fadeContent);
         TextContainer.BeginAnimation(OpacityProperty, fadeContent);
+        SnoozeButton.BeginAnimation(OpacityProperty, fadeContent);
         DismissButton.BeginAnimation(OpacityProperty, fadeContent);
         CountdownBar.BeginAnimation(OpacityProperty, fadeContent);
 
@@ -358,6 +388,14 @@ public partial class NotificationWindow : Window
         };
 
         PillTranslate.BeginAnimation(TranslateTransform.YProperty, retractAnim);
+    }
+
+    private void OnSnoozeClick(object sender, RoutedEventArgs e)
+    {
+        // The fade-out leaves the button clickable for a moment.
+        if (_isClosing) return;
+        _onSnooze?.Invoke();
+        DismissWithAnimation();
     }
 
     private void OnDismissClick(object sender, RoutedEventArgs e)

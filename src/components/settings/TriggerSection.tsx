@@ -84,7 +84,7 @@ export function TriggerSection() {
                   backgroundColor: 'var(--theme-accent)',
                 }}
               />
-              <div className="absolute bottom-1 text-[10px] text-[var(--theme-text-secondary)] opacity-60">
+              <div className="absolute bottom-1 text-[11px] text-[var(--theme-text-secondary)] opacity-60">
                 1920px Display Frame
               </div>
             </div>

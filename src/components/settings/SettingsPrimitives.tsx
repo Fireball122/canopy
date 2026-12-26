@@ -35,7 +35,7 @@ export function SettingSection({
         </div>
         {badge && (
           <span
-            className="px-2 py-0.5 rounded-full text-[10px] font-mono border"
+            className="px-2 py-0.5 rounded-full text-[11px] font-mono border"
             style={{
               background: 'var(--theme-track)',
               borderColor: 'var(--theme-border)',
@@ -73,7 +73,7 @@ export function SettingRow({
         </div>
         {description && (
           <div
-            className="text-[10px] leading-snug mt-0.5"
+            className="text-[11px] leading-snug mt-0.5"
             style={{ color: 'var(--theme-text-secondary)' }}
           >
             {description}
@@ -201,7 +201,7 @@ export function SliderRow({
           {label}
         </span>
         <span
-          className="text-[10px] font-mono px-2 py-0.5 rounded-md border tabular-nums"
+          className="text-[11px] font-mono px-2 py-0.5 rounded-md border tabular-nums"
           style={{
             background: 'var(--theme-track)',
             borderColor: 'var(--theme-border)',
@@ -283,7 +283,7 @@ export function HotkeyRecorder({
       <button
         type="button"
         onClick={() => onChange('Win+`')}
-        className="text-[10px] text-[var(--theme-text-secondary)] hover:underline"
+        className="text-[11px] text-[var(--theme-text-secondary)] hover:underline"
       >
         Default
       </button>

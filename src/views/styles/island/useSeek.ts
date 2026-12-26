@@ -37,11 +37,16 @@ export function useSeek(enabled: boolean) {
     curRef,
     sliderRef,
     onChange: (v: number) => {
+      if (duration === 0) return;
       scrubTo(v * duration);
       paint();
     },
-    onCommit: (v: number) => seekTo(v * duration),
+    onCommit: (v: number) => {
+      if (duration > 0) seekTo(v * duration);
+    },
     onDragEnd: () => scrubTo(null),
-    onNudge: (dir: -1 | 1) => seekTo(clamp(getTime() + dir * 5, 0, duration)),
+    onNudge: (dir: -1 | 1) => {
+      if (duration > 0) seekTo(clamp(getTime() + dir * 5, 0, duration));
+    },
   };
 }

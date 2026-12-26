@@ -106,7 +106,7 @@ export const GpuPane: React.FC = () => {
 export const ProcsPane: React.FC = () => {
   const { stats } = useData();
   const rows = useMemo(
-    () => [...stats.top_processes].sort((a, b) => b.cpu_usage - a.cpu_usage),
+    () => [...stats.top_processes].sort((a, b) => (b.cpu_usage ?? -1) - (a.cpu_usage ?? -1)),
     [stats.top_processes],
   );
   return (
@@ -121,10 +121,10 @@ export const ProcsPane: React.FC = () => {
       </thead>
       <tbody>
         {rows.map((p) => (
-          <tr key={`${p.pid}-${p.name}`} className={p.cpu_usage > 10 ? 'hot' : undefined}>
+          <tr key={`${p.pid}-${p.name}`} className={(p.cpu_usage ?? 0) > 10 ? 'hot' : undefined}>
             <td>{p.pid}</td>
             <td title={p.name}>{p.name}</td>
-            <td className="c-cpu">{p.cpu_usage.toFixed(1)}</td>
+            <td className="c-cpu">{p.cpu_usage?.toFixed(1) ?? '–'}</td>
             <td>
               {p.memory_mb >= 1000
                 ? `${(p.memory_mb / 1024).toFixed(1)}G`
@@ -150,14 +150,14 @@ export const NetPane: React.FC = () => {
         <div className="netrow">
           <span className="big d">
             ↓ <span>{d.v}</span>
-            <span className="dim" style={{ fontSize: 10 }}>
+            <span className="dim" style={{ fontSize: 11 }}>
               {' '}
               {d.u}
             </span>
           </span>
           <span className="big u">
             ↑ <span>{u.v}</span>
-            <span className="dim" style={{ fontSize: 10 }}>
+            <span className="dim" style={{ fontSize: 11 }}>
               {' '}
               {u.u}
             </span>

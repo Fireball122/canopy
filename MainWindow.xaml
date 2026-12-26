@@ -23,7 +23,7 @@
                       UseAeroCaptionButtons="False" />
     </WindowChrome.WindowChrome>
 
-    <Grid Background="{x:Null}">
+    <Grid x:Name="ShellHost" Background="{x:Null}">
         <wv2:WebView2 x:Name="ShellWebView"
                       HorizontalAlignment="Stretch"
                       VerticalAlignment="Stretch"

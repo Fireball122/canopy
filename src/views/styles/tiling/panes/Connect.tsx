@@ -1,5 +1,6 @@
 import type React from 'react';
 import { useState } from 'react';
+import { useConfirmClick } from '../../../../hooks/useConfirmClick';
 import {
   addAndConnectWifi,
   type BluetoothState,
@@ -38,6 +39,7 @@ export const WifiPane: React.FC = () => {
   const [ssid, setSsid] = useState('');
   const [pass, setPass] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
+  const confirmClick = useConfirmClick();
   const refresh = async () => setState(await getWifiState());
   usePoll(visible, 5000, refresh);
 
@@ -88,11 +90,16 @@ export const WifiPane: React.FC = () => {
         now.connected && now.ssid === name ? '⌁' : '!',
       );
     });
-  const forget = (name: string) =>
-    run('forget network', async () => {
-      const ok = await deleteWifiProfile(name);
-      a.toast(ok ? `forgot ${name}` : `could not forget ${name}`, ok ? '⌁' : '!');
+  const forget = async (name: string) => {
+    if (!confirmClick(name)) {
+      a.toast(`click again to forget ${name}`, '!');
+      return;
+    }
+    await run('forget network', async () => {
+      await deleteWifiProfile(name);
+      a.toast(`forgot ${name}`, '⌁');
     });
+  };
   const join = () => {
     const clean = ssid.trim();
     if (!clean) {
@@ -514,7 +521,7 @@ export const InterfacePane: React.FC = () => {
         <div className="cvw" style={{ marginTop: 5 }}>
           <LiveCanvas draw={drawNet} label="Network throughput" series={(h) => [h.down, h.up]} />
         </div>
-        <div className="row" style={{ fontSize: 9 }}>
+        <div className="row" style={{ fontSize: 11 }}>
           <span className="dim">throughput</span>
           <span className="f1" />
           <span className="dim">{wifi?.signal ? `signal ${Math.round(wifi.signal)}%` : ''}</span>

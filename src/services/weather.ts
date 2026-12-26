@@ -144,6 +144,103 @@ interface OpenMeteoResponse {
   };
 }
 
+const isNumber = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value);
+
+/**
+ * Turns an Open-Meteo response into panel data. Values the service left out are dropped or the whole
+ * reading is reported as unavailable; nothing is estimated.
+ */
+export function parseForecast(
+  data: OpenMeteoResponse,
+  locationName: string,
+  unit: 'fahrenheit' | 'celsius',
+  nowMs: number,
+): WeatherData {
+  const {
+    temperature_2m: temp,
+    weather_code: code,
+    apparent_temperature: feelsLike,
+    relative_humidity_2m: humidity,
+    wind_speed_10m: windSpeed,
+    uv_index: currentUv,
+  } = data.current ?? {};
+  if (
+    !isNumber(temp) ||
+    !isNumber(code) ||
+    !isNumber(feelsLike) ||
+    !isNumber(humidity) ||
+    !isNumber(windSpeed)
+  ) {
+    return buildUnavailableWeather(locationName, unit);
+  }
+
+  // `timezone=auto` returns offset-less wall-clock times of the forecast location. Parsing them
+  // as PC-local time picked the wrong "Now" hour for a manual city in another time zone.
+  const utcOffsetMs = Number(data.utc_offset_seconds ?? 0) * 1000;
+  const hourlyTimes = data.hourly?.time ?? [];
+  const startIdx = Math.max(
+    0,
+    hourlyTimes.findIndex((iso) => {
+      const ms = Date.parse(`${iso}Z`) - utcOffsetMs;
+      return !Number.isNaN(ms) && ms >= nowMs - 45 * 60 * 1000;
+    }),
+  );
+  const hourly = hourlyTimes
+    .slice(startIdx, startIdx + 8)
+    .flatMap((iso, idx): HourlyForecastItem[] => {
+      const hourTemp = data.hourly?.temperature_2m?.[startIdx + idx];
+      const hourCode = data.hourly?.weather_code?.[startIdx + idx];
+      if (!isNumber(hourTemp) || !isNumber(hourCode)) return [];
+      return [
+        {
+          time: formatHourLabel(iso, idx),
+          temp: Math.round(hourTemp),
+          condition: mapWmoCodeToCondition(hourCode),
+          code: hourCode,
+        },
+      ];
+    });
+
+  const daily = (data.daily?.time ?? [])
+    .slice(0, 7)
+    .flatMap((isoDate, idx): DailyForecastItem[] => {
+      const max = data.daily?.temperature_2m_max?.[idx];
+      const min = data.daily?.temperature_2m_min?.[idx];
+      const dayCode = data.daily?.weather_code?.[idx];
+      if (!isNumber(max) || !isNumber(min) || !isNumber(dayCode)) return [];
+      return [
+        {
+          day: formatDayLabel(isoDate, idx),
+          tempMax: Math.round(max),
+          tempMin: Math.round(min),
+          condition: mapWmoCodeToCondition(dayCode),
+          code: dayCode,
+        },
+      ];
+    });
+
+  const uv = currentUv ?? data.daily?.uv_index_max?.[0];
+  return {
+    isLive: true,
+    updatedAt: nowMs,
+    temp: Math.round(temp),
+    condition: mapWmoCodeToCondition(code),
+    code,
+    feelsLike: Math.round(feelsLike),
+    humidity: Math.round(humidity),
+    windSpeed: Math.round(windSpeed),
+    uvIndex: isNumber(uv) ? Math.round(uv) : undefined,
+    high: Math.round(data.daily?.temperature_2m_max?.[0] ?? temp),
+    low: Math.round(data.daily?.temperature_2m_min?.[0] ?? temp),
+    locationName,
+    unit,
+    unitSymbol: unit === 'fahrenheit' ? '°F' : '°C',
+    hourly,
+    daily,
+  };
+}
+
 function readStoredWeatherPrefs(): WeatherFetchOptions {
   if (typeof window === 'undefined') return {};
   try {
@@ -388,7 +485,6 @@ export async function fetchWeather(
   }
 
   const unit: 'fahrenheit' | 'celsius' = options.unit === 'fahrenheit' ? 'fahrenheit' : 'celsius';
-  const unitSymbol: '°F' | '°C' = unit === 'fahrenheit' ? '°F' : '°C';
   const locationMode = options.locationMode ?? 'auto';
 
   let lat = options.manualLatitude;
@@ -436,83 +532,7 @@ export async function fetchWeather(
     }
 
     const data = (await response.json()) as OpenMeteoResponse;
-    if (!data.current) {
-      return buildUnavailableWeather(locationName, unit);
-    }
-
-    const currentCode = Number(data.current.weather_code ?? 0);
-    const currentTemp = Math.round(
-      Number(data.current.temperature_2m ?? (unit === 'fahrenheit' ? 70 : 21)),
-    );
-    const feelsLike = Math.round(Number(data.current.apparent_temperature ?? currentTemp));
-    const humidity = Math.round(Number(data.current.relative_humidity_2m ?? 40));
-    const windSpeed = Math.round(Number(data.current.wind_speed_10m ?? 6));
-    const uvIndex = Math.round(Number(data.current.uv_index ?? data.daily?.uv_index_max?.[0] ?? 4));
-
-    const hourlyTimes = data.hourly?.time ?? [];
-    const hourlyTemps = data.hourly?.temperature_2m ?? [];
-    const hourlyCodes = data.hourly?.weather_code ?? [];
-
-    // `timezone=auto` returns offset-less wall-clock times of the forecast location. Parsing them
-    // as PC-local time picked the wrong "Now" hour for a manual city in another time zone.
-    const utcOffsetMs = Number(data.utc_offset_seconds ?? 0) * 1000;
-    const nowMs = Date.now();
-    let startIdx = hourlyTimes.findIndex((iso) => {
-      const ms = Date.parse(`${iso}Z`) - utcOffsetMs;
-      return !Number.isNaN(ms) && ms >= nowMs - 45 * 60 * 1000;
-    });
-    if (startIdx < 0) startIdx = 0;
-
-    const hourly: HourlyForecastItem[] = hourlyTimes
-      .slice(startIdx, startIdx + 8)
-      .map((iso, idx) => {
-        const actualIdx = startIdx + idx;
-        const code = Number(hourlyCodes[actualIdx] ?? currentCode);
-        return {
-          time: formatHourLabel(iso, idx),
-          temp: Math.round(Number(hourlyTemps[actualIdx] ?? currentTemp)),
-          condition: mapWmoCodeToCondition(code),
-          code,
-        };
-      });
-
-    const dailyDates = data.daily?.time ?? [];
-    const dailyCodes = data.daily?.weather_code ?? [];
-    const dailyMax = data.daily?.temperature_2m_max ?? [];
-    const dailyMin = data.daily?.temperature_2m_min ?? [];
-
-    const daily: DailyForecastItem[] = dailyDates.slice(0, 7).map((isoDate, idx) => {
-      const code = Number(dailyCodes[idx] ?? currentCode);
-      return {
-        day: formatDayLabel(isoDate, idx),
-        tempMax: Math.round(Number(dailyMax[idx] ?? currentTemp + 4)),
-        tempMin: Math.round(Number(dailyMin[idx] ?? currentTemp - 8)),
-        condition: mapWmoCodeToCondition(code),
-        code,
-      };
-    });
-
-    const high = daily[0]?.tempMax ?? currentTemp;
-    const low = daily[0]?.tempMin ?? currentTemp;
-
-    return {
-      isLive: true,
-      updatedAt: Date.now(),
-      temp: currentTemp,
-      condition: mapWmoCodeToCondition(currentCode),
-      code: currentCode,
-      feelsLike,
-      humidity,
-      windSpeed,
-      uvIndex,
-      high,
-      low,
-      locationName,
-      unit,
-      unitSymbol,
-      hourly,
-      daily,
-    };
+    return parseForecast(data, locationName, unit, Date.now());
   } catch {
     return buildUnavailableWeather(locationName, unit);
   } finally {

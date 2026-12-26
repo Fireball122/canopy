@@ -34,7 +34,7 @@ Write-Host "==================================================" -ForegroundColor
 
 # Gate 1: Version consistency. Canopy.csproj <Version> is the source of truth (installer scripts
 # default to it); package.json and the package-lock.json root must match it.
-Write-Info "Gate 1/5: Checking release version consistency..."
+Write-Info "Gate 1/6: Checking release version consistency..."
 [xml]$csproj = Get-Content -LiteralPath (Join-Path $RepoRoot 'Canopy.csproj') -Raw
 $csprojVersion = @($csproj.Project.PropertyGroup | ForEach-Object { $_.Version } | Where-Object { $_ })[0]
 # The first "version" key is the top-level one in both files. Regex instead of ConvertFrom-Json:
@@ -59,7 +59,7 @@ if ([string]::IsNullOrWhiteSpace($versions['Canopy.csproj']) -or $distinctVersio
 Write-Pass "Version $($versions['Canopy.csproj']) is consistent across csproj and npm manifests"
 
 # Gate 2: TypeScript Strict Typecheck
-Write-Info "Gate 2/5: Running TypeScript strict typecheck (tsc --noEmit)..."
+Write-Info "Gate 2/6: Running TypeScript strict typecheck (tsc --noEmit)..."
 Push-Location $RepoRoot
 try {
   & cmd.exe /c "npm run typecheck"
@@ -75,7 +75,7 @@ finally {
 }
 
 # Gate 3: Biome Linter & Formatter
-Write-Info "Gate 3/5: Running Biome linter & code rules (biome check src)..."
+Write-Info "Gate 3/6: Running Biome linter & code rules (biome check src)..."
 Push-Location $RepoRoot
 try {
   & cmd.exe /c "npm run lint"
@@ -90,8 +90,24 @@ finally {
   Pop-Location
 }
 
-# Gate 4: Production Frontend Bundle Build (typecheck already ran in Gate 2)
-Write-Info "Gate 4/5: Running Vite production build (vite build)..."
+# Gate 4: Frontend unit tests
+Write-Info "Gate 4/6: Running frontend tests (npm test)..."
+Push-Location $RepoRoot
+try {
+  & cmd.exe /c "npm test"
+  if ($LASTEXITCODE -ne 0) {
+    Write-Fail "Frontend tests failed with exit code $LASTEXITCODE"
+    Write-Fail "VERIFICATION FAILED"
+    exit 1
+  }
+  Write-Pass "Frontend tests passed"
+}
+finally {
+  Pop-Location
+}
+
+# Gate 5: Production Frontend Bundle Build (typecheck already ran in Gate 2)
+Write-Info "Gate 5/6: Running Vite production build (vite build)..."
 Push-Location $RepoRoot
 try {
   & cmd.exe /c "npx --no-install vite build"
@@ -106,8 +122,8 @@ finally {
   Pop-Location
 }
 
-# Gate 5: Native .NET 8 WPF Host Compilation (if .NET SDK available)
-Write-Info "Gate 5/5: Checking native .NET 8 SDK availability..."
+# Gate 6: Native .NET 8 WPF Host Compilation (if .NET SDK available)
+Write-Info "Gate 6/6: Checking native .NET 8 SDK availability..."
 $dotnet = "dotnet"
 if (Test-Path "$HOME\.dotnet\dotnet.exe") {
   $dotnet = "$HOME\.dotnet\dotnet.exe"
@@ -143,6 +159,13 @@ if ($sdkList.Count -gt 0) {
       exit 1
     }
     Write-Pass "Native C# host compiled with 0 warnings/errors"
+    & $dotnet test "$RepoRoot\tests\Canopy.Tests\Canopy.Tests.csproj" -c Release /p:SkipFrontendBuild=true
+    if ($LASTEXITCODE -ne 0) {
+      Write-Fail "Native C# tests failed with exit code $LASTEXITCODE"
+      Write-Fail "VERIFICATION FAILED"
+      exit 1
+    }
+    Write-Pass "Native C# tests passed"
   }
   finally {
     Pop-Location

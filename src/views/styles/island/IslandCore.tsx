@@ -20,7 +20,6 @@ import {
   triggerScreenSnip,
 } from '../../../services/hostBridge';
 import { useMotionEnabled } from '../motion';
-import { useReminderHostSync } from './calendar';
 import {
   type AudioFx,
   type FrameCallback,
@@ -187,7 +186,7 @@ export const IslandCore = memo(function IslandCore({ data, actions, live }: Isla
     [updateSettings],
   );
 
-  const artwork = data.resolvedArtwork ?? data.media.artwork_url ?? null;
+  const artwork = data.resolvedArtwork;
   const rawTitle = data.media.title?.trim() ?? '';
   const hasTrack = rawTitle !== '' && rawTitle !== 'No Media Playing';
   const title = hasTrack ? rawTitle : 'Nothing playing';
@@ -209,7 +208,6 @@ export const IslandCore = memo(function IslandCore({ data, actions, live }: Isla
   );
   const lyrics = useLyrics(hasTrack ? rawTitle : '', data.media.artist ?? '', duration, active);
   const hist = useTelemetry(data.stats);
-  useReminderHostSync();
 
   const canopyAccent = HEX_COLOR.test(settings.customAccentColor ?? '')
     ? (settings.customAccentColor ?? '').toLowerCase()
@@ -279,7 +277,7 @@ export const IslandCore = memo(function IslandCore({ data, actions, live }: Isla
     if (scrub.current !== null) return scrub.current;
     const l = live.current;
     const elapsed = l.playing ? Math.min((performance.now() - l.at) / 1000, 0.4) : 0;
-    return Math.min(durationRef.current, l.pos + elapsed);
+    return Math.min(durationRef.current || Number.POSITIVE_INFINITY, l.pos + elapsed);
   }, [live]);
   const scrubTo = useCallback((secs: number | null) => {
     scrub.current = secs;

@@ -551,12 +551,13 @@ function AdaptersCard({ adapters }: { adapters: NetworkAdapterInfo[] | null }) {
               on={radios.saver === true}
               onChange={() => {
                 const next = radios.saver !== true;
-                void radios.toggleSaver().then(() =>
+                void radios.toggleSaver().then((ok) => {
+                  if (!ok) return;
                   toast(next ? 'Battery saver on' : 'Battery saver off', {
                     icon: 'bolt',
                     ms: 1500,
-                  }),
-                );
+                  });
+                });
               }}
             />
           </>

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { usePanelOpen } from '../../../../hooks/usePanelOpen';
 import { executePowerAction, setDropdownOpen } from '../../../../services/hostBridge';
 import { Icon, type IconName } from '../icons';
 import { useLive } from '../live';
@@ -22,7 +23,20 @@ export function PowerTab() {
   const [holding, setHolding] = useState<PowerAction | null>(null);
   const timer = useRef(0);
 
-  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const panelOpen = usePanelOpen();
+
+  const cancel = useCallback(() => {
+    window.clearTimeout(timer.current);
+    timer.current = 0;
+    setHolding(null);
+  }, []);
+
+  // A hold must not survive the panel closing: the release never arrives, and a resumed timer
+  // would fire the next time Canopy opens.
+  useEffect(() => {
+    if (!panelOpen) cancel();
+    return () => window.clearTimeout(timer.current);
+  }, [panelOpen, cancel]);
 
   const tiles: Tile[] = [
     { action: 'lock', icon: 'lock', name: 'Lock', sub: 'Win + L', hold: false },
@@ -70,9 +84,7 @@ export function PowerTab() {
     if (timer.current !== 0) {
       toast('Hold to confirm', { icon: 'lock', ms: 1400 });
     }
-    window.clearTimeout(timer.current);
-    timer.current = 0;
-    setHolding(null);
+    cancel();
   };
 
   return (
@@ -92,6 +104,8 @@ export function PowerTab() {
               if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) begin(tile);
             }}
             onKeyUp={() => end(tile)}
+            onPointerCancel={cancel}
+            onBlur={cancel}
           >
             <span className="ic">
               <Icon name={tile.icon} />

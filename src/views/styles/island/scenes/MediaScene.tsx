@@ -198,9 +198,7 @@ export const MediaScene = ({ active }: SceneProps) => {
   const toggleShuffle = () => {
     setShuffle((on) => !on);
     mediaToggleShuffle()
-      .then((next) => {
-        if (typeof next === 'boolean') setShuffle(next);
-      })
+      .then(setShuffle)
       .catch((err: unknown) => {
         warn('could not toggle shuffle', err);
         setShuffle((on) => !on);
@@ -452,7 +450,7 @@ export const MediaScene = ({ active }: SceneProps) => {
           onDragEnd={seek.onDragEnd}
           onNudge={seek.onNudge}
         />
-        <span className="t">{fmtTime(duration)}</span>
+        <span className="t">{duration > 0 ? fmtTime(duration) : '–:––'}</span>
         <div className="ctl">
           <button
             type="button"

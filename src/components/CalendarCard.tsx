@@ -343,7 +343,7 @@ export const CalendarCard: React.FC<CalendarCardProps> = ({
           type="button"
           onClick={() => setDrawerOpen((prev) => !prev)}
           title="Toggle reminders for selected date"
-          className="flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-mono font-semibold transition-[color,background-color,border-color,opacity,transform,box-shadow] border cursor-pointer active:scale-95"
+          className="flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-mono font-semibold transition-[color,background-color,border-color,opacity,transform,box-shadow] border cursor-pointer active:scale-95"
           style={{
             borderColor:
               drawerOpen || selectedDayEvents.length > 0
@@ -366,7 +366,7 @@ export const CalendarCard: React.FC<CalendarCardProps> = ({
         {weekdayHeaders.map((day) => (
           <div
             key={day}
-            className="text-center text-[10px] font-mono font-semibold uppercase tracking-wider py-0.5"
+            className="text-center text-[11px] font-mono font-semibold uppercase tracking-wider py-0.5"
             style={{ color: 'var(--theme-text-secondary)' }}
           >
             {day}
@@ -457,7 +457,7 @@ export const CalendarCard: React.FC<CalendarCardProps> = ({
                 {formatFriendlyDate(selectedIso)}
               </span>
               <span
-                className="px-1.5 py-0.2 rounded-full text-[10px] font-mono border"
+                className="px-1.5 py-0.2 rounded-full text-[11px] font-mono border"
                 style={{
                   background: 'var(--theme-track)',
                   borderColor: 'var(--theme-border)',
@@ -490,7 +490,7 @@ export const CalendarCard: React.FC<CalendarCardProps> = ({
                     <span className="text-[11px] text-[var(--theme-text-secondary)] font-medium">
                       No reminders set for this day
                     </span>
-                    <span className="text-[10px] text-[var(--theme-text-secondary)] mt-0.5">
+                    <span className="text-[11px] text-[var(--theme-text-secondary)] mt-0.5">
                       Click below to schedule one
                     </span>
                   </div>
@@ -506,7 +506,7 @@ export const CalendarCard: React.FC<CalendarCardProps> = ({
                     >
                       <div className="flex items-center gap-2 min-w-0 flex-1">
                         <span
-                          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md font-mono text-[10px] font-bold shrink-0 tabular-nums border"
+                          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md font-mono text-[11px] font-bold shrink-0 tabular-nums border"
                           style={{
                             background: 'var(--theme-track)',
                             borderColor: 'var(--theme-border)',
@@ -557,7 +557,7 @@ export const CalendarCard: React.FC<CalendarCardProps> = ({
               className="flex-1 flex flex-col justify-between min-h-0 my-0.5 animate-in fade-in duration-150"
             >
               <div className="flex flex-col gap-2 flex-1 min-h-0 overflow-y-auto pr-0.5">
-                <span className="text-[10px] font-mono uppercase tracking-wider text-[var(--theme-accent)] font-semibold">
+                <span className="text-[11px] font-mono uppercase tracking-wider text-[var(--theme-accent)] font-semibold">
                   New Reminder • {formatFriendlyDate(selectedIso)}
                 </span>
 
@@ -581,7 +581,7 @@ export const CalendarCard: React.FC<CalendarCardProps> = ({
                       key={tag}
                       type="button"
                       onClick={() => setNewReminderText(tag)}
-                      className="px-2 py-0.5 rounded-md text-[10px] font-mono border hover:bg-white/10 active:scale-95 transition-[color,background-color,border-color,opacity,transform,box-shadow] text-[var(--theme-text-secondary)] hover:text-white cursor-pointer shrink-0"
+                      className="px-2 py-0.5 rounded-md text-[11px] font-mono border hover:bg-white/10 active:scale-95 transition-[color,background-color,border-color,opacity,transform,box-shadow] text-[var(--theme-text-secondary)] hover:text-white cursor-pointer shrink-0"
                       style={{
                         background: 'var(--theme-track)',
                         borderColor: 'var(--theme-border)',
@@ -593,7 +593,7 @@ export const CalendarCard: React.FC<CalendarCardProps> = ({
                 </div>
 
                 {/* Time Selection Header */}
-                <div className="flex items-center justify-between text-[10px] font-mono text-[var(--theme-text-secondary)] pt-1">
+                <div className="flex items-center justify-between text-[11px] font-mono text-[var(--theme-text-secondary)] pt-1">
                   <span>Time:</span>
                   <span className="text-white font-semibold tabular-nums">
                     {format12HourDisplay(newReminderTime)}
@@ -609,7 +609,7 @@ export const CalendarCard: React.FC<CalendarCardProps> = ({
                         key={preset.time}
                         type="button"
                         onClick={() => setNewReminderTime(preset.time)}
-                        className="flex-1 py-1 rounded-lg text-[10px] font-mono font-semibold border transition-[color,background-color,border-color,opacity,transform,box-shadow] active:scale-95 cursor-pointer text-center tabular-nums shrink-0"
+                        className="flex-1 py-1 rounded-lg text-[11px] font-mono font-semibold border transition-[color,background-color,border-color,opacity,transform,box-shadow] active:scale-95 cursor-pointer text-center tabular-nums shrink-0"
                         style={{
                           background: isSelected ? 'var(--theme-accent)' : 'var(--theme-track)',
                           borderColor: isSelected ? 'var(--theme-accent)' : 'var(--theme-border)',
@@ -626,7 +626,7 @@ export const CalendarCard: React.FC<CalendarCardProps> = ({
                     type="time"
                     value={newReminderTime}
                     onChange={(e) => setNewReminderTime(e.target.value)}
-                    className="px-2 py-1 rounded-lg text-[10px] font-mono font-semibold border bg-[var(--theme-track)] text-white border-[var(--theme-border)] outline-none cursor-pointer tabular-nums shrink-0"
+                    className="px-2 py-1 rounded-lg text-[11px] font-mono font-semibold border bg-[var(--theme-track)] text-white border-[var(--theme-border)] outline-none cursor-pointer tabular-nums shrink-0"
                   />
                 </div>
               </div>

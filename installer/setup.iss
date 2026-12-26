@@ -121,7 +121,10 @@ begin
       if Exec('powershell.exe',
               '-NoProfile -ExecutionPolicy Bypass -Command "$ProgressPreference = ''SilentlyContinue''; ' +
               '[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12; ' +
-              'Invoke-WebRequest -UseBasicParsing -Uri ''' + WebView2BootstrapperUrl + ''' -OutFile ''' + BootstrapperPath + '''"',
+              '$ErrorActionPreference = ''Stop''; ' +
+              'Invoke-WebRequest -UseBasicParsing -Uri ''' + WebView2BootstrapperUrl + ''' -OutFile ''' + BootstrapperPath + '''; ' +
+              '$s = Get-AuthenticodeSignature -LiteralPath ''' + BootstrapperPath + '''; ' +
+              'if ($s.Status -ne ''Valid'' -or $s.SignerCertificate.Subject -notmatch ''O=Microsoft Corporation'') { Remove-Item -LiteralPath ''' + BootstrapperPath + '''; exit 1 }"',
               '', SW_HIDE, ewWaitUntilTerminated, ErrorCode) and (ErrorCode = 0) and FileExists(BootstrapperPath) then
       begin
         // Silently run the Evergreen bootstrapper

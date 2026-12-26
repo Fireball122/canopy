@@ -12,9 +12,6 @@ public sealed record MediaSessionSnapshot(
     bool is_current
 );
 
-/// <summary>Encoded artwork image (PNG/JPEG/...) as provided by the media session.</summary>
-public sealed record ArtworkImage(byte[] Bytes, string Mime);
-
 public sealed record SmtcMediaSnapshot(
     string Title,
     string Artist,
@@ -65,13 +62,16 @@ public sealed class SmtcMediaController : IDisposable
 
     private GlobalSystemMediaTransportControlsSessionManager? _manager;
     private string? _selectedSessionId;
-    private string? _lastArtworkKey;
-    private ArtworkImage? _artwork;
-    private long _artworkVersion;
-    private long _artworkCounter;
+    private readonly ArtworkTracker _artwork = new();
+
+    // Track text of the last good read. One slow answer from the player would otherwise blank the
+    // title and the cover for a poll.
+    private const int MaxReusedReads = 3;
+    private (string? SessionId, string Title, string Artist, string Album) _lastTrack;
+    private int _reusedReads;
 
     /// <summary>Current track artwork bytes, served to the web layer as a small same-origin image instead of a data URL.</summary>
-    public ArtworkImage? CurrentArtwork => Volatile.Read(ref _artwork);
+    public ArtworkImage? CurrentArtwork => _artwork.Image;
 
     // Timeline anchoring state: SMTC reports snapshots, so the shell projects them forward.
     private DateTimeOffset _timelineInstant = default;
@@ -105,7 +105,7 @@ public sealed class SmtcMediaController : IDisposable
                rawId.Contains("msedgewebview2", StringComparison.OrdinalIgnoreCase);
     }
 
-    private static string FormatAppName(string? sourceAppUserModelId)
+    internal static string FormatAppName(string? sourceAppUserModelId)
     {
         if (string.IsNullOrWhiteSpace(sourceAppUserModelId))
             return "System Media";
@@ -118,17 +118,33 @@ public sealed class SmtcMediaController : IDisposable
         if (raw.Contains("Feishin", StringComparison.OrdinalIgnoreCase)) return "Feishin";
         if (raw.Contains("Chrome", StringComparison.OrdinalIgnoreCase)) return "Chrome";
         if (raw.Contains("msedge", StringComparison.OrdinalIgnoreCase)) return "Edge";
-        if (raw.Contains("Firefox", StringComparison.OrdinalIgnoreCase)) return "Firefox";
+        // Firefox registers under a hash of its install folder; this is the default one.
+        if (raw.Contains("Firefox", StringComparison.OrdinalIgnoreCase) || raw == "308046B0AF4A39CB") return "Firefox";
         if (raw.Contains("Vivaldi", StringComparison.OrdinalIgnoreCase)) return "Vivaldi";
         if (raw.Contains("Opera", StringComparison.OrdinalIgnoreCase)) return "Opera";
-        if (raw.Contains("Arc", StringComparison.OrdinalIgnoreCase)) return "Arc";
-        if (raw.Contains("Zen", StringComparison.OrdinalIgnoreCase)) return "Zen";
+        // Whole words only: "arc" is also inside "search".
+        string[] words = raw.Split(NameSeparators, StringSplitOptions.RemoveEmptyEntries);
+        if (words.Contains("Arc", StringComparer.OrdinalIgnoreCase)) return "Arc";
+        if (words.Contains("Zen", StringComparer.OrdinalIgnoreCase)) return "Zen";
         if (raw.Contains("ZuneMusic", StringComparison.OrdinalIgnoreCase) || raw.Contains("MediaPlayer", StringComparison.OrdinalIgnoreCase)) return "Media Player";
         if (raw.Contains("VLC", StringComparison.OrdinalIgnoreCase)) return "VLC";
 
-        string fileName = System.IO.Path.GetFileNameWithoutExtension(raw);
-        return string.IsNullOrWhiteSpace(fileName) ? raw : fileName;
+        string name;
+        if (raw.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+        {
+            name = System.IO.Path.GetFileNameWithoutExtension(raw);
+        }
+        else
+        {
+            // Store apps are "Publisher.App_hash!Entry", others often "com.vendor.App": the app comes last.
+            string package = raw.Split('!')[0].Split('_')[0];
+            name = package[(package.LastIndexOf('.') + 1)..];
+        }
+
+        return string.IsNullOrWhiteSpace(name) ? raw : name;
     }
+
+    private static readonly char[] NameSeparators = ['.', '_', '!', '-', '\\', '/', ' '];
 
     public void SelectSession(string? sessionId)
     {
@@ -261,6 +277,16 @@ public sealed class SmtcMediaController : IDisposable
             string title = !string.IsNullOrWhiteSpace(props?.Title) ? props.Title : "No Media Playing";
             string artist = !string.IsNullOrWhiteSpace(props?.Artist) ? props.Artist : "Idle";
             string album = !string.IsNullOrWhiteSpace(props?.AlbumTitle) ? props.AlbumTitle : string.Empty;
+            if (props is not null)
+            {
+                _lastTrack = (session.SourceAppUserModelId, title, artist, album);
+                _reusedReads = 0;
+            }
+            else if (_lastTrack.SessionId is not null && _lastTrack.SessionId == session.SourceAppUserModelId && _reusedReads < MaxReusedReads)
+            {
+                _reusedReads++;
+                (_, title, artist, album) = _lastTrack;
+            }
 
             var playback = session.GetPlaybackInfo();
             bool isPlaying = playback?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
@@ -290,19 +316,13 @@ public sealed class SmtcMediaController : IDisposable
 
             string artworkKey = $"{sourceApp}|{title}|{artist}|{album}";
 
-            if (!string.Equals(artworkKey, _lastArtworkKey, StringComparison.Ordinal))
+            if (_artwork.NeedsRead(artworkKey))
             {
                 var (image, timedOut) = await TryReadThumbnailAsync(props?.Thumbnail);
-                if (!timedOut)
-                {
-                    _lastArtworkKey = artworkKey;
-                    Volatile.Write(ref _artwork, image);
-                    // Zero means "no artwork"; every new image gets a fresh id so the browser refetches it.
-                    Volatile.Write(ref _artworkVersion, image is null ? 0 : Interlocked.Increment(ref _artworkCounter));
-                }
+                _artwork.Report(artworkKey, image, timedOut || props is null);
             }
 
-            return new SmtcMediaSnapshot(title, artist, album, isPlaying, positionSecs, durationSecs, Volatile.Read(ref _artworkVersion), sourceApp, sessions, isShuffle, repeatMode, anchorAgeSecs, playbackRate);
+            return new SmtcMediaSnapshot(title, artist, album, isPlaying, positionSecs, durationSecs, _artwork.Version, sourceApp, sessions, isShuffle, repeatMode, anchorAgeSecs, playbackRate);
         }
         catch (Exception ex)
         {
@@ -573,7 +593,8 @@ public sealed class SmtcMediaController : IDisposable
         return null;
     }
 
-    public async Task<int> CycleRepeatModeAsync()
+    /// <summary>The new mode, or null when the player does not support changing it.</summary>
+    public async Task<int?> CycleRepeatModeAsync()
     {
         try
         {
@@ -594,8 +615,8 @@ public sealed class SmtcMediaController : IDisposable
         }
         catch (Exception ex)
         {
-            DiagnosticsLog.Log($"[SmtcMediaController] CycleRepeatMode error: {ex.Message}");
+            DiagnosticsLog.LogException("[SmtcMediaController] CycleRepeatMode failed", ex);
         }
-        return 0;
+        return null;
     }
 }

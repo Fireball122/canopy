@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useState } from 'react';
 import {
+  styleBadge,
   UI_STYLE_IDS,
   UI_STYLE_META,
   type UiStyleId,
@@ -119,12 +120,12 @@ const AboutPane = ({ version }: { version: string }) => {
     if (!update?.downloadUrl) return;
     setInstalling(true);
     try {
-      if (!(await applyUpdate(update.downloadUrl)))
-        throw new Error('The host could not start the installer');
+      await applyUpdate(update.downloadUrl);
     } catch (err) {
       warn('could not apply update', err);
-      setInstalling(false);
       reportFail(notify, "Couldn't install the update", errText(err), 'download');
+    } finally {
+      setInstalling(false);
     }
   };
 
@@ -342,7 +343,7 @@ export const SettingsScene = () => {
                         <b>{UI_STYLE_META[id].name}</b>
                         <span>{UI_STYLE_META[id].blurb}</span>
                       </span>
-                      <span className="sty-tag">{on ? 'Active' : 'Switch'}</span>
+                      <span className="sty-tag">{styleBadge(id, on)}</span>
                     </button>
                   );
                 })}

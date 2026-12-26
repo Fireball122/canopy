@@ -591,7 +591,7 @@ export const AppsView: React.FC<AppsViewProps> = ({
                     <div className="flex items-center gap-1">
                       {isPickerMode ? (
                         <span
-                          className="px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold tracking-wider"
+                          className="px-1.5 py-0.5 rounded-md text-[11px] font-mono font-bold tracking-wider"
                           style={{
                             background: 'var(--theme-accent)',
                             color: 'var(--theme-on-accent)',
@@ -602,7 +602,7 @@ export const AppsView: React.FC<AppsViewProps> = ({
                       ) : (
                         <>
                           <span
-                            className="px-1.5 py-0.5 rounded-md border text-[10px] font-mono uppercase tracking-wider flex items-center gap-1"
+                            className="px-1.5 py-0.5 rounded-md border text-[11px] font-mono uppercase tracking-wider flex items-center gap-1"
                             style={{
                               background: 'var(--theme-track)',
                               borderColor: 'var(--theme-border)',
@@ -656,7 +656,7 @@ export const AppsView: React.FC<AppsViewProps> = ({
                       {app.name}
                     </div>
                     <div
-                      className="text-[10px] truncate mt-0.5"
+                      className="text-[11px] truncate mt-0.5"
                       style={{ color: 'var(--theme-text-secondary)' }}
                     >
                       {app.description || app.category || app.path}

@@ -31,11 +31,12 @@ import {
 } from '../components/settings/SettingsPrimitives';
 import { StylesSection } from '../components/settings/StylesSection';
 import { TriggerSection } from '../components/settings/TriggerSection';
-import { sanitizeSettings, useSettings } from '../context/SettingsContext';
+import { DEFAULT_SETTINGS, sanitizeSettings, useSettings } from '../context/SettingsContext';
 import {
   applyUpdate,
   CANOPY_VERSION,
   checkForUpdates,
+  exportSettings,
   getAppVersion,
   openExternalUrl,
   openLogFolder,
@@ -120,22 +121,37 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   };
 
   const handleApplyUpdate = async () => {
-    if (!updateInfo?.downloadUrl) return;
+    if (!updateInfo) return;
+    if (!updateInfo.downloadUrl) {
+      void openExternalUrl(
+        updateInfo.releaseUrl ?? 'https://github.com/Fireball122/canopy/releases/latest',
+      );
+      return;
+    }
     setApplyingUpdate(true);
-    setUpdateStatus({ text: 'Downloading update & launching installer...', error: false });
+    setUpdateStatus({ text: 'Downloading update...', error: false });
     try {
       await applyUpdate(updateInfo.downloadUrl);
+      setUpdateStatus({ text: 'Installer opened. Follow it to finish the update.', error: false });
     } catch (error) {
       console.error('[SettingsView] Applying update failed:', error);
+      setUpdateStatus({
+        text: error instanceof Error ? error.message : 'Failed to apply update.',
+        error: true,
+      });
+    } finally {
       setApplyingUpdate(false);
-      setUpdateStatus({ text: 'Failed to apply update.', error: true });
-      window.setTimeout(() => setUpdateStatus(null), 4000);
     }
   };
 
   const handleToggleStartup = async (enabled: boolean) => {
-    updateSettings({ launchOnStartup: enabled });
-    await setLaunchOnStartup(enabled);
+    try {
+      await setLaunchOnStartup(enabled);
+      updateSettings({ launchOnStartup: enabled });
+    } catch (error) {
+      // The bridge-error toast tells the user; the switch keeps showing the real state.
+      console.warn('[SettingsView] Launch on startup unchanged:', error);
+    }
   };
 
   const handleBrowseWallpaperDirectory = async () => {
@@ -152,17 +168,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     }
   };
 
-  const exportSettingsJson = () => {
-    const dataStr = `data:text/json;charset=utf-8,${encodeURIComponent(JSON.stringify(settings, null, 2))}`;
-    const downloadAnchor = document.createElement('a');
-    downloadAnchor.setAttribute('href', dataStr);
-    downloadAnchor.setAttribute(
-      'download',
-      `canopy-settings-${new Date().toISOString().slice(0, 10)}.json`,
-    );
-    document.body.appendChild(downloadAnchor);
-    downloadAnchor.click();
-    downloadAnchor.remove();
+  const exportSettingsJson = async () => {
+    try {
+      const path = await exportSettings(settings);
+      if (path) setImportStatus('Backup saved');
+    } catch (error) {
+      console.warn('[SettingsView] Backup failed:', error);
+      setImportStatus('Backup failed');
+    }
+    window.setTimeout(() => setImportStatus(null), 3000);
   };
 
   const handleImportJson = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -186,7 +200,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         if (Object.keys(clean).length === 0) {
           throw new Error('No recognised settings in file');
         }
-        updateSettings(clean);
+        const { launchOnStartup, ...rest } = clean;
+        updateSettings(rest);
+        // The switch mirrors a Windows registry entry, so it goes through the host like a click.
+        if (launchOnStartup !== undefined) void handleToggleStartup(launchOnStartup);
         setImportStatus('Settings imported successfully');
         window.setTimeout(() => setImportStatus(null), 3000);
       } catch (error) {
@@ -228,7 +245,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             Preferences
           </span>
           <span
-            className="text-[10px] font-mono px-1.5 py-0.5 rounded border"
+            className="text-[11px] font-mono px-1.5 py-0.5 rounded border"
             style={{
               borderColor: 'var(--theme-border)',
               color: 'var(--theme-text-secondary)',
@@ -280,6 +297,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 onClick={() => {
                   setConfirmingReset(false);
                   resetSettings();
+                  void handleToggleStartup(DEFAULT_SETTINGS.launchOnStartup);
                 }}
                 className="px-2.5 py-1 rounded-xl text-[11px] font-mono font-semibold border pointer-events-auto cursor-pointer"
                 style={{
@@ -381,7 +399,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 'slideshow',
               ]) && (
                 <div className="flex flex-col gap-1">
-                  <span className="text-[10px] font-mono uppercase tracking-wider text-[var(--theme-accent)] px-1">
+                  <span className="text-[11px] font-mono uppercase tracking-wider text-[var(--theme-accent)] px-1">
                     Appearance
                   </span>
                   <AppearanceSection
@@ -407,7 +425,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 'mic',
               ]) && (
                 <div className="flex flex-col gap-1">
-                  <span className="text-[10px] font-mono uppercase tracking-wider text-[var(--theme-accent)] px-1">
+                  <span className="text-[11px] font-mono uppercase tracking-wider text-[var(--theme-accent)] px-1">
                     Dashboard & HUD
                   </span>
                   <SettingSection
@@ -472,7 +490,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 'cast',
               ]) && (
                 <div className="flex flex-col gap-1">
-                  <span className="text-[10px] font-mono uppercase tracking-wider text-[var(--theme-accent)] px-1">
+                  <span className="text-[11px] font-mono uppercase tracking-wider text-[var(--theme-accent)] px-1">
                     Tabs & Navigation
                   </span>
                   <SettingSection
@@ -538,7 +556,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 'scale',
               ]) && (
                 <div className="flex flex-col gap-1">
-                  <span className="text-[10px] font-mono uppercase tracking-wider text-[var(--theme-accent)] px-1">
+                  <span className="text-[11px] font-mono uppercase tracking-wider text-[var(--theme-accent)] px-1">
                     Trigger & Motion
                   </span>
                   <TriggerSection />
@@ -560,7 +578,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 'update',
               ]) && (
                 <div className="flex flex-col gap-1">
-                  <span className="text-[10px] font-mono uppercase tracking-wider text-[var(--theme-accent)] px-1">
+                  <span className="text-[11px] font-mono uppercase tracking-wider text-[var(--theme-accent)] px-1">
                     System & Audio
                   </span>
                   <AudioSection />
@@ -991,7 +1009,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           onClick={() =>
                             updateSettings({ appScale: 1.0, appWidth: 850, appHeight: 430 })
                           }
-                          className="px-2.5 py-1 rounded-lg text-[10px] font-mono border hover:bg-white/10 transition-[color,background-color,border-color,opacity,transform,box-shadow] pointer-events-auto cursor-pointer"
+                          className="px-2.5 py-1 rounded-lg text-[11px] font-mono border hover:bg-white/10 transition-[color,background-color,border-color,opacity,transform,box-shadow] pointer-events-auto cursor-pointer"
                           style={{
                             borderColor: 'var(--theme-border)',
                             color: 'var(--theme-text-secondary)',
@@ -1092,7 +1110,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         <div className="flex items-center gap-2">
                           <button
                             type="button"
-                            onClick={exportSettingsJson}
+                            onClick={() => void exportSettingsJson()}
                             className="px-3 py-1.5 rounded-xl text-xs font-mono border flex items-center gap-1.5 transition-[color,background-color,border-color,opacity,transform,box-shadow] hover:bg-[var(--theme-track)] pointer-events-auto cursor-pointer"
                             style={{
                               borderColor: 'var(--theme-border)',
@@ -1153,7 +1171,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                             ? `A new release (v${updateInfo.latestVersion}) is available on GitHub!`
                             : updateInfo?.error
                               ? `Couldn't check for updates (v${currentVersion} installed)`
-                              : `Canopy is up to date (v${currentVersion})`
+                              : updateInfo
+                                ? `Canopy is up to date (v${currentVersion})`
+                                : `v${currentVersion} installed`
                         }
                       >
                         <div className="flex items-center gap-2">
@@ -1199,7 +1219,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       {updateStatus && (
                         <div
                           role={updateStatus.error ? 'alert' : 'status'}
-                          className={`text-[10px] font-mono text-center pt-1`}
+                          className={`text-[11px] font-mono text-center pt-1`}
                           style={{
                             color: updateStatus.error
                               ? 'var(--theme-danger)'
@@ -1228,7 +1248,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       {importStatus && (
         <div
           role="status"
-          className="text-[10px] font-mono text-center pt-1 shrink-0"
+          className="text-[11px] font-mono text-center pt-1 shrink-0"
           style={{ color: 'var(--theme-accent)' }}
         >
           {importStatus}

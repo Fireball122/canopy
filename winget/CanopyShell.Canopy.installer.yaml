@@ -2,7 +2,7 @@
 # InstallerSha256 and ProductCode change with every MSI build (Canopy.wxs uses ProductCode="*").
 # Refresh both from the published Canopy-v<version>-x64.msi before submitting; see RELEASE_GUIDE.md.
 PackageIdentifier: CanopyShell.Canopy
-PackageVersion: 1.0.8
+PackageVersion: 1.0.9
 InstallerLocale: en-US
 Platform:
   - Windows.Desktop
@@ -15,8 +15,8 @@ InstallModes:
 UpgradeBehavior: install
 Installers:
   - Architecture: x64
-    InstallerUrl: https://github.com/Fireball122/canopy/releases/download/v1.0.8/Canopy-v1.0.8-x64.msi
-    InstallerSha256: 2980EF8FC2F433048BBC9D1A1C8122E7DFB9829AB673A5F91E2526285AD1A2A6
-    ProductCode: '{288EA08F-AD37-4F04-B9BE-04B749D52078}'
+    InstallerUrl: https://github.com/Fireball122/canopy/releases/download/v1.0.9/Canopy-v1.0.9-x64.msi
+    InstallerSha256: 8226075AD737819640368343BB3A8A5EBF01CF329BC1E32F351B1DD72DCA8A45
+    ProductCode: '{30ED4BC9-C53E-47D8-AFA0-BD3007B06ADF}'
 ManifestType: installer
 ManifestVersion: 1.6.0

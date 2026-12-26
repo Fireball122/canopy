@@ -29,7 +29,12 @@
   </ItemGroup>
   <ItemGroup>
     <Using Include="Canopy.Services" />
+    <InternalsVisibleTo Include="Canopy.Tests" />
   </ItemGroup>
+  <!-- The test project lives inside this folder and is built on its own. -->
+  <PropertyGroup>
+    <DefaultItemExcludes>$(DefaultItemExcludes);tests/**</DefaultItemExcludes>
+  </PropertyGroup>
 
 
 

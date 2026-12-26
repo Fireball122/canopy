@@ -419,7 +419,11 @@ export function Viz({ kind, count = 40, gap = 3, className }: VizProps) {
       return;
     }
     const { effectivePosition, effectiveDuration } = store.get();
-    drawRing(canvas, effectivePosition / Math.max(1, effectiveDuration), colors.current);
+    drawRing(
+      canvas,
+      effectiveDuration > 0 ? effectivePosition / effectiveDuration : 0,
+      colors.current,
+    );
   });
 
   return <canvas ref={ref} className={className} aria-hidden="true" tabIndex={-1} />;
