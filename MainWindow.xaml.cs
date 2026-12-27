@@ -179,6 +179,7 @@ public partial class MainWindow : Window
         _desktopWallpaper = new DesktopWallpaperController();
 
         _audioController.VolumeStateChanged += OnMasterVolumeChanged;
+        _audioController.DevicesChanged += OnAudioDevicesChanged;
 
         _cursorPollTimer = new DispatcherTimer(DispatcherPriority.Input)
         {
@@ -747,6 +748,19 @@ public partial class MainWindow : Window
             _webViewReady = true;
             ApplyAdaptiveZoom(GetPanelMonitor());
         }
+        catch (WebView2RuntimeNotFoundException ex)
+        {
+            // The MSI, portable zip and winget installs do not bring the runtime with them.
+            _log.WriteException("webview runtime missing", ex);
+            var answer = MessageBox.Show(
+                "Canopy needs the Microsoft Edge WebView2 Runtime, which this PC does not have.\n\nDownload it from Microsoft now? Run the downloaded file, then start Canopy again.",
+                "Canopy - WebView2 Runtime required",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Warning);
+            if (answer == MessageBoxResult.Yes)
+                _ = SystemMonitorService.LaunchApp("https://go.microsoft.com/fwlink/p/?LinkId=2124703");
+            Application.Current.Shutdown();
+        }
         catch (Exception ex)
         {
             _log.WriteException("webview init", ex);
@@ -762,7 +776,7 @@ public partial class MainWindow : Window
             }
 
             MessageBox.Show(
-                $"Canopy encountered an error while starting its UI engine:\n\n{ex.Message}\n\nIf Microsoft Edge WebView2 is not installed, please download and install the Evergreen Bootstrapper from:\nhttps://go.microsoft.com/fwlink/p/?LinkId=2124703",
+                $"Canopy encountered an error while starting its UI engine:\n\n{ex.Message}\n\nIf you opened Canopy from inside a zip file, extract the whole zip first.",
                 "Canopy - UI Engine Initialization Error",
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);
@@ -1429,8 +1443,11 @@ public partial class MainWindow : Window
             {
                 if (TryGetBool(args, "muted", out bool muted))
                 {
-                    _audioController.SetMicMute(muted);
+                    bool changed = _audioController.SetMicMute(muted);
                     EmitMicStatus();
+                    // Rejecting the call makes the UI say the mic was not changed instead of looking muted.
+                    if (!changed)
+                        throw new InvalidOperationException("No microphone could be muted or unmuted");
                 }
                 return null;
             }
@@ -2492,6 +2509,9 @@ public partial class MainWindow : Window
         var (hasBattery, percent, charging) = Win32.GetBatteryStatus();
         EmitFrontendEvent("battery-changed", new { has_battery = hasBattery, percent, charging });
     }
+
+    // Raised on a COM notification thread, where enumerating devices can deadlock; hop off it first.
+    private void OnAudioDevicesChanged(object? sender, EventArgs e) => Dispatcher.BeginInvoke(EmitMicStatus);
 
     private void EmitMicStatus()
     {
@@ -3963,6 +3983,7 @@ public partial class MainWindow : Window
         _brightnessCts?.Dispose();
         _brightnessCts = null;
         _audioController.VolumeStateChanged -= OnMasterVolumeChanged;
+        _audioController.DevicesChanged -= OnAudioDevicesChanged;
         try
         {
             Win32.SetThreadExecutionState(Win32.ES_CONTINUOUS);
@@ -4225,6 +4246,7 @@ public partial class MainWindow : Window
     {
         ProcessStartInfo psi = NetshStartInfo(args);
         psi.RedirectStandardOutput = true;
+        psi.StandardOutputEncoding = NetshWlan.OutputEncoding;
         using Process proc = Process.Start(psi) ?? throw new InvalidOperationException("netsh did not start");
         string output = await proc.StandardOutput.ReadToEndAsync();
         await proc.WaitForExitAsync();
@@ -4254,6 +4276,35 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             DiagnosticsLog.LogException("[Wi-Fi] interface state", ex);
+        }
+
+        // Windows 11 24H2 withholds "netsh wlan show interfaces" while location access is off.
+        if (!link.Connected)
+        {
+            try
+            {
+                var profilesInUse = await FindJoinedWifiProfilesAsync();
+                if (profilesInUse.Count > 0)
+                {
+                    var joined = profilesInUse[0];
+                    string name = joined.ProfileName;
+                    try
+                    {
+                        name = joined.WlanConnectionProfileDetails?.GetConnectedSsid() ?? name;
+                    }
+                    catch (Exception ex)
+                    {
+                        DiagnosticsLog.LogException("[Wi-Fi] connected SSID", ex);
+                    }
+                    int? signal = joined.GetSignalBars() is byte bars ? bars * 20 : null;
+                    link = new WlanInterfaceInfo(true, name, null, signal, null);
+                    isEnabled = true;
+                }
+            }
+            catch (Exception ex)
+            {
+                DiagnosticsLog.LogException("[Wi-Fi] connection profile", ex);
+            }
         }
 
         List<string> profiles = s_cachedWifiProfiles ?? [];
@@ -4882,17 +4933,19 @@ public partial class MainWindow : Window
         return psi;
     }
 
-    /// <summary>Locale-independent, unlike the text of "netsh wlan show interfaces".</summary>
-    private static async Task<bool> IsJoinedToWifiAsync(string ssid)
+    private static async Task<IReadOnlyList<Windows.Networking.Connectivity.ConnectionProfile>> FindJoinedWifiProfilesAsync()
     {
         var filter = new Windows.Networking.Connectivity.ConnectionProfileFilter
         {
             IsConnected = true,
             IsWlanConnectionProfile = true
         };
-        var joined = await Windows.Networking.Connectivity.NetworkInformation.FindConnectionProfilesAsync(filter);
-        return joined.Any(p => p.WlanConnectionProfileDetails?.GetConnectedSsid() == ssid);
+        return await Windows.Networking.Connectivity.NetworkInformation.FindConnectionProfilesAsync(filter);
     }
+
+    /// <summary>Locale-independent, unlike the text of "netsh wlan show interfaces".</summary>
+    private static async Task<bool> IsJoinedToWifiAsync(string ssid) =>
+        (await FindJoinedWifiProfilesAsync()).Any(p => p.WlanConnectionProfileDetails?.GetConnectedSsid() == ssid);
 
     private static async Task<object> AddAndConnectWifiAsync(string ssid, string password)
     {

@@ -105,7 +105,7 @@ export const Weather: React.FC<{
           <div className="au-wx-met au-rise" style={rise(3)}>
             {(
               [
-                ['Wind', `${weather.windSpeed} mph`],
+                ['Wind', `${weather.windSpeed} ${weather.windUnit}`],
                 ['Humidity', `${weather.humidity}%`],
                 [
                   'UV',

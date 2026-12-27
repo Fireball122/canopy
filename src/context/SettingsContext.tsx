@@ -15,6 +15,7 @@ import {
   setHostConfig,
   uploadMascot,
 } from '../services/hostBridge';
+import { regionDefaults } from '../services/regionDefaults';
 
 const TAB_IDS = [
   'dashboard',
@@ -151,10 +152,8 @@ const STORAGE_KEY = 'canopy_user_settings';
 const LEGACY_TAB_KEYS = ['canopy_active_tab', 'caelestia_active_tab', 'activeTab'];
 
 export const DEFAULT_SETTINGS: CanopySettings = {
-  clockFormat: '24h',
+  ...regionDefaults(),
   showSeconds: false,
-  calendarFirstDay: 'monday',
-  temperatureUnit: 'celsius',
   weatherLocationMode: 'auto',
   manualCityName: '',
   manualLatitude: undefined,
@@ -191,7 +190,7 @@ export const DEFAULT_SETTINGS: CanopySettings = {
   enableHotspotToggle: true,
   enablePowerSaverToggle: true,
   enableCastingToggle: true,
-  pinnedApps: ['terminal', 'explorer', 'taskmgr', 'msedge', 'code'],
+  pinnedApps: ['terminal', 'explorer', 'taskmgr', 'msedge', 'calc'],
   customApps: {},
   visualizerStyle: 'radial',
   wallpaperFavorites: [],

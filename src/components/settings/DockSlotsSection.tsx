@@ -4,7 +4,7 @@ import { useSettings } from '../../context/SettingsContext';
 import { getInstalledApps, type InstalledAppItem, pickExecutable } from '../../services/hostBridge';
 import { SettingSection } from './SettingsPrimitives';
 
-const DEFAULT_PINNED_APPS = ['terminal', 'explorer', 'taskmgr', 'msedge', 'code'];
+const DEFAULT_PINNED_APPS = ['terminal', 'explorer', 'taskmgr', 'msedge', 'calc'];
 
 function toDockSlots(pinned: string[] = []): string[] {
   const result: string[] = [];

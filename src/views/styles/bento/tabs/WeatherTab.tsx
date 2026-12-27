@@ -189,7 +189,7 @@ export function WeatherTab() {
         <div className="kv wx-kv">
           <div>
             <Icon name="wind" />
-            <b>{`${weather.windSpeed} mph`}</b>
+            <b>{`${weather.windSpeed} ${weather.windUnit}`}</b>
           </div>
           <div>
             <Icon name="drop" />

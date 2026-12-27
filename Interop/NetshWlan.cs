@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Runtime.InteropServices;
+using System.Text;
 
 namespace Canopy.Interop;
 
@@ -12,6 +14,18 @@ internal sealed record WlanInterfaceInfo(bool Connected, string? Ssid, string? B
 internal static class NetshWlan
 {
     private static readonly char[] LineBreaks = ['\r', '\n'];
+
+    /// <summary>netsh writes redirected output in the OEM code page, not .NET's default.</summary>
+    public static Encoding OutputEncoding { get; } = ReadOemEncoding();
+
+    [DllImport("kernel32.dll")]
+    private static extern uint GetOEMCP();
+
+    private static Encoding ReadOemEncoding()
+    {
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        return Encoding.GetEncoding((int)GetOEMCP());
+    }
 
     private static IEnumerable<(string Key, string Value)> Pairs(string output)
     {

@@ -97,6 +97,7 @@ import {
   applyThemePalette,
   initializeSystemThemeWatcher,
 } from './services/palette';
+import { windUnitFor } from './services/regionDefaults';
 import { getSpectrum, SILENT_BANDS, setSpectrum, subscribeSpectrum } from './services/spectrum';
 import { fetchWeather, type WeatherData } from './services/weather';
 import { ShellBoundary } from './shellBoundary';
@@ -181,6 +182,7 @@ const DEFAULT_WEATHER: WeatherData = {
   feelsLike: 0,
   humidity: 0,
   windSpeed: 0,
+  windUnit: windUnitFor('celsius'),
   high: 0,
   low: 0,
   locationName: 'Weather unavailable',

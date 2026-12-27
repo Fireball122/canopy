@@ -277,7 +277,7 @@ export function WeatherWidget() {
             Feels <b>{known ? `${weather.feelsLike}°` : '--'}</b>
           </span>
           <span>
-            Wind <b>{known ? `${weather.windSpeed} mph` : '--'}</b>
+            Wind <b>{known ? `${weather.windSpeed} ${weather.windUnit}` : '--'}</b>
           </span>
           <span>
             Humidity <b>{known ? `${weather.humidity}%` : '--'}</b>

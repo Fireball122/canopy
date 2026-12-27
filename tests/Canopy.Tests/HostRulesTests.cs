@@ -17,6 +17,20 @@ public sealed class HostRulesTests
     public void OnlyThisProjectsReleasesCanBeInstalled(string? url, bool expected) =>
         Assert.Equal(expected, MainWindow.TryParseOfficialReleaseUrl(url, out _));
 
+    [Theory]
+    [InlineData(@"shell:AppsFolder\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App", true)]
+    [InlineData(@"shell:AppsFolder\..\evil.exe", false)]
+    [InlineData(@"shell:Startup", false)]
+    public void OnlyPackagedAppShellTargetsAreLaunchable(string target, bool expected) =>
+        Assert.Equal(expected, SystemMonitorService.IsPackagedAppTarget(target));
+
+    [Fact]
+    public void BacktickHotkeyMeansTheKeyLeftOfOne()
+    {
+        Assert.True(Canopy.Interop.Win32.TryParseHotkey("Win+`", out _, out uint key));
+        Assert.Equal(Canopy.Interop.Win32.GraveKey(), key);
+    }
+
     [Fact]
     public void ChecksumIsFoundByExactFileName()
     {

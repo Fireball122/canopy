@@ -1,3 +1,5 @@
+import { windUnitFor } from './regionDefaults';
+
 export interface HourlyForecastItem {
   time: string;
   temp: number;
@@ -24,6 +26,7 @@ export interface WeatherData {
   feelsLike: number;
   humidity: number;
   windSpeed: number;
+  windUnit: 'mph' | 'km/h';
   uvIndex?: number;
   high: number;
   low: number;
@@ -109,6 +112,7 @@ function buildUnavailableWeather(
     feelsLike: 0,
     humidity: 0,
     windSpeed: 0,
+    windUnit: windUnitFor(unit),
     high: 0,
     low: 0,
     locationName,
@@ -230,6 +234,7 @@ export function parseForecast(
     feelsLike: Math.round(feelsLike),
     humidity: Math.round(humidity),
     windSpeed: Math.round(windSpeed),
+    windUnit: windUnitFor(unit),
     uvIndex: isNumber(uv) ? Math.round(uv) : undefined,
     high: Math.round(data.daily?.temperature_2m_max?.[0] ?? temp),
     low: Math.round(data.daily?.temperature_2m_min?.[0] ?? temp),
@@ -520,7 +525,7 @@ export async function fetchWeather(
     `&hourly=temperature_2m,weather_code` +
     `&daily=weather_code,temperature_2m_max,temperature_2m_min,uv_index_max` +
     `&temperature_unit=${unit === 'fahrenheit' ? 'fahrenheit' : 'celsius'}` +
-    `&wind_speed_unit=mph&timezone=auto`;
+    `&wind_speed_unit=${windUnitFor(unit) === 'mph' ? 'mph' : 'kmh'}&timezone=auto`;
 
   // Without a deadline a stalled connection left the Weather tab spinning until the next refresh.
   const controller = new AbortController();

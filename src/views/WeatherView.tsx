@@ -317,13 +317,14 @@ export const WeatherView: React.FC<WeatherViewProps> = ({
                   className="text-base font-bold tabular-nums"
                   style={{ color: 'var(--theme-text-primary)' }}
                 >
-                  {weather.windSpeed} <span className="text-[11px] font-normal">mph</span>
+                  {weather.windSpeed}{' '}
+                  <span className="text-[11px] font-normal">{weather.windUnit}</span>
                 </span>
                 <span
                   className="text-[11px] font-mono"
                   style={{ color: 'var(--theme-text-secondary)' }}
                 >
-                  {weather.windSpeed < 12 ? 'Calm' : 'Breezy'}
+                  {weather.windSpeed < (weather.windUnit === 'mph' ? 12 : 19) ? 'Calm' : 'Breezy'}
                 </span>
               </div>
             </div>

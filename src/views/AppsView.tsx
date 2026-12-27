@@ -47,7 +47,8 @@ const BASE_CATEGORIES = [
 ] as const;
 
 function renderAppIcon(app: InstalledAppItem): React.ReactNode {
-  const key = `${app.id} ${app.name} ${app.path} ${app.category}`.toLowerCase();
+  const path = app.path.startsWith('shell:') ? '' : app.path;
+  const key = `${app.id} ${app.name} ${path} ${app.category}`.toLowerCase();
   if (
     key.includes('terminal') ||
     key.includes('powershell') ||

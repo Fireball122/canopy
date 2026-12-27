@@ -89,7 +89,7 @@ export const WxDetailsPane: React.FC = () => {
   const live = weather.isLive;
   const rows: [string, string][] = [
     ['humidity', live ? `${Math.round(weather.humidity)}%` : '—'],
-    ['wind', live ? `${Math.round(weather.windSpeed)} mph` : '—'],
+    ['wind', live ? `${Math.round(weather.windSpeed)} ${weather.windUnit}` : '—'],
     ['feels like', t(weather.feelsLike)],
     ['high / low', `${t(weather.high, true)} / ${t(weather.low, true)}`],
     ...(live && weather.uvIndex != null

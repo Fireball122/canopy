@@ -872,7 +872,7 @@ public sealed class SystemMonitorService : IDisposable
         if (!forceRefresh && _cachedInstalledApps is { Count: > 0 })
             return Task.FromResult(_cachedInstalledApps);
 
-        return Task.Run<IReadOnlyList<InstalledAppSnapshot>>(() =>
+        return Task.Run<IReadOnlyList<InstalledAppSnapshot>>(async () =>
         {
             string defaultProgId = GetDefaultBrowserProgId();
             string sysDir = Environment.SystemDirectory;
@@ -978,6 +978,10 @@ public sealed class SystemMonitorService : IDisposable
 
             foreach (var spec in builtInSpecs)
             {
+                // Windows 10 ships without Windows Terminal.
+                if (spec.Id == "wt" && !File.Exists(spec.IconCandidate))
+                    continue;
+
                 if (!seenNames.Add(spec.Name))
                     continue;
 
@@ -991,9 +995,80 @@ public sealed class SystemMonitorService : IDisposable
                     iconUrl));
             }
 
+            // 4. Store / packaged apps, which have no Start Menu shortcut
+            await AddPackagedAppsAsync(apps, seenNames);
+
             _cachedInstalledApps = apps;
             return apps;
         });
+    }
+
+    private const string PackagedAppPrefix = @"shell:AppsFolder\";
+
+    // Already listed as built-ins, under names that differ or are translated.
+    private static readonly string[] BuiltInPackages =
+        ["windows.immersivecontrolpanel_", "Microsoft.WindowsTerminal_", "Microsoft.WindowsCalculator_", "Microsoft.WindowsNotepad_", "Microsoft.Paint_", "Microsoft.ScreenSketch_"];
+
+    private static async Task AddPackagedAppsAsync(List<InstalledAppSnapshot> apps, HashSet<string> seenNames)
+    {
+        try
+        {
+            var packages = new Windows.Management.Deployment.PackageManager().FindPackagesForUser(string.Empty);
+            foreach (var package in packages)
+            {
+                try
+                {
+                    if (package.IsFramework || package.IsResourcePackage)
+                        continue;
+
+                    foreach (var entry in await package.GetAppListEntriesAsync())
+                    {
+                        string name = entry.DisplayInfo.DisplayName;
+                        if (BuiltInPackages.Any(p => entry.AppUserModelId.StartsWith(p, StringComparison.OrdinalIgnoreCase)) ||
+                            string.IsNullOrWhiteSpace(name) ||
+                            name.StartsWith("ms-resource:", StringComparison.OrdinalIgnoreCase) ||
+                            !seenNames.Add(name))
+                        {
+                            continue;
+                        }
+
+                        string category = ClassifyAppCategory(name, string.Empty);
+                        apps.Add(new InstalledAppSnapshot(
+                            id: name.ToLowerInvariant().Replace(' ', '-'),
+                            name: name,
+                            category: category,
+                            path: PackagedAppPrefix + entry.AppUserModelId,
+                            description: $"{category} application",
+                            icon_data_url: await TryReadLogoDataUrlAsync(entry.DisplayInfo)));
+                    }
+                }
+                catch (Exception ex)
+                {
+                    // One broken or half-removed package must not hide the rest.
+                    Log.WriteException("PackagedAppScan", ex);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.WriteException("PackagedAppScan", ex);
+        }
+    }
+
+    private static async Task<string?> TryReadLogoDataUrlAsync(Windows.ApplicationModel.AppDisplayInfo info)
+    {
+        try
+        {
+            using var stream = await info.GetLogo(new Windows.Foundation.Size(32, 32)).OpenReadAsync();
+            using var buffer = new MemoryStream();
+            await stream.AsStreamForRead().CopyToAsync(buffer);
+            return $"data:image/png;base64,{Convert.ToBase64String(buffer.ToArray())}";
+        }
+        catch (Exception ex)
+        {
+            Log.WriteException(nameof(TryReadLogoDataUrlAsync), ex);
+            return null;
+        }
     }
 
     private static string? TryExtractIconDataUrl(string path)
@@ -1056,6 +1131,12 @@ public sealed class SystemMonitorService : IDisposable
     private static readonly string[] AllowedLaunchSchemes =
         ["http", "https", "ms-settings", "ms-availablenetworks", "spotify", "discord", "steam"];
 
+    // Only "shell:AppsFolder\Family!App"; other shell: folders stay blocked.
+    private static readonly System.Text.RegularExpressions.Regex PackagedAppTarget =
+        new(@"^shell:AppsFolder\\[A-Za-z0-9][A-Za-z0-9._-]*_[a-z0-9]+![A-Za-z0-9._-]+$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    internal static bool IsPackagedAppTarget(string target) => PackagedAppTarget.IsMatch(target);
+
     public static bool LaunchApp(string? target)
     {
         if (string.IsNullOrWhiteSpace(target))
@@ -1072,8 +1153,18 @@ public sealed class SystemMonitorService : IDisposable
             ];
             trimmed = roots.Select(root => Path.Combine(root, "Microsoft VS Code", "Code.exe")).FirstOrDefault(File.Exists) ?? trimmed;
         }
+        // The default "Terminal" dock slot on a PC without Windows Terminal.
+        else if (trimmed.Equals("wt.exe", StringComparison.OrdinalIgnoreCase) &&
+                 !File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Microsoft\WindowsApps\wt.exe")))
+        {
+            trimmed = "powershell.exe";
+        }
 
-        if (Path.IsPathRooted(trimmed))
+        if (IsPackagedAppTarget(trimmed))
+        {
+            // Validated shell target; the shell resolves it.
+        }
+        else if (Path.IsPathRooted(trimmed))
         {
             // Local path (including "C:\...\X.lnk", which Uri would otherwise parse as a file: URI).
             // UNC / device paths are refused to avoid remote NTLM leaks.

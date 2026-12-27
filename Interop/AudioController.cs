@@ -96,6 +96,8 @@ public sealed class AudioController : IDisposable, IMMNotificationClient
     private const float SpectrumCeilDb = -10.0f;
 
     public event EventHandler<AudioVolumeStateChangedEventArgs>? VolumeStateChanged;
+    /// <summary>A device came or went; a newly connected microphone is not muted like the others.</summary>
+    public event EventHandler? DevicesChanged;
 
     public bool IsAvailable { get; private set; }
 
@@ -634,23 +636,55 @@ public sealed class AudioController : IDisposable, IMMNotificationClient
         _ = TryWithEndpoint(true, "SetMicVolume", ep => ApplyVolume(ep, scalar));
     }
 
+    // Mute spans every active capture device, not just the default communications one: on many PCs
+    // the app in use records from another mic (webcam, headset, virtual device), which stayed live.
+
+    /// <summary>True only when there is at least one active microphone and all of them are muted.</summary>
     public bool GetMicMute()
     {
-        bool muted = false;
-        _ = TryWithEndpoint(true, "GetMicMute", ep => muted = ep.Mute);
-        return muted;
+        bool allMuted = true;
+        int read = ForEachMicrophone("GetMicMute", ep => allMuted &= ep.Mute);
+        return read > 0 && allMuted;
     }
 
-    public void SetMicMute(bool mute)
-    {
-        _ = TryWithEndpoint(true, "SetMicMute", ep => ep.Mute = mute);
-    }
+    /// <summary>Mutes or unmutes every active microphone. False when none could be changed.</summary>
+    public bool SetMicMute(bool mute) => ForEachMicrophone("SetMicMute", ep => ep.Mute = mute) > 0;
 
     public bool ToggleMicMute()
     {
         bool next = !GetMicMute();
         SetMicMute(next);
         return next;
+    }
+
+    /// <summary>Runs <paramref name="action"/> on each active capture endpoint; returns how many succeeded.</summary>
+    private static int ForEachMicrophone(string operation, Action<AudioEndpointVolume> action)
+    {
+        int succeeded = 0;
+        try
+        {
+            using var enumerator = new MMDeviceEnumerator();
+            foreach (var device in enumerator.EnumerateAudioEndPoints(DataFlow.Capture, DeviceState.Active))
+            {
+                using (device)
+                {
+                    try
+                    {
+                        action(device.AudioEndpointVolume);
+                        succeeded++;
+                    }
+                    catch (Exception ex)
+                    {
+                        DiagnosticsLog.Log($"[AudioController] {operation} failed on a microphone: {ex.Message}");
+                    }
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            DiagnosticsLog.Log($"[AudioController] {operation} enumeration failed: {ex.Message}");
+        }
+        return succeeded;
     }
 
     /// <summary>Pushes the (new) default endpoint's state to listeners after a device switch.</summary>
@@ -756,8 +790,8 @@ public sealed class AudioController : IDisposable, IMMNotificationClient
         });
     }
 
-    public void OnDeviceStateChanged(string deviceId, DeviceState newState) { }
-    public void OnDeviceAdded(string pwstrDeviceId) { }
+    public void OnDeviceStateChanged(string deviceId, DeviceState newState) => DevicesChanged?.Invoke(this, EventArgs.Empty);
+    public void OnDeviceAdded(string pwstrDeviceId) => DevicesChanged?.Invoke(this, EventArgs.Empty);
     public void OnDeviceRemoved(string deviceId) { }
     public void OnPropertyValueChanged(string pwstrDeviceId, PropertyKey key) { }
 

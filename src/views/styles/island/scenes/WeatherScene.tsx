@@ -89,7 +89,7 @@ export const WeatherScene = () => {
           </div>
           <div>
             <small>Wind</small>
-            <b>{live ? `${w.windSpeed} mph` : '—'}</b>
+            <b>{live ? `${w.windSpeed} ${w.windUnit}` : '—'}</b>
           </div>
           <div>
             <small>UV index</small>

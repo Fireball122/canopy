@@ -1046,10 +1046,27 @@ public static class Win32
         return hasModifier && hasKey;
     }
 
+    [DllImport("user32.dll", EntryPoint = "MapVirtualKeyW")]
+    private static extern uint MapVirtualKey(uint code, uint mapType);
+
+    // "`" means the key left of 1 (scan code 0x29). Its virtual key differs per layout, and on many
+    // of them the character itself needs AltGr or a dead key.
+    internal static uint GraveKey()
+    {
+        uint vk = MapVirtualKey(0x29, 1); // MAPVK_VSC_TO_VK
+        return vk != 0 ? vk : (uint)VK_OEM_3;
+    }
+
     private static bool TryParseKey(string part, out uint virtualKey)
     {
         virtualKey = 0;
         string key = part.Trim();
+
+        if (key is "`")
+        {
+            virtualKey = GraveKey();
+            return true;
+        }
 
         if (key.Length == 1)
         {
@@ -1069,12 +1086,6 @@ public static class Win32
             if (upper is >= 'A' and <= 'Z' or >= '0' and <= '9')
             {
                 virtualKey = upper;
-                return true;
-            }
-
-            if (c == '`')
-            {
-                virtualKey = (uint)VK_OEM_3;
                 return true;
             }
         }
@@ -1098,8 +1109,7 @@ public static class Win32
                 return true;
             case "grave":
             case "backtick":
-            case "`":
-                virtualKey = (uint)VK_OEM_3;
+                virtualKey = GraveKey();
                 return true;
             case "f1": case "f2": case "f3": case "f4": case "f5": case "f6":
             case "f7": case "f8": case "f9": case "f10": case "f11": case "f12":

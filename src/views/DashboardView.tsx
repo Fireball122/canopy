@@ -618,7 +618,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   'explorer',
                   'taskmgr',
                   'msedge',
-                  'code',
+                  'calc',
                 ])[slotIdx];
                 if (!appId || appId.trim().length === 0) {
                   return (

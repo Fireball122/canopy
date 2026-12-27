@@ -75,7 +75,9 @@ const ICON_RULES: Array<[RegExp, IconName]> = [
 export function appIconName(
   app: Pick<InstalledAppItem, 'id' | 'name' | 'category' | 'path'>,
 ): IconName {
-  const key = `${app.id} ${app.name} ${app.path} ${app.category}`.toLowerCase();
+  // A Store app's "shell:AppsFolder\..." target would otherwise match the terminal rule.
+  const path = app.path.startsWith('shell:') ? '' : app.path;
+  const key = `${app.id} ${app.name} ${path} ${app.category}`.toLowerCase();
   for (const [rule, icon] of ICON_RULES) {
     if (rule.test(key)) return icon;
   }
